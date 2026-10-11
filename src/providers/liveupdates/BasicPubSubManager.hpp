@@ -295,6 +295,19 @@ private:
         DebugCount::increase(DebugObject::LiveUpdatesConnection);
     }
 
+    bool isSubscribed(const Subscription &subscription) const
+    {
+        for (const auto &client : this->clients_)
+        {
+            if (client.second->subscriptions_.contains(subscription))
+            {
+                return true;
+            }
+        }
+        return std::ranges::find(this->pendingSubscriptions_, subscription) !=
+               this->pendingSubscriptions_.end();
+    }
+
     bool trySubscribe(const Subscription &subscription)
     {
         for (auto &client : this->clients_)
