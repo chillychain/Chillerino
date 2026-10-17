@@ -4257,7 +4257,9 @@ void Helix::paginate(
     };
 
     this->makeGet(url, baseQuery)
-        .onSuccess(std::move(onSuccessCb))
+        .onSuccess([onSuccess = std::move(onSuccess)](const auto &res) {
+            (*onSuccess)(res);
+        })
         .onError(std::move(onError))
         .execute();
 }
