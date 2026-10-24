@@ -444,17 +444,13 @@ void BaseWindow::setTopMost(bool topMost)
         this->tryApplyTopMost();
     }
 #else
-    auto isVisible = this->isVisible();
-    const auto bounds = this->normalGeometry();
-    const auto state = this->windowState();
-    this->setWindowFlag(Qt::WindowStaysOnTopHint, topMost);
+    auto flags = this->windowFlags();
+    flags.setFlag(Qt::WindowStaysOnTopHint, topMost);
+    this->overrideWindowFlags(flags);
 
-    this->setWindowState(Qt::WindowNoState);
-    this->setGeometry(bounds);
-    this->setWindowState(state);
-    if (isVisible)
+    if (auto *window = this->windowHandle())
     {
-        this->show();
+        window->setFlag(Qt::WindowStaysOnTopHint, topMost);
     }
 #endif
 
