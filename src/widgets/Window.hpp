@@ -33,6 +33,7 @@ public:
 
     WindowType getType();
     SplitNotebook &getNotebook();
+    void showFollowedChannels();
 
     pajlada::Signals::NoArgSignal closed;
 
