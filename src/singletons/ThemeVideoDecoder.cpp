@@ -308,7 +308,7 @@ bool ThemeVideoDecoder::open()
         d.file.size() > THEME_BACKGROUND_BYTES)
     {
         d.error =
-            QStringLiteral("Moltorino couldn't read that video background.");
+            QStringLiteral("Chillerino couldn't read that video background.");
         return false;
     }
     VideoIndex index(d.file);
@@ -327,7 +327,7 @@ bool ThemeVideoDecoder::open()
         VPX_CODEC_OK)
     {
         d.error =
-            QStringLiteral("Moltorino couldn't start the background decoder.");
+            QStringLiteral("Chillerino couldn't start the background decoder.");
         return false;
     }
     d.initialized = true;
@@ -346,7 +346,7 @@ bool ThemeVideoDecoder::decodeNext()
     const auto fail = [&] {
         d.frame = nullptr;
         d.error =
-            QStringLiteral("Moltorino couldn't decode that video background.");
+            QStringLiteral("Chillerino couldn't decode that video background.");
         return false;
     };
     if (!d.file.seek(packet.offset) ||

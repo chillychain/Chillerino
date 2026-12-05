@@ -331,6 +331,21 @@ void PubSubClient::handleMessageResponse(const PubSubMessageMessage &message)
 
         this->manager_.raid.updated.invoke(payload);
     }
+    else if (message.topic.startsWith("hype-train-events-v1."))
+    {
+        if (message.messageObject.empty())
+        {
+            qCDebug(chatterinoPubSub) << "Malformed hype train message";
+            return;
+        }
+
+        QJsonObject payload;
+        payload["type"] = message.messageObject.value("type").toString();
+        payload["topic"] = message.topic;
+        payload["data"] = message.messageObject.value("data");
+
+        this->manager_.hypeTrain.updated.invoke(payload);
+    }
     else if (message.topic.startsWith("community-points-user-v1."))
     {
         auto oInnerMessage =

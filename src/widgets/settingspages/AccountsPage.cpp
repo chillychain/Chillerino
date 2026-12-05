@@ -66,10 +66,10 @@ AccountsPage::AccountsPage()
         cleanupWarning->setText(
             QStringLiteral(
                 "<b>YouTube credential cleanup needs attention.</b> "
-                "The account is disconnected, but Moltorino could not finish "
+                "The account is disconnected, but Chillerino could not finish "
                 "revoking or removing its Google credential. Any token kept "
                 "for a retry remains saved locally. Follow the detail below, or "
-                "remove Moltorino from "
+                "remove Chillerino from "
                 "<a href=\"https://myaccount.google.com/connections\">Google "
                 "Account connections</a>."
                 "<br>%1")
@@ -110,7 +110,7 @@ AccountsPage::AccountsPage()
     youtubeDisconnectHelp->setStyleSheet("color: palette(mid);");
     youtubeDisconnectHelp->setText(QStringLiteral(
         "Removing a YouTube account disconnects it and asks Google to "
-        "revoke Moltorino's access. You can also revoke it from your "
+        "revoke Chillerino's access. You can also revoke it from your "
         "<a href=\"https://myaccount.google.com/connections\">Google "
         "Account</a>."));
 

@@ -55,7 +55,7 @@ bool includesRequiredScope(const QString &grantedScopes)
 
 QString accessDeniedMessage()
 {
-    return u"Google did not authorize Moltorino. Try again and approve the "
+    return u"Google did not authorize Chillerino. Try again and approve the "
            u"requested YouTube access. If Google says access is blocked, "
            u"YouTube login is not currently available to that account."_s;
 }
@@ -64,7 +64,7 @@ QByteArray browserPage(QStringView heading, QStringView detail)
 {
     const auto html =
         u"<!doctype html><meta charset=utf-8><meta name=color-scheme "
-        u"content=\"dark light\"><title>Moltorino YouTube</title>"
+        u"content=\"dark light\"><title>Chillerino YouTube</title>"
         u"<style>body{font:16px system-ui;max-width:560px;margin:12vh auto;"
         u"padding:28px;background:#101010;color:#eee;border:1px solid #333;"
         u"border-radius:12px}h1{font-size:22px}p{line-height:1.5;color:#bbb}"
@@ -169,7 +169,7 @@ private:
         if (this->handled_ || request.method != u"GET"_s)
         {
             return {405, browserPage(u"Request rejected"_s,
-                                     u"Return to Moltorino and try again."_s)};
+                                     u"Return to Chillerino and try again."_s)};
         }
 
         const QUrl callbackUrl(u"http://127.0.0.1"_s + request.target);
@@ -221,7 +221,7 @@ private:
                 this->fail(u"Google returned no authorization code."_s);
             });
             return {400, browserPage(u"Login failed"_s,
-                                     u"Return to Moltorino and try again."_s)};
+                                     u"Return to Chillerino and try again."_s)};
         }
 
         this->setParent(QCoreApplication::instance());
@@ -261,7 +261,7 @@ private:
                 {
                     self->fail(
                         u"Google did not return an offline refresh token. "
-                        u"Remove Moltorino from your Google account access "
+                        u"Remove Chillerino from your Google account access "
                         u"and try connecting again."_s);
                     return;
                 }
@@ -269,7 +269,7 @@ private:
                 {
                     self->fail(
                         u"Google did not grant the YouTube permission "
-                        u"Moltorino needs. Try again and approve the requested "
+                        u"Chillerino needs. Try again and approve the requested "
                         u"YouTube access."_s);
                     return;
                 }

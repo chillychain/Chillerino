@@ -169,7 +169,7 @@ private:
             callback(
                 missingHelper
                     ? QStringLiteral("TikTok login could not load its browser. "
-                                     "Reinstall Moltorino and try again.")
+                                     "Reinstall Chillerino and try again.")
                     : QStringLiteral("TikTok login stopped responding. Close "
                                      "this window and try again."));
         }

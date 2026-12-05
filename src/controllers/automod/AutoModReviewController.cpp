@@ -616,7 +616,7 @@ void AutoModReviewController::performDecision(const QString &key,
             {
                 successItem.actionAccountID.clear();
                 successItem.state = ReviewState::Approved;
-                successItem.statusDetail = u"Approved from Moltorino."_s;
+                successItem.statusDetail = u"Approved from Chillerino."_s;
                 this->publish(successEntry, false);
                 this->itemChanged.invoke(key);
                 this->countsChanged.invoke();
@@ -627,7 +627,7 @@ void AutoModReviewController::performDecision(const QString &key,
             if (action == ReviewAction::Deny)
             {
                 successItem.actionAccountID.clear();
-                successItem.statusDetail = u"Denied from Moltorino."_s;
+                successItem.statusDetail = u"Denied from Chillerino."_s;
                 this->publish(successEntry, false);
                 this->itemChanged.invoke(key);
                 this->countsChanged.invoke();

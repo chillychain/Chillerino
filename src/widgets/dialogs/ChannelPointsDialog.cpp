@@ -2421,7 +2421,7 @@ void ChannelPointsDialog::selectReward(const GqlChannelPointReward &reward)
         return;
     }
 
-    this->setStatus("This power-up is not supported by Moltorino yet.", true);
+    this->setStatus("This power-up is not supported by Chillerino yet.", true);
 }
 
 void ChannelPointsDialog::redeemCustomReward(

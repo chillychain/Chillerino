@@ -18,6 +18,10 @@ public:
     static std::pair<MessagePtrMut, HighlightAlert> makeMessage(
         YouTubeChannel *channel, const YouTubeMessage &message);
 
+    /// "A message from <user> was deleted: <text>", like the Twitch notice
+    static MessagePtrMut makeDeletionNotice(YouTubeChannel *channel,
+                                            const MessagePtr &deleted);
+
     static std::optional<YouTubeAuthor> cachedAuthorForMessage(
         const QString &messageID);
 

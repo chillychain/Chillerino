@@ -300,7 +300,7 @@ constexpr AutomationVariable AUTOMATION_VARIABLES[]{
      "The number of seconds since the Unix epoch."},
     {"Rule count", "{count}",
      "Counts uses of this rule across its channels. Kept after restarting "
-     "Moltorino."},
+     "Chillerino."},
 };
 
 QString accessText(ChatAutomationAccess access)
@@ -924,7 +924,7 @@ ChatAutomationDialog::ChatAutomationDialog(QString initialChannel,
     this->runInBackground_->setObjectName(QStringLiteral("runInBackground"));
     this->runInBackground_->setChecked(this->initialBackground_);
     this->runInBackground_->setToolTip(
-        QStringLiteral("Keep rules active while Moltorino is minimized or "
+        QStringLiteral("Keep rules active while Chillerino is minimized or "
                        "another app is focused."));
     globalGrid->addWidget(this->runInBackground_, 1, 0, 1, 2);
 
@@ -1152,7 +1152,7 @@ ChatAutomationDialog::ChatAutomationDialog(QString initialChannel,
     this->action_->addItem(
         QStringLiteral("Reply to message"),
         static_cast<int>(ChatAutomationAction::ReplyToMessage));
-    this->action_->addItem(QStringLiteral("Run Moltorino command"),
+    this->action_->addItem(QStringLiteral("Run Chillerino command"),
                            static_cast<int>(ChatAutomationAction::RunCommand));
     this->useBotBadge_ =
         new QCheckBox(QStringLiteral("Use bot badge"), responseSection);
@@ -2749,7 +2749,7 @@ void ChatAutomationDialog::refreshEditorState()
     this->useBotBadge_->setToolTip(
         botConfigured
             ? QStringLiteral(
-                  "Send through the bot badge account in Moltorino settings.")
+                  "Send through the bot badge account in Chillerino settings.")
             : QStringLiteral("This rule needs a bot badge account configured "
                              "before it can run."));
     this->response_->setPlaceholderText(
@@ -2784,7 +2784,7 @@ void ChatAutomationDialog::refreshEditorState()
     if (needsBotSetup)
     {
         this->responseHint_->setText(
-            QStringLiteral("Set up a bot badge account in Moltorino settings "
+            QStringLiteral("Set up a bot badge account in Chillerino settings "
                            "before this rule can run."));
     }
     const auto mode =
@@ -2828,7 +2828,7 @@ void ChatAutomationDialog::refreshEditorState()
     {
         this->channelScope_->setText(
             this->channelScope_->text() +
-            QStringLiteral(" My role uses the account selected in Moltorino."));
+            QStringLiteral(" My role uses the account selected in Chillerino."));
     }
     QStringList cooldowns;
     const int channelSeconds =

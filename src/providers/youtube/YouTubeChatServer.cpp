@@ -693,7 +693,33 @@ void YouTubeChatServer::startInnertubeSession(const QString &videoID,
             }
         },
         entry.deduper);
+    entry.innertubeSession->setMetadataCallback(
+        [self = QPointer(this), liveChatID](YouTubeLiveMetadata metadata) {
+            if (self)
+            {
+                self->fanOutMetadata(liveChatID, metadata);
+            }
+        });
     entry.innertubeSession->start();
+}
+
+void YouTubeChatServer::fanOutMetadata(const QString &liveChatID,
+                                       const YouTubeLiveMetadata &metadata)
+{
+    auto it = this->sessions_.find(liveChatID);
+    if (it == this->sessions_.end())
+    {
+        return;
+    }
+    this->prune(it->second);
+    const auto channels = it->second.channels;
+    for (const auto &weak : channels)
+    {
+        if (auto channel = weak.lock())
+        {
+            channel->applyLiveMetadata(metadata);
+        }
+    }
 }
 
 void YouTubeChatServer::startRelaySession(const QString &liveChatID,

@@ -132,7 +132,7 @@ std::unique_ptr<QLocalServer> createGuiActivationServer(const Paths &paths)
             if (!server->listen(serverName))
             {
                 qCWarning(chatterinoApp)
-                    << "Failed to listen for Moltorino activation requests:"
+                    << "Failed to listen for Chillerino activation requests:"
                     << server->errorString();
                 return nullptr;
             }
@@ -140,7 +140,7 @@ std::unique_ptr<QLocalServer> createGuiActivationServer(const Paths &paths)
         else
         {
             qCDebug(chatterinoApp)
-                << "Moltorino activation server already exists.";
+                << "Chillerino activation server already exists.";
             return nullptr;
         }
     }

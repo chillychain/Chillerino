@@ -76,7 +76,7 @@ ThemeWallpaperData prepareThemeWallpaper(const QByteArray &bytes,
         if (!file.open() || file.write(bytes) != bytes.size() || !file.flush())
         {
             return {{},
-                    QStringLiteral("Moltorino couldn't read that background.")};
+                    QStringLiteral("Chillerino couldn't read that background.")};
         }
         const auto error = validateThemeVideo(file.fileName(), cancellation);
         return error.isEmpty()
@@ -104,7 +104,7 @@ ThemeWallpaperData prepareThemeWallpaper(const QByteArray &bytes,
         if (!file.open() || file.write(bytes) != bytes.size() || !file.flush())
         {
             return {{},
-                    QStringLiteral("Moltorino couldn't read that background.")};
+                    QStringLiteral("Chillerino couldn't read that background.")};
         }
         return prepareThemeVideo(file.fileName(), cancellation);
     }
@@ -116,7 +116,7 @@ ThemeWallpaperData prepareThemeWallpaper(const QByteArray &bytes,
     auto image = reader.read();
     if (image.isNull())
     {
-        return {{}, QStringLiteral("Moltorino couldn't read that background.")};
+        return {{}, QStringLiteral("Chillerino couldn't read that background.")};
     }
     if (image.width() > 1536 || image.height() > 1536)
     {
@@ -166,7 +166,7 @@ ThemeWallpaperData prepareThemeWallpaper(const QByteArray &bytes,
     if (compact.isEmpty())
     {
         return {{},
-                QStringLiteral("Moltorino couldn't prepare that background.")};
+                QStringLiteral("Chillerino couldn't prepare that background.")};
     }
     return {std::move(compact), {}};
 }
@@ -195,7 +195,7 @@ ThemeWallpaperData prepareThemeWallpaper(const QString &source,
                 {
                     return {{},
                             QStringLiteral(
-                                "Moltorino couldn't read that background.")};
+                                "Chillerino couldn't read that background.")};
                 }
                 const auto digest =
                     QCryptographicHash::hash(bytes, QCryptographicHash::Sha256)
@@ -215,14 +215,14 @@ ThemeWallpaperData prepareThemeWallpaper(const QString &source,
     if (!file.open(QIODevice::ReadOnly) || file.size() > 50 * 1024 * 1024)
     {
         return {{},
-                QStringLiteral("Moltorino couldn't read that background, or it "
+                QStringLiteral("Chillerino couldn't read that background, or it "
                                "exceeds 50 MB.")};
     }
     const auto bytes = file.read(THEME_BACKGROUND_BYTES + 1);
     if (bytes.size() > THEME_BACKGROUND_BYTES || !file.atEnd() ||
         file.error() != QFile::NoError)
     {
-        return {{}, QStringLiteral("Moltorino couldn't read that background.")};
+        return {{}, QStringLiteral("Chillerino couldn't read that background.")};
     }
     const auto digest =
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256)
@@ -271,7 +271,7 @@ QString storeThemeWallpaper(const ThemeWallpaperData &data,
     if (!directory.mkpath(QStringLiteral(".")))
     {
         *error =
-            QStringLiteral("Moltorino couldn't create its background folder.");
+            QStringLiteral("Chillerino couldn't create its background folder.");
         return {};
     }
     QFile existing(path);
@@ -286,7 +286,7 @@ QString storeThemeWallpaper(const ThemeWallpaperData &data,
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(data.bytes) != data.bytes.size() || !file.commit())
     {
-        *error = QStringLiteral("Moltorino couldn't save that background.");
+        *error = QStringLiteral("Chillerino couldn't save that background.");
         return {};
     }
     return path;

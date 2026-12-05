@@ -431,7 +431,7 @@ void ActivityPage::updateAlerts()
         (mask & TWITCH)
             ? QStringLiteral(
                   "Twitch follows need a broadcaster or moderator "
-                  "account saved in Settings > Moltorino > Authentication.")
+                  "account saved in Settings > Chillerino > Authentication.")
             : QString();
     this->alerts_[EventType::Follow]->setToolTip(followHint);
     this->alerts_[EventType::Follow]->setAccessibleDescription(followHint);

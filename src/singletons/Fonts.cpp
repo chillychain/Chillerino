@@ -244,7 +244,7 @@ bool registerBundledFonts()
             const auto id = QFontDatabase::addApplicationFont(path);
             if (id < 0)
             {
-                qWarning() << "Could not load Moltorino's bundled font face:"
+                qWarning() << "Could not load Chillerino's bundled font face:"
                            << path;
                 continue;
             }

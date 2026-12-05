@@ -22,6 +22,7 @@ public:
     using State = YouTubeLiveChatSession::State;
     using MessagesCallback = YouTubeLiveChatSession::MessagesCallback;
     using StateCallback = YouTubeLiveChatSession::StateCallback;
+    using MetadataCallback = std::function<void(YouTubeLiveMetadata)>;
 
     YouTubeInnertubeSession(QString videoID, QString liveChatID,
                             MessagesCallback messages, StateCallback state,
@@ -32,6 +33,9 @@ public:
 
     void start();
     void stop();
+
+    /// Called with the viewer count and title about every 30 seconds
+    void setMetadataCallback(MetadataCallback callback);
 
 private:
     struct Runtime;
@@ -52,11 +56,13 @@ private:
     [[nodiscard]] std::size_t pendingLiveMessageCount() const;
     [[nodiscard]] std::chrono::milliseconds remainingDeliveryWindow() const;
     void dispatchState(State state, QString detail);
+    void requestMetadata();
 
     QString videoID_;
     QString liveChatID_;
     MessagesCallback messagesCallback_;
     StateCallback stateCallback_;
+    MetadataCallback metadataCallback_;
     std::unique_ptr<Runtime> runtime_;
     bool started_ = false;
     bool stopping_ = false;

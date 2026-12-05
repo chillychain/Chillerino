@@ -3,6 +3,7 @@
 #include "providers/youtube/YouTubeEmotes.hpp"
 #include "providers/youtube/YouTubeInnertubeParser.hpp"
 #include "providers/youtube/YouTubeMessagePacing.hpp"
+#include "singletons/Settings.hpp"
 
 #include <QByteArray>
 #include <QJsonDocument>
@@ -39,6 +40,9 @@ constexpr std::uint8_t MAX_REBOOTSTRAPS = 1;
 constexpr std::uint8_t MAX_BOOTSTRAP_FAILURES = 3;
 constexpr int REQUEST_TIMEOUT_MS = 20'000;
 constexpr std::chrono::milliseconds MIN_RATE_LIMIT_DELAY{30'000};
+constexpr std::chrono::milliseconds METADATA_POLL_INTERVAL{30'000};
+constexpr std::chrono::milliseconds METADATA_RETRY_INTERVAL{90'000};
+constexpr qsizetype MAX_METADATA_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 constexpr auto YOUTUBE_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -95,7 +99,9 @@ struct YouTubeInnertubeSession::Runtime {
     QNetworkAccessManager network;
     QTimer timer;
     QTimer deliveryTimer;
+    QTimer metadataTimer;
     QPointer<QNetworkReply> reply;
+    QPointer<QNetworkReply> metadataReply;
     YouTubeEmotes::PagePtr page;
     QByteArray response;
     QString continuation;
@@ -150,6 +156,106 @@ YouTubeInnertubeSession::YouTubeInnertubeSession(
                      [this] {
                          this->deliverPendingMessages();
                      });
+    this->runtime_->metadataTimer.setSingleShot(true);
+    QObject::connect(&this->runtime_->metadataTimer, &QTimer::timeout, this,
+                     [this] {
+                         this->requestMetadata();
+                     });
+}
+
+void YouTubeInnertubeSession::setMetadataCallback(MetadataCallback callback)
+{
+    this->metadataCallback_ = std::move(callback);
+}
+
+void YouTubeInnertubeSession::requestMetadata()
+{
+    if (!this->started_ || this->stopping_ || this->runtime_->terminal ||
+        !this->metadataCallback_ || this->runtime_->metadataReply ||
+        !this->runtime_->page || this->videoID_.isEmpty())
+    {
+        return;
+    }
+    const auto &page = *this->runtime_->page;
+
+    const QJsonObject body{
+        {u"context"_s, page.innertubeContext},
+        {u"videoId"_s, this->videoID_},
+    };
+
+    QUrl url(u"https://www.youtube.com/youtubei/v1/updated_metadata"_s);
+    QUrlQuery query;
+    query.addQueryItem(u"key"_s, page.apiKey);
+    query.addQueryItem(u"prettyPrint"_s, u"false"_s);
+    url.setQuery(query);
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    request.setRawHeader("Accept", "application/json");
+    request.setRawHeader("Accept-Language", "en-US,en;q=0.9");
+    request.setRawHeader("Origin", "https://www.youtube.com");
+    request.setRawHeader("Referer", "https://www.youtube.com/");
+    request.setRawHeader("User-Agent", YOUTUBE_USER_AGENT);
+    request.setRawHeader("X-YouTube-Client-Name", page.clientName.toUtf8());
+    request.setRawHeader("X-YouTube-Client-Version",
+                         page.clientVersion.toUtf8());
+    if (!page.visitorData.isEmpty())
+    {
+        request.setRawHeader("X-Goog-Visitor-Id", page.visitorData.toUtf8());
+    }
+    request.setTransferTimeout(REQUEST_TIMEOUT_MS);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+
+    auto *reply = this->runtime_->network.post(
+        request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    reply->setReadBufferSize(MAX_METADATA_RESPONSE_BYTES + 1);
+    this->runtime_->metadataReply = reply;
+    const auto generation = this->runtime_->callbackGeneration;
+    QObject::connect(
+        reply, &QNetworkReply::finished, this, [this, reply, generation] {
+            reply->deleteLater();
+            if (this->runtime_->metadataReply != reply)
+            {
+                return;
+            }
+            this->runtime_->metadataReply.clear();
+            if (!this->started_ || this->stopping_ ||
+                this->runtime_->terminal ||
+                this->runtime_->callbackGeneration != generation)
+            {
+                return;
+            }
+
+            auto next = METADATA_RETRY_INTERVAL;
+            const auto bytes = reply->read(MAX_METADATA_RESPONSE_BYTES + 1);
+            if (reply->error() == QNetworkReply::NoError &&
+                bytes.size() <= MAX_METADATA_RESPONSE_BYTES)
+            {
+                QJsonParseError error;
+                const auto document = QJsonDocument::fromJson(bytes, &error);
+                if (error.error == QJsonParseError::NoError &&
+                    document.isObject())
+                {
+                    auto metadata =
+                        parseYouTubeUpdatedMetadata(document.object());
+                    if (metadata.viewerCount || !metadata.title.isEmpty())
+                    {
+                        next = METADATA_POLL_INTERVAL;
+                        if (this->metadataCallback_)
+                        {
+                            this->metadataCallback_(std::move(metadata));
+                        }
+                    }
+                }
+            }
+            if (this->started_ && !this->stopping_ &&
+                !this->runtime_->terminal)
+            {
+                this->runtime_->metadataTimer.start(next);
+            }
+        });
 }
 
 YouTubeInnertubeSession::~YouTubeInnertubeSession()
@@ -187,6 +293,8 @@ void YouTubeInnertubeSession::start()
 void YouTubeInnertubeSession::stop()
 {
     if (!this->started_ && !this->runtime_->reply &&
+        !this->runtime_->metadataReply &&
+        !this->runtime_->metadataTimer.isActive() &&
         !this->runtime_->timer.isActive() &&
         !this->runtime_->deliveryTimer.isActive() &&
         this->runtime_->pendingDeliveries.empty() &&
@@ -199,6 +307,12 @@ void YouTubeInnertubeSession::stop()
     ++this->runtime_->callbackGeneration;
     this->runtime_->timer.stop();
     this->runtime_->deliveryTimer.stop();
+    this->runtime_->metadataTimer.stop();
+    if (auto *metadataReply = this->runtime_->metadataReply.data())
+    {
+        this->runtime_->metadataReply.clear();
+        metadataReply->abort();
+    }
     this->runtime_->bootstrapPending = false;
     this->runtime_->pendingDeliveries.clear();
     this->runtime_->deliveryDeadline.reset();
@@ -247,6 +361,11 @@ void YouTubeInnertubeSession::bootstrap(bool fresh)
                 (*result)->clickTrackingParams;
             self->runtime_->requestFailures = 0;
             self->runtime_->bootstrapFailures = 0;
+            if (!self->runtime_->metadataTimer.isActive() &&
+                !self->runtime_->metadataReply)
+            {
+                self->requestMetadata();
+            }
             self->requestContinuation();
         },
         fresh);
@@ -636,6 +755,11 @@ void YouTubeInnertubeSession::dispatchMessages(
         {
             tombstonedMessages.insert(message.targetMessageID);
         }
+    }
+    if (getSettings()->youtubeShowDeletedMessages)
+    {
+        // Keep deleted messages so the channel can show what they said
+        tombstonedMessages.clear();
     }
     if (!purgedAuthors.empty() || !tombstonedMessages.empty())
     {

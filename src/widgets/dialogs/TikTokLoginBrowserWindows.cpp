@@ -89,7 +89,7 @@ public:
         if (FAILED(this->comResult_))
         {
             this->error(
-                u"TikTok login could not start. Restart Moltorino and try again."_s);
+                u"TikTok login could not start. Restart Chillerino and try again."_s);
             return;
         }
         this->profile_ = std::make_shared<LoginProfile>();

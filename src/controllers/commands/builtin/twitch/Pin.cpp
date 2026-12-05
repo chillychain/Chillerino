@@ -345,7 +345,7 @@ void pinLatestMessageFromUser(TwitchChannel *channel, const QString &login,
                 shared->addSystemMessage(
                     QStringLiteral(
                         "No recent message from %1 is in this chat buffer. "
-                        "Older message lookup requires Moltorino "
+                        "Older message lookup requires Chillerino "
                         "Authentication.")
                         .arg(displayName));
             },

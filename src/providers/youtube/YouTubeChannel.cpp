@@ -14,6 +14,7 @@
 #include "providers/youtube/YouTubeEmotes.hpp"
 #include "providers/youtube/YouTubeMessageBuilder.hpp"
 #include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
 
 #include <pajlada/signals/scoped-connection.hpp>
 #include <QTimer>
@@ -474,6 +475,97 @@ const QString &YouTubeChannel::streamTitle() const
     return this->streamTitle_;
 }
 
+bool YouTubeChannel::prepareBannerEvent(YouTubeMessage &source)
+{
+    auto *settings = getSettings();
+    switch (source.kind)
+    {
+        case YouTubeMessageKind::ModeChange:
+            return settings->youtubeShowModeChanges.getValue();
+
+        case YouTubeMessageKind::Raid:
+            return settings->youtubeShowRaids.getValue();
+
+        case YouTubeMessageKind::Pinned:
+            this->pinnedBannerIDs_.insert(source.id);
+            return settings->youtubeShowPinnedMessages.getValue();
+
+        case YouTubeMessageKind::Poll:
+            if (!source.poll)
+            {
+                return false;
+            }
+            this->activePoll_ = ActivePoll{
+                .id = source.id,
+                .poll = *source.poll,
+            };
+            return settings->youtubeShowPolls.getValue();
+
+        case YouTubeMessageKind::PollUpdate:
+            if (this->activePoll_ && source.poll)
+            {
+                this->activePoll_->poll = *source.poll;
+            }
+            return false;
+
+        case YouTubeMessageKind::PanelClosed: {
+            const auto targetID = source.id;
+            // A different ID, so this line isn't mistaken for the original
+            source.id = u"closed:"_s + targetID;
+            if (this->activePoll_ && this->activePoll_->id == targetID)
+            {
+                source.poll = std::move(this->activePoll_->poll);
+                this->activePoll_.reset();
+                return settings->youtubeShowPolls.getValue();
+            }
+            if (this->pinnedBannerIDs_.erase(targetID) > 0)
+            {
+                source.eventText = u"The pinned message was removed."_s;
+                return settings->youtubeShowPinnedMessages.getValue();
+            }
+            return false;
+        }
+
+        default:
+            return true;
+    }
+}
+
+std::optional<qint64> YouTubeChannel::viewerCount() const
+{
+    return this->viewerCount_;
+}
+
+const QString &YouTubeChannel::viewerCountText() const
+{
+    return this->viewerCountText_;
+}
+
+void YouTubeChannel::applyLiveMetadata(const YouTubeLiveMetadata &metadata)
+{
+    bool changed = false;
+    if (!metadata.title.isEmpty() && metadata.title != this->streamTitle_)
+    {
+        this->streamTitle_ = metadata.title;
+        changed = true;
+    }
+    if (metadata.viewerCount && metadata.viewerCount != this->viewerCount_)
+    {
+        this->viewerCount_ = metadata.viewerCount;
+        changed = true;
+    }
+    if (!metadata.viewerCountText.isEmpty() &&
+        metadata.viewerCountText != this->viewerCountText_)
+    {
+        this->viewerCountText_ = metadata.viewerCountText;
+        changed = true;
+    }
+    if (changed)
+    {
+        this->streamDataChanged.invoke();
+    }
+}
+
 std::shared_ptr<const EmoteMap> YouTubeChannel::youtubeEmotes() const
 {
     return this->youtubeEmotes_ ? this->youtubeEmotes_ : EMPTY_EMOTE_MAP;
@@ -533,6 +625,13 @@ void YouTubeChannel::applyResolved(const YouTubeResolvedChannel &resolved)
         this->pendingModerationChannelIDs_.clear();
         this->restorableBanMessageIDs_.clear();
         this->pendingModerationEchoes_.clear();
+        this->pinnedBannerIDs_.clear();
+        this->activePoll_.reset();
+    }
+    if (oldVideoID != resolved.videoID)
+    {
+        this->viewerCount_.reset();
+        this->viewerCountText_.clear();
     }
     this->liveChatID_ = resolved.liveChatID;
     this->streamTitle_ = resolved.streamTitle;
@@ -808,6 +907,18 @@ void YouTubeChannel::receiveMessages(
         {
             continue;
         }
+        if (source.deletedByModerator &&
+            !getSettings()->youtubeShowDeletedMessages)
+        {
+            source.kind = YouTubeMessageKind::Tombstone;
+            source.text.clear();
+            source.runs.clear();
+            source.deletedByModerator = false;
+        }
+        if (!this->prepareBannerEvent(source))
+        {
+            continue;
+        }
         if (source.kind == YouTubeMessageKind::AuthorMessagesDeleted)
         {
             if (source.targetAuthorChannelID.isEmpty())
@@ -964,6 +1075,31 @@ void YouTubeChannel::receiveMessages(
             source.author.channelId = existing->userID;
             source.author.displayName = existing->displayName;
             source.author.handle = existing->loginName;
+
+            if (getSettings()->youtubeShowDeletedMessages &&
+                !existing->flags.has(MessageFlag::System))
+            {
+                // Keep the original text visible and grey it out, like
+                // deleted Twitch messages
+                const bool alreadyDeleted =
+                    existing->flags.has(MessageFlag::Disabled);
+                existing->flags.set(MessageFlag::Disabled);
+                existing->flags.set(MessageFlag::InvalidReplyTarget);
+                if (!alreadyDeleted && !historical &&
+                    !getSettings()->hideDeletionActions)
+                {
+                    if (auto notice = YouTubeMessageBuilder::makeDeletionNotice(
+                            this, existing))
+                    {
+                        this->addMessage(notice, MessageContext::Original);
+                    }
+                }
+                if (getSettings()->hideModerated)
+                {
+                    getApp()->getWindows()->forceLayoutChannelViews();
+                }
+                continue;
+            }
         }
         if (source.kind != YouTubeMessageKind::Tombstone &&
             !source.replacesExisting &&
@@ -988,6 +1124,12 @@ void YouTubeChannel::receiveMessages(
         {
             continue;
         }
+        if (source.deletedByModerator)
+        {
+            message->flags.set(MessageFlag::Disabled);
+            message->flags.set(MessageFlag::InvalidReplyTarget);
+            alert = {};
+        }
 
         if (source.kind == YouTubeMessageKind::Tombstone && existing)
         {
@@ -1007,6 +1149,13 @@ void YouTubeChannel::receiveMessages(
                 {
                     this->restorableBanMessageIDs_.erase(hidden);
                 }
+            }
+            if (getSettings()->youtubeShowDeletedMessages &&
+                !stagedMessage->flags.has(MessageFlag::System))
+            {
+                stagedMessage->flags.set(MessageFlag::Disabled);
+                stagedMessage->flags.set(MessageFlag::InvalidReplyTarget);
+                continue;
             }
             replaceStaged(staged->second, std::move(message));
             continue;
@@ -1124,6 +1273,10 @@ void YouTubeChannel::receiveMessages(
                     // no Jewels value, so the minimum amount doesn't apply
                     activityfeed::addPlatformEvent(
                         *this, message, activityfeed::EventType::Paid);
+                    break;
+                case YouTubeMessageKind::Raid:
+                    activityfeed::addPlatformEvent(
+                        *this, message, activityfeed::EventType::Raid);
                     break;
                 default:
                     break;
@@ -1814,7 +1967,7 @@ void YouTubeChannel::unbanUser(const QString &channelID)
     {
         this->addSystemMessage(
             u"YouTube only exposes the ID of bans created during this "
-            u"Moltorino session, so this user cannot be unbanned here."_s);
+            u"Chillerino session, so this user cannot be unbanned here."_s);
         return;
     }
     const auto banID = it->second;

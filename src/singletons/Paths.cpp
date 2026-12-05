@@ -243,9 +243,9 @@ void Paths::initRootDirectory(const Modes &modes)
 #endif
 
 #ifdef Q_OS_WIN
-        path.replace("chatterino", "Chatterino");
-
-        path += "2";
+        // Chillerino keeps its own settings, separate from Chatterino and
+        // Moltorino (which share the Chatterino2 folder)
+        path = QFileInfo(path).dir().filePath("Chillerino");
 #endif
         return path;
     }();

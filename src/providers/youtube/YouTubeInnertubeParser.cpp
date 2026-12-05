@@ -646,6 +646,9 @@ std::optional<YouTubeMessage> parseGiftViewModel(const QJsonObject &model,
     return message;
 }
 
+std::optional<YouTubeMessage> parseModeChangeRenderer(
+    const QJsonObject &renderer, QStringView liveChatID);
+
 std::optional<YouTubeMessage> parseSupportedRenderer(
     const QJsonObject &item, QStringView liveChatID)
 {
@@ -680,7 +683,228 @@ std::optional<YouTubeMessage> parseSupportedRenderer(
     {
         return parseGiftViewModel(model.toObject(), liveChatID);
     }
+    if (const auto renderer =
+            item.value(u"liveChatModeChangeMessageRenderer"_s);
+        renderer.isObject())
+    {
+        return parseModeChangeRenderer(renderer.toObject(), liveChatID);
+    }
     return std::nullopt;
+}
+
+std::optional<YouTubeMessage> parseModeChangeRenderer(
+    const QJsonObject &renderer, QStringView liveChatID)
+{
+    const auto id = requiredID(renderer.value(u"id"_s));
+    if (!id)
+    {
+        return std::nullopt;
+    }
+    const auto text =
+        plainText(renderer.value(u"text"_s), MAX_MESSAGE_CHARS).trimmed();
+    const auto subtext =
+        plainText(renderer.value(u"subtext"_s), MAX_MESSAGE_CHARS).trimmed();
+    if (text.isEmpty() && subtext.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    YouTubeMessage message;
+    message.id = *id;
+    message.liveChatId = liveChatID.toString();
+    message.kind = YouTubeMessageKind::ModeChange;
+    message.publishedAt = parseTimestamp(renderer.value(u"timestampUsec"_s));
+    message.eventText = text;
+    message.text = subtext;
+    return message;
+}
+
+constexpr qsizetype MAX_POLL_CHOICES = 32;
+
+QString pollPercentage(const QJsonObject &choice)
+{
+    static constexpr std::array<QStringView, 3> TEXT_KEYS{
+        u"votePercentage",
+        u"votePercentageIfNotSelected",
+        u"votePercentageIfSelected",
+    };
+    for (const auto key : TEXT_KEYS)
+    {
+        const auto text = plainText(choice.value(key), 32).trimmed();
+        if (!text.isEmpty())
+        {
+            return text;
+        }
+    }
+    static constexpr std::array<QStringView, 3> RATIO_KEYS{
+        u"voteRatio",
+        u"voteRatioIfNotSelected",
+        u"voteRatioIfSelected",
+    };
+    for (const auto key : RATIO_KEYS)
+    {
+        const auto value = choice.value(key);
+        if (value.isDouble())
+        {
+            const auto ratio = value.toDouble();
+            if (std::isfinite(ratio) && ratio >= 0.0 && ratio <= 1.0)
+            {
+                return QString::number(qRound(ratio * 100.0)) + u'%';
+            }
+        }
+    }
+    return {};
+}
+
+std::optional<YouTubePoll> parsePollChoices(const QJsonValue &value,
+                                            YouTubePoll poll)
+{
+    if (!value.isArray())
+    {
+        return std::nullopt;
+    }
+    const auto choices = value.toArray();
+    for (const auto &choiceValue : choices)
+    {
+        if (static_cast<qsizetype>(poll.choices.size()) >= MAX_POLL_CHOICES)
+        {
+            break;
+        }
+        if (!choiceValue.isObject())
+        {
+            continue;
+        }
+        const auto choice = choiceValue.toObject();
+        auto text =
+            plainText(choice.value(u"text"_s), MAX_MESSAGE_CHARS).trimmed();
+        if (text.isEmpty())
+        {
+            continue;
+        }
+        poll.choices.push_back(YouTubePollChoice{
+            .text = std::move(text),
+            .percentage = pollPercentage(choice),
+        });
+    }
+    if (poll.choices.empty())
+    {
+        return std::nullopt;
+    }
+    return poll;
+}
+
+/// pollRenderer, shown in the action panel above chat
+std::optional<YouTubePoll> parsePollRenderer(const QJsonObject &renderer)
+{
+    const auto header = renderer.value(u"header"_s)
+                            .toObject()
+                            .value(u"pollHeaderRenderer"_s)
+                            .toObject();
+    YouTubePoll poll;
+    poll.question =
+        plainText(header.value(u"pollQuestion"_s), MAX_MESSAGE_CHARS)
+            .trimmed();
+    poll.metadata =
+        plainText(header.value(u"metadataText"_s), MAX_NAME_CHARS * 4)
+            .trimmed();
+    return parsePollChoices(renderer.value(u"choices"_s), std::move(poll));
+}
+
+/// liveChatBannerPollRenderer, YouTube's newer poll banner
+std::optional<YouTubePoll> parseBannerPollRenderer(const QJsonObject &renderer)
+{
+    YouTubePoll poll;
+    poll.question =
+        plainText(renderer.value(u"pollQuestion"_s), MAX_MESSAGE_CHARS)
+            .trimmed();
+    return parsePollChoices(renderer.value(u"pollChoices"_s), std::move(poll));
+}
+
+std::optional<YouTubeMessage> parseBannerCommand(const QJsonObject &command,
+                                                 QStringView liveChatID)
+{
+    const auto banner = command.value(u"bannerRenderer"_s)
+                            .toObject()
+                            .value(u"liveChatBannerRenderer"_s)
+                            .toObject();
+    const auto actionID = requiredID(banner.value(u"actionId"_s));
+    if (!actionID)
+    {
+        return std::nullopt;
+    }
+    const auto contents = banner.value(u"contents"_s).toObject();
+    const auto header = plainText(banner.value(u"header"_s)
+                                      .toObject()
+                                      .value(u"liveChatBannerHeaderRenderer"_s)
+                                      .toObject()
+                                      .value(u"text"_s),
+                                  MAX_NAME_CHARS * 4)
+                            .trimmed();
+
+    if (const auto renderer = contents.value(u"liveChatTextMessageRenderer"_s);
+        renderer.isObject())
+    {
+        auto message = parseTextRenderer(renderer.toObject(), liveChatID);
+        if (!message)
+        {
+            return std::nullopt;
+        }
+        message->targetMessageID = message->id;
+        message->id = *actionID;
+        message->kind = YouTubeMessageKind::Pinned;
+        message->eventText = header;
+        return message;
+    }
+
+    YouTubeMessage message;
+    message.id = *actionID;
+    message.liveChatId = liveChatID.toString();
+
+    if (const auto renderer =
+            contents.value(u"liveChatBannerRedirectRenderer"_s);
+        renderer.isObject())
+    {
+        message.kind = YouTubeMessageKind::Raid;
+        message.eventText =
+            plainText(renderer.toObject().value(u"bannerMessage"_s),
+                      MAX_MESSAGE_CHARS)
+                .trimmed();
+        if (message.eventText.isEmpty())
+        {
+            return std::nullopt;
+        }
+        return message;
+    }
+
+    if (const auto renderer = contents.value(u"liveChatBannerPollRenderer"_s);
+        renderer.isObject())
+    {
+        auto poll = parseBannerPollRenderer(renderer.toObject());
+        if (!poll)
+        {
+            return std::nullopt;
+        }
+        message.kind = YouTubeMessageKind::Poll;
+        message.poll = std::move(*poll);
+        return message;
+    }
+
+    return std::nullopt;
+}
+
+std::optional<YouTubeMessage> parsePanelClosed(const QJsonValue &target,
+                                               QStringView liveChatID)
+{
+    const auto id = requiredID(target);
+    if (!id)
+    {
+        return std::nullopt;
+    }
+    YouTubeMessage message;
+    message.id = *id;
+    message.liveChatId = liveChatID.toString();
+    message.kind = YouTubeMessageKind::PanelClosed;
+    return message;
 }
 
 std::optional<YouTubeMessage> parseTargetDeletion(const QJsonObject &action,
@@ -828,6 +1052,92 @@ struct ActionParser {
                 }
                 return;
             }
+        }
+
+        if (const auto value = action.value(u"addBannerToLiveChatCommand"_s);
+            value.isObject())
+        {
+            if (auto message =
+                    parseBannerCommand(value.toObject(), this->liveChatID))
+            {
+                this->append(std::move(*message));
+            }
+            return;
+        }
+
+        if (const auto value =
+                action.value(u"removeBannerForLiveChatCommand"_s);
+            value.isObject())
+        {
+            if (auto message = parsePanelClosed(
+                    value.toObject().value(u"targetActionId"_s),
+                    this->liveChatID))
+            {
+                this->append(std::move(*message));
+            }
+            return;
+        }
+
+        if (const auto value =
+                action.value(u"showLiveChatActionPanelAction"_s);
+            value.isObject())
+        {
+            const auto panel = value.toObject()
+                                   .value(u"panelToShow"_s)
+                                   .toObject()
+                                   .value(u"liveChatActionPanelRenderer"_s)
+                                   .toObject();
+            const auto panelID = requiredID(panel.value(u"id"_s));
+            const auto renderer = panel.value(u"contents"_s)
+                                      .toObject()
+                                      .value(u"pollRenderer"_s);
+            if (panelID && renderer.isObject())
+            {
+                if (auto poll = parsePollRenderer(renderer.toObject()))
+                {
+                    YouTubeMessage message;
+                    message.id = *panelID;
+                    message.liveChatId = this->liveChatID;
+                    message.kind = YouTubeMessageKind::Poll;
+                    message.poll = std::move(*poll);
+                    this->append(std::move(message));
+                }
+            }
+            return;
+        }
+
+        if (const auto value = action.value(u"updateLiveChatPollAction"_s);
+            value.isObject())
+        {
+            const auto renderer = value.toObject()
+                                      .value(u"pollToUpdate"_s)
+                                      .toObject()
+                                      .value(u"pollRenderer"_s);
+            if (renderer.isObject())
+            {
+                if (auto poll = parsePollRenderer(renderer.toObject()))
+                {
+                    YouTubeMessage message;
+                    message.liveChatId = this->liveChatID;
+                    message.kind = YouTubeMessageKind::PollUpdate;
+                    message.poll = std::move(*poll);
+                    this->append(std::move(message));
+                }
+            }
+            return;
+        }
+
+        if (const auto value =
+                action.value(u"closeLiveChatActionPanelAction"_s);
+            value.isObject())
+        {
+            if (auto message = parsePanelClosed(
+                    value.toObject().value(u"targetPanelId"_s),
+                    this->liveChatID))
+            {
+                this->append(std::move(*message));
+            }
+            return;
         }
 
         static constexpr std::array<QStringView, 2> AUTHOR_DELETIONS{
@@ -1062,6 +1372,79 @@ YouTubeInnertubeParseResult parseYouTubeInnertubeChat(
     }
 
     result.error = u"YouTube returned an unsupported live chat continuation."_s;
+    return result;
+}
+
+YouTubeLiveMetadata parseYouTubeUpdatedMetadata(const QJsonObject &response)
+{
+    YouTubeLiveMetadata result;
+    const auto actionsValue = response.value(u"actions"_s);
+    if (!actionsValue.isArray())
+    {
+        return result;
+    }
+    const auto actions = actionsValue.toArray();
+    qsizetype seen = 0;
+    for (const auto &actionValue : actions)
+    {
+        if (++seen > 64)
+        {
+            break;
+        }
+        if (!actionValue.isObject())
+        {
+            continue;
+        }
+        const auto action = actionValue.toObject();
+
+        if (const auto value = action.value(u"updateViewershipAction"_s);
+            value.isObject())
+        {
+            const auto renderer = value.toObject()
+                                      .value(u"viewCount"_s)
+                                      .toObject()
+                                      .value(u"videoViewCountRenderer"_s)
+                                      .toObject();
+            result.viewerCountText =
+                plainText(renderer.value(u"viewCount"_s), 128).trimmed();
+            if (const auto count =
+                    parseInteger(renderer.value(u"originalViewCount"_s));
+                count && *count >= 0)
+            {
+                result.viewerCount = *count;
+            }
+            else if (!result.viewerCountText.isEmpty())
+            {
+                // "1,234 watching now" -> 1234
+                QString digits;
+                for (const auto c : result.viewerCountText)
+                {
+                    if (c.isDigit())
+                    {
+                        digits.append(c);
+                    }
+                    else if (c.isSpace() && !digits.isEmpty())
+                    {
+                        break;
+                    }
+                }
+                bool ok = false;
+                const auto count = digits.toLongLong(&ok);
+                if (ok && count >= 0)
+                {
+                    result.viewerCount = count;
+                }
+            }
+            continue;
+        }
+
+        if (const auto value = action.value(u"updateTitleAction"_s);
+            value.isObject())
+        {
+            result.title =
+                plainText(value.toObject().value(u"title"_s), 1024).trimmed();
+        }
+    }
     return result;
 }
 

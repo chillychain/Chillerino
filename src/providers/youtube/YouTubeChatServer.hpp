@@ -88,6 +88,8 @@ private:
                                    std::chrono::milliseconds delay);
     void fanOut(const QString &liveChatID, std::vector<YouTubeMessage> messages,
                 bool historical);
+    void fanOutMetadata(const QString &liveChatID,
+                        const YouTubeLiveMetadata &metadata);
     void sessionState(const QString &liveChatID,
                       YouTubeLiveChatSession::State state,
                       const QString &detail, bool fromRelay);

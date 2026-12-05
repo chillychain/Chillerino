@@ -290,7 +290,7 @@ void TranslationProviderDialog::testConnection()
     this->setBusy(true);
     this->setStatus(QStringLiteral("Testing..."));
     requestTextTranslation(
-        QStringLiteral("Hello from Moltorino"), QStringLiteral("es"), this,
+        QStringLiteral("Hello from Chillerino"), QStringLiteral("es"), this,
         [this](const TranslationResult &result) {
             this->setStatus(QStringLiteral("Connected. Test result: %1")
                                 .arg(result.translatedText));

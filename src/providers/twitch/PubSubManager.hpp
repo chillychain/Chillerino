@@ -68,6 +68,10 @@ public:
         Signal<const QJsonObject &> updated;
     } raid;
 
+    struct {
+        Signal<const QJsonObject &> updated;
+    } hypeTrain;
+
     void listenToChannelPointRewards(const QString &channelID);
 
     void listenToPinnedChatUpdates(const QString &channelID);
@@ -75,6 +79,7 @@ public:
     void listenToPredictions(const QString &channelID);
     void listenToPolls(const QString &channelID);
     void listenToRaids(const QString &channelID);
+    void listenToHypeTrain(const QString &channelID);
     void listenToUserPredictions(const QString &userID, const QString &authToken);
     void listenToUserChannelPoints(const QString &userID, const QString &authToken);
     void listenToChatWarnings(const QString &userID, const QString &authToken);

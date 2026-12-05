@@ -137,9 +137,9 @@ void addUsersTab(IgnoresPage &page, LayoutCreator<QVBoxLayout> users,
 
     auto hiddenDescription = users.emplace<QLabel>(
         "Hidden users disappear from chat, including messages that tag or "
-        "reply to them. This only affects Moltorino.");
+        "reply to them. This only affects Chillerino.");
     hiddenDescription->setWordWrap(true);
-    users.emplace<QLabel>("Hidden in Moltorino");
+    users.emplace<QLabel>("Hidden in Chillerino");
     hiddenList = users.emplace<QListView>().getElement();
     hiddenList->setModel(&hiddenModel);
     hiddenList->setSelectionMode(QAbstractItemView::SingleSelection);

@@ -362,7 +362,7 @@ std::optional<ImportedWordListFile> openWordListFile(QWidget *parent,
     if (!file.open(QIODevice::ReadOnly))
     {
         QMessageBox::warning(parent, "Could not import list",
-                             "Moltorino could not open the selected file.");
+                             "Chillerino could not open the selected file.");
         return std::nullopt;
     }
     if (file.size() > 4 * 1024 * 1024)
@@ -841,7 +841,7 @@ public:
             {
                 QMessageBox::warning(
                     this, "Could not load Chatty highlights",
-                    "Moltorino could not open the selected file.");
+                    "Chillerino could not open the selected file.");
                 return;
             }
             if (file.size() > 4 * 1024 * 1024)
@@ -3019,7 +3019,7 @@ void HighlightingPage::exportSelectedWordList()
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
         QMessageBox::warning(this, "Could not export list",
-                             "Moltorino could not write the selected file.");
+                             "Chillerino could not write the selected file.");
         return;
     }
     QStringList lines;

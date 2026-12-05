@@ -4,6 +4,7 @@
 #include "common/ChannelChatters.hpp"
 #include "messages/Emote.hpp"
 #include "providers/youtube/YouTubeApi.hpp"
+#include "providers/youtube/YouTubeTypes.hpp"
 
 #include <pajlada/signals/signal.hpp>
 #include <QUrl>
@@ -47,6 +48,11 @@ public:
     const QString &videoID() const;
     const QString &liveChatID() const;
     const QString &streamTitle() const;
+    /// Current viewers, if YouTube has told us
+    std::optional<qint64> viewerCount() const;
+    /// Like "1,234 watching now"
+    const QString &viewerCountText() const;
+    void applyLiveMetadata(const YouTubeLiveMetadata &metadata);
     std::shared_ptr<const EmoteMap> youtubeEmotes() const;
     EmotePtr youtubeEmote(QStringView shortcut) const;
 
@@ -109,6 +115,8 @@ private:
                             const QString &error);
     void failAllPendingMessages(const QString &error);
     QString displayNameForUser(const QString &channelID) const;
+    /// Tracks pins and polls. Returns false if the event shouldn't be shown
+    bool prepareBannerEvent(YouTubeMessage &source);
     void disableMessagesForBan(const QString &channelID);
     void restoreMessagesForUser(const QString &channelID);
     void rejectModerationAccess(const YouTubeApiError &error);
@@ -122,6 +130,15 @@ private:
     QString videoID_;
     QString liveChatID_;
     QString streamTitle_;
+    std::optional<qint64> viewerCount_;
+    QString viewerCountText_;
+    /// Pinned banners we've shown, so we only announce matching unpins
+    std::unordered_set<QString> pinnedBannerIDs_;
+    struct ActivePoll {
+        QString id;
+        YouTubePoll poll;
+    };
+    std::optional<ActivePoll> activePoll_;
     YouTubeReadTransport readTransport_ = YouTubeReadTransport::Relay;
     std::shared_ptr<const EmoteMap> youtubeEmotes_ = EMPTY_EMOTE_MAP;
     bool live_ = false;

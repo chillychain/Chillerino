@@ -156,6 +156,8 @@ protected:
     void applyNukePreview();
     void bindRaidStatusChannel();
     void updateRaidStatus();
+    void bindHypeTrainChannel();
+    void updateHypeTrainStatus();
     bool trySendMessageAsWarning(const QString &message,
                                  const ChannelPtr &channel);
     bool maybeSendMessageAsWarning(
@@ -244,6 +246,9 @@ protected:
         QVBoxLayout *raidStatusLayout;
         QLabel *raidStatusLabel;
         QProgressBar *raidStatusProgress;
+        QWidget *hypeTrainWidget;
+        QLabel *hypeTrainLabel;
+        QProgressBar *hypeTrainProgress;
         QLabel *nukePreviewLabel;
         QWidget *commandCompletionWidget;
         QVBoxLayout *commandCompletionLayout;
@@ -268,6 +273,8 @@ protected:
         QLabel *channelPointsLabel;
         SvgButton *predictionButton;
         SvgButton *pollButton;
+        SvgButton *activityPopupButton;
+        SvgButton *modActionsPopupButton;
         SvgButton *outgoingTranslateButton;
         SvgButton *vanityButton;
         SvgButton *emoteButton;
@@ -328,12 +335,16 @@ protected:
     QTimer raidStatusTimer_;
     QPropertyAnimation raidStatusProgressAnimation_;
     pajlada::Signals::ScopedConnection raidStatusConnection_;
+    QTimer hypeTrainTimer_;
+    pajlada::Signals::ScopedConnection hypeTrainConnection_;
     bool sendWaitStatusWanted_ = false;
     bool channelPointsLabelWanted_ = false;
     bool channelPointsManualRefreshLoading_ = false;
     qint64 lastManualChannelPointsRefreshMs_ = 0;
     bool predictionButtonWanted_ = false;
     bool pollButtonWanted_ = false;
+    bool activityPopupButtonWanted_ = false;
+    bool modActionsPopupButtonWanted_ = false;
 #if MOLTORINO_ENABLE_CHANNEL_POINT_REWARDS
     bool channelPointRewardPromptRequiresText_ = false;
     std::function<void(const QString &)> channelPointRewardPromptSubmit_;

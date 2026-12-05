@@ -326,6 +326,50 @@ std::pair<MessagePtrMut, HighlightAlert> YouTubeMessageBuilder::makeMessage(
     return {makeSystemEvent(channel, message), {}};
 }
 
+MessagePtrMut YouTubeMessageBuilder::makeDeletionNotice(
+    YouTubeChannel *channel, const MessagePtr &deleted)
+{
+    if (channel == nullptr || !deleted)
+    {
+        return nullptr;
+    }
+
+    YouTubeMessageBuilder builder(channel, QDateTime::currentDateTime(), true);
+    builder.appendChannelName();
+    builder.emplace<TimestampElement>(builder->serverReceivedTime.time());
+    builder->flags.set(MessageFlag::ModerationAction);
+    builder->userID = deleted->userID;
+
+    auto name = deleted->displayName.isEmpty() ? deleted->loginName
+                                               : deleted->displayName;
+    if (name.trimmed().isEmpty())
+    {
+        name = u"a user"_s;
+    }
+    builder->timeoutUser = name;
+
+    QString text;
+    builder.emplaceSystemTextAndUpdate(u"A message from"_s, text);
+    builder.appendLinkedUser(name, deleted->userID, text);
+    builder.emplaceSystemTextAndUpdate(u"was deleted:"_s, text);
+
+    auto deletedText = deleted->messageText;
+    const auto limit = getSettings()->deletedMessageLengthLimit.getValue();
+    if (limit > 0 && deletedText.length() > limit)
+    {
+        deletedText = deletedText.left(limit) + u"\u2026"_s;
+    }
+    builder
+        .emplace<TextElement>(deletedText, MessageElementFlag::Text,
+                              MessageColor::Text)
+        ->setLink({Link::JumpToMessage, deleted->id});
+    text.append(deletedText);
+
+    builder->messageText = text;
+    builder->searchText = text;
+    return builder.release();
+}
+
 std::optional<YouTubeAuthor> YouTubeMessageBuilder::cachedAuthorForMessage(
     const QString &messageID)
 {
@@ -768,8 +812,130 @@ MessagePtrMut YouTubeMessageBuilder::makeSystemEvent(
             break;
         }
 
+        case YouTubeMessageKind::ModeChange: {
+            auto main = source.eventText.trimmed();
+            const auto detail = source.text.trimmed();
+            if (main.isEmpty())
+            {
+                main = detail;
+            }
+            else if (!detail.isEmpty())
+            {
+                const auto last = main.back();
+                if (last != u'.' && last != u'!' && last != u'?' &&
+                    last != u':')
+                {
+                    main += u'.';
+                }
+                main += u' ' + detail;
+            }
+            if (main.isEmpty())
+            {
+                return nullptr;
+            }
+            text = main;
+            builder.appendOrEmplaceText(text, MessageColor::System);
+            break;
+        }
+
+        case YouTubeMessageKind::Pinned: {
+            auto header = source.eventText.trimmed();
+            if (header.isEmpty())
+            {
+                header = u"Pinned message"_s;
+            }
+            builder.emplaceSystemTextAndUpdate(header + u':', text);
+            const auto name = authorName(source.author).trimmed();
+            if (!name.isEmpty())
+            {
+                builder.appendLinkedUser(name + u':', source.author.channelId,
+                                         text);
+            }
+            if (!source.runs.empty())
+            {
+                builder.appendUserRuns(source.runs);
+            }
+            else
+            {
+                builder.appendOrEmplaceText(source.text, MessageColor::Text);
+            }
+            text.append(source.text);
+            break;
+        }
+
+        case YouTubeMessageKind::Raid: {
+            text = source.eventText.trimmed();
+            if (text.isEmpty())
+            {
+                return nullptr;
+            }
+            builder->flags.set(MessageFlag::Subscription);
+            builder.appendOrEmplaceText(text, MessageColor::System);
+            break;
+        }
+
+        case YouTubeMessageKind::Poll: {
+            if (!source.poll || source.poll->choices.empty())
+            {
+                return nullptr;
+            }
+            const auto &poll = *source.poll;
+            QStringList choices;
+            for (const auto &choice : poll.choices)
+            {
+                choices.append(choice.text);
+            }
+            text = poll.question.isEmpty()
+                       ? u"A poll started: "_s
+                       : u"A poll started: "_s + poll.question + u" \u2014 "_s;
+            text += choices.join(u" / "_s);
+            builder.appendOrEmplaceText(text, MessageColor::System);
+            break;
+        }
+
+        case YouTubeMessageKind::PanelClosed: {
+            if (source.poll && !source.poll->choices.empty())
+            {
+                const auto &poll = *source.poll;
+                QStringList results;
+                for (const auto &choice : poll.choices)
+                {
+                    results.append(choice.percentage.isEmpty()
+                                       ? choice.text
+                                       : choice.text + u' ' +
+                                             choice.percentage);
+                }
+                text = poll.question.isEmpty()
+                           ? u"The poll ended: "_s
+                           : u"The poll ended: "_s + poll.question +
+                                 u" \u2014 "_s;
+                text += results.join(u", "_s);
+                // "Channel name • 12 votes" -> "12 votes"
+                const auto separator = poll.metadata.lastIndexOf(u'\u2022');
+                const auto votes =
+                    separator < 0
+                        ? QString{}
+                        : poll.metadata.sliced(separator + 1).trimmed();
+                if (!votes.isEmpty())
+                {
+                    text += u" ("_s + votes + u')';
+                }
+            }
+            else
+            {
+                text = source.eventText.trimmed();
+            }
+            if (text.isEmpty())
+            {
+                return nullptr;
+            }
+            builder.appendOrEmplaceText(text, MessageColor::System);
+            break;
+        }
+
         case YouTubeMessageKind::Text:
         case YouTubeMessageKind::SuperChat:
+        case YouTubeMessageKind::PollUpdate:
         case YouTubeMessageKind::Ignored:
             return nullptr;
     }

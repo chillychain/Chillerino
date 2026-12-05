@@ -526,7 +526,7 @@ void TikTokApi::verifyAccount(TikTokAccountData data, VerifyCallback callback)
                 !accepted || id != account->userID())
             {
                 callback(makeUnexpected(
-                    u"Moltorino could not verify this TikTok login. Try connecting the account again."_s));
+                    u"Chillerino could not verify this TikTok login. Try connecting the account again."_s));
                 return;
             }
             weak->csrf(account, tikTokChatEndpoint(account->session()),
