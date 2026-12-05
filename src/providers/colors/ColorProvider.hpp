@@ -25,6 +25,7 @@ enum class ColorType {
 
     SelfMessageHighlight,
     AutomodHighlight,
+    LowTrustHighlight,
     AnnouncementHighlight,
     AnnouncementBlue,
     AnnouncementGreen,

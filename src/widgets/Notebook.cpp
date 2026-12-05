@@ -29,6 +29,7 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <boost/foreach.hpp>
 #include <QActionGroup>
@@ -267,6 +268,10 @@ NotebookTab *Notebook::addPageAt(QWidget *page, int position, QString title,
 
     this->performLayout();
     tab->setVisible(this->shouldShowTab(tab));
+    if (this->isVisible() && tab->isVisible())
+    {
+        solrino::fadeInWidget(tab);
+    }
     return tab;
 }
 
@@ -494,6 +499,14 @@ void Notebook::select(QWidget *page, bool focusPage, bool recordInHistory)
         {
             this->tabHistory_.recordNavigation(this->selectedPage_, page);
         }
+
+        solrino::slidePages(
+            this->selectedPage_, page,
+            this->indexOf(page) > this->indexOf(this->selectedPage_)
+                ? solrino::PageDirection::Forward
+                : solrino::PageDirection::Backward,
+            this->tabLocation_ == NotebookTabLocation::Left ||
+                this->tabLocation_ == NotebookTabLocation::Right);
 
         page->show();
 

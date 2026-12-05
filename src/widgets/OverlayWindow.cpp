@@ -105,6 +105,7 @@ OverlayWindow::OverlayWindow(IndirectChannel channel,
     , channelView_(nullptr)
     , interaction_(this)
 {
+    this->setProperty("solrinoNoAnimation", true);
     this->setAttribute(Qt::WA_DeleteOnClose);
     this->setWindowTitle(u"Chatterino - Overlay"_s);
 

@@ -134,6 +134,7 @@ auto highlightPhraseCheck(
                 highlightSoundUrl,          highlight.getColor(),
                 highlight.showInMentions(),
             };
+            result.isPing = true;
             if (!collectExactMatches || !hasVisibleExactAppearance)
             {
                 return result;
@@ -806,6 +807,8 @@ std::pair<bool, HighlightResult> HighlightController::check(
             checkResult)
         {
             highlighted = true;
+
+            result.isPing = result.isPing || checkResult->isPing;
 
             if (checkResult->alert)
             {

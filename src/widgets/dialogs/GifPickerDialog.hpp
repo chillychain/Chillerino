@@ -3,11 +3,14 @@
 #include "messages/Image.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/twitch/api/TwitchGifs.hpp"
+#include "widgets/BaseWidget.hpp"
 #include "widgets/DraggablePopup.hpp"
 
 #include <pajlada/signals/scoped-connection.hpp>
 #include <QHash>
 #include <QSet>
+
+#include <functional>
 
 class QLabel;
 class QLineEdit;
@@ -20,11 +23,22 @@ namespace chatterino {
 class TwitchChannel;
 class GifGridDelegate;
 
-class GifPickerDialog : public DraggablePopup
+/// GIF search, favorites and sending for one Twitch channel. Shown in its own
+/// window (GifPickerDialog) and as the GIFs tab of the emote menu.
+class GifPicker : public BaseWidget
 {
 public:
-    ~GifPickerDialog() override;
-    static void showDialog(TwitchChannel *channel, QWidget *parent = nullptr);
+    explicit GifPicker(TwitchChannel *channel, QWidget *parent);
+    ~GifPicker() override;
+
+    /// Called after a GIF was sent
+    std::function<void()> onSent;
+
+    TwitchChannel *channel() const
+    {
+        return this->channel_.get();
+    }
+    void focusSearch();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -33,7 +47,6 @@ protected:
 
 private:
     friend class GifGridDelegate;
-    explicit GifPickerDialog(TwitchChannel *channel, QWidget *parent);
     void refreshAccount();
     void resetSearch();
     void loadPage();
@@ -47,7 +60,6 @@ private:
     void retryThumbnail(int row);
     void releaseImages();
     void updateCaption();
-
     std::shared_ptr<TwitchChannel> channel_;
     MoltorinoAuthToken auth_;
     twitchgifs::Config config_;
@@ -83,4 +95,18 @@ private:
     std::vector<pajlada::Signals::ScopedConnection> connections_;
 };
 
-}
+class GifPickerDialog : public DraggablePopup
+{
+public:
+    static void showDialog(TwitchChannel *channel, QWidget *parent = nullptr);
+
+protected:
+    void scaleChangedEvent(float scale) override;
+
+private:
+    explicit GifPickerDialog(TwitchChannel *channel, QWidget *parent);
+
+    GifPicker *picker_{};
+};
+
+}  // namespace chatterino

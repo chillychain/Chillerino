@@ -70,7 +70,7 @@ void drawGif(QPainter &painter, const QRect &bounds, const QPixmap &pixmap)
 class GifGridDelegate : public QStyledItemDelegate
 {
 public:
-    explicit GifGridDelegate(GifPickerDialog &dialog)
+    explicit GifGridDelegate(GifPicker &dialog)
         : QStyledItemDelegate(dialog.grid_)
         , dialog_(dialog)
     {
@@ -122,18 +122,15 @@ public:
     }
 
 private:
-    GifPickerDialog &dialog_;
+    GifPicker &dialog_;
 };
 
-GifPickerDialog::GifPickerDialog(TwitchChannel *channel, QWidget *parent)
-    : DraggablePopup(false, parent)
+GifPicker::GifPicker(TwitchChannel *channel, QWidget *parent)
+    : BaseWidget(parent)
     , channel_(channel->sharedFromThis())
 {
-    this->setObjectName("GifPickerDialog");
-    this->setWindowTitle("GIFs in #" + channel->getName());
-    this->enableResize(getSettings()->gifPopupSize, QSize(420, 570));
-    this->getLayoutContainer()->setObjectName("GifPickerBody");
-    auto *layout = new QVBoxLayout(this->getLayoutContainer());
+    this->setObjectName("GifPickerBody");
+    auto *layout = new QVBoxLayout(this);
     this->tabs_ = new QTabBar(this);
     this->tabs_->addTab("Search");
     this->tabs_->addTab("Favorites");
@@ -189,7 +186,7 @@ GifPickerDialog::GifPickerDialog(TwitchChannel *channel, QWidget *parent)
     this->debounce_.setSingleShot(true);
     this->debounce_.setInterval(300);
     QObject::connect(&this->debounce_, &QTimer::timeout, this,
-                     &GifPickerDialog::loadPage);
+                     &GifPicker::loadPage);
     QObject::connect(this->search_, &QLineEdit::textChanged, this, [this] {
         this->resetSearch();
         this->debounce_.start();
@@ -200,7 +197,7 @@ GifPickerDialog::GifPickerDialog(TwitchChannel *channel, QWidget *parent)
         this->loadPage();
     });
     QObject::connect(this->grid_, &QListWidget::currentRowChanged, this,
-                     &GifPickerDialog::selectGif);
+                     &GifPicker::selectGif);
     QObject::connect(this->retry_, &QPushButton::clicked, this, [this] {
         this->retry_->hide();
         if (this->config_.apiKey.isEmpty())
@@ -213,17 +210,15 @@ GifPickerDialog::GifPickerDialog(TwitchChannel *channel, QWidget *parent)
         }
     });
     QObject::connect(this->favorite_, &QPushButton::clicked, this,
-                     &GifPickerDialog::toggleFavorite);
+                     &GifPicker::toggleFavorite);
     QObject::connect(this->send_, &QPushButton::clicked, this,
-                     &GifPickerDialog::sendGif);
-    auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    QObject::connect(escape, &QShortcut::activated, this, &QWidget::close);
+                     &GifPicker::sendGif);
     this->cooldownTimer_.setInterval(1000);
     QObject::connect(&this->cooldownTimer_, &QTimer::timeout, this,
-                     &GifPickerDialog::refreshSend);
+                     &GifPicker::refreshSend);
     this->viewportUpdate_.setSingleShot(true);
     QObject::connect(&this->viewportUpdate_, &QTimer::timeout, this,
-                     &GifPickerDialog::updateViewport);
+                     &GifPicker::updateViewport);
     QObject::connect(this->grid_->verticalScrollBar(),
                      &QScrollBar::valueChanged, this, [this] {
                          this->viewportUpdate_.start(0);
@@ -264,9 +259,9 @@ GifPickerDialog::GifPickerDialog(TwitchChannel *channel, QWidget *parent)
     this->refreshAccount();
 }
 
-void GifPickerDialog::themeChangedEvent()
+void GifPicker::themeChangedEvent()
 {
-    DraggablePopup::themeChangedEvent();
+    BaseWidget::themeChangedEvent();
     auto palette = this->palette();
     palette.setColor(QPalette::Window, this->theme->window.background);
     palette.setColor(QPalette::WindowText, this->theme->window.text);
@@ -319,6 +314,36 @@ void GifPickerDialog::themeChangedEvent()
             .arg(qRound(8 * this->scale())));
 }
 
+void GifPicker::focusSearch()
+{
+    this->search_->setFocus();
+}
+
+GifPickerDialog::GifPickerDialog(TwitchChannel *channel, QWidget *parent)
+    : DraggablePopup(false, parent)
+{
+    this->setObjectName("GifPickerDialog");
+    this->setWindowTitle("GIFs in #" + channel->getName());
+    this->enableResize(getSettings()->gifPopupSize, QSize(420, 570));
+    auto *layout = new QVBoxLayout(this->getLayoutContainer());
+    layout->setContentsMargins(0, 0, 0, 0);
+    this->picker_ = new GifPicker(channel, this->getLayoutContainer());
+    this->picker_->onSent = [this] {
+        this->close();
+    };
+    layout->addWidget(this->picker_);
+    auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    QObject::connect(escape, &QShortcut::activated, this, &QWidget::close);
+    this->scaleChangedEvent(this->scale());
+}
+
+void GifPickerDialog::scaleChangedEvent(float scale)
+{
+    DraggablePopup::scaleChangedEvent(scale);
+    this->setMinimumSize(int(330 * scale), int(420 * scale));
+    this->applyPopupSize(QSize(420, 570) * scale);
+}
+
 void GifPickerDialog::showDialog(TwitchChannel *channel, QWidget *parent)
 {
     dialogs.removeIf([](const auto &dialog) {
@@ -326,7 +351,7 @@ void GifPickerDialog::showDialog(TwitchChannel *channel, QWidget *parent)
     });
     for (const auto &dialog : dialogs)
     {
-        if (dialog->channel_.get() == channel)
+        if (dialog->picker_->channel() == channel)
         {
             dialog->show();
             dialog->raise();
@@ -339,14 +364,12 @@ void GifPickerDialog::showDialog(TwitchChannel *channel, QWidget *parent)
     dialog->showAndMoveTo(
         QCursor::pos() - QPoint(dialog->width() / 2, dialog->height() / 2),
         widgets::BoundsChecking::DesiredPosition);
-    dialog->search_->setFocus();
+    dialog->picker_->focusSearch();
 }
 
-void GifPickerDialog::scaleChangedEvent(float scale)
+void GifPicker::scaleChangedEvent(float scale)
 {
-    DraggablePopup::scaleChangedEvent(scale);
-    this->setMinimumSize(int(330 * scale), int(420 * scale));
-    this->applyPopupSize(QSize(420, 570) * scale);
+    BaseWidget::scaleChangedEvent(scale);
     if (this->grid_)
     {
 
@@ -357,13 +380,13 @@ void GifPickerDialog::scaleChangedEvent(float scale)
     }
 }
 
-GifPickerDialog::~GifPickerDialog()
+GifPicker::~GifPicker()
 {
     this->searchCancellation_.request_stop();
     this->releaseImages();
 }
 
-bool GifPickerDialog::eventFilter(QObject *watched, QEvent *event)
+bool GifPicker::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == this)
     {
@@ -407,10 +430,10 @@ bool GifPickerDialog::eventFilter(QObject *watched, QEvent *event)
             this->viewportUpdate_.start(0);
         }
     }
-    return DraggablePopup::eventFilter(watched, event);
+    return BaseWidget::eventFilter(watched, event);
 }
 
-void GifPickerDialog::releaseImages()
+void GifPicker::releaseImages()
 {
     this->updateHover(-1);
     for (const auto &image : this->thumbnails_)
@@ -420,7 +443,7 @@ void GifPickerDialog::releaseImages()
     this->thumbnails_.clear();
 }
 
-void GifPickerDialog::updateHover(int row)
+void GifPicker::updateHover(int row)
 {
     if (!getSettings()->animateEmotes || !getSettings()->enableTwitchGifs ||
         row < 0 || row >= this->gifs_.size() ||
@@ -457,7 +480,7 @@ void GifPickerDialog::updateHover(int row)
     }
 }
 
-void GifPickerDialog::retryThumbnail(int row)
+void GifPicker::retryThumbnail(int row)
 {
     const auto image = this->thumbnails_.value(row);
     if (!image || !image->isEmpty() || this->retriedThumbnails_.contains(row))
@@ -479,7 +502,7 @@ void GifPickerDialog::retryThumbnail(int row)
         });
 }
 
-void GifPickerDialog::updateViewport()
+void GifPicker::updateViewport()
 {
     if (!this->isVisible() || this->isMinimized())
     {
@@ -574,7 +597,7 @@ void GifPickerDialog::updateViewport()
     }
 }
 
-void GifPickerDialog::updateCaption()
+void GifPicker::updateCaption()
 {
     const int row = this->grid_->currentRow();
     QString title = this->sendError_;
@@ -588,13 +611,13 @@ void GifPickerDialog::updateCaption()
     this->caption_->setAccessibleName(title);
 }
 
-void GifPickerDialog::setStatus(const QString &text)
+void GifPicker::setStatus(const QString &text)
 {
     this->status_->setText(text);
     this->status_->setVisible(!text.isEmpty());
 }
 
-void GifPickerDialog::refreshAccount()
+void GifPicker::refreshAccount()
 {
     QString error;
     const auto auth = MoltorinoAuth::resolveSelectedUserToken(&error);
@@ -614,7 +637,7 @@ void GifPickerDialog::refreshAccount()
         this->auth_.clientId != twitchgql::detail::tvClientId())
     {
         this->setStatus("Sign in with Twitch device login in Settings > "
-                        "Moltorino to send GIFs with the selected account.");
+                        "Chillerino to send GIFs with the selected account.");
         return;
     }
     if (this->channel_->roomId().isEmpty())
@@ -651,7 +674,7 @@ void GifPickerDialog::refreshAccount()
         });
 }
 
-void GifPickerDialog::resetSearch()
+void GifPicker::resetSearch()
 {
     ++this->generation_;
     this->searchCancellation_.request_stop();
@@ -674,7 +697,7 @@ void GifPickerDialog::resetSearch()
                             : QString{};
 }
 
-void GifPickerDialog::loadPage()
+void GifPicker::loadPage()
 {
     if (this->loading_ || this->configLoading_ ||
         this->config_.apiKey.isEmpty() || this->debounce_.isActive() ||
@@ -748,7 +771,7 @@ void GifPickerDialog::loadPage()
         this->searchCancellation_.get_token());
 }
 
-void GifPickerDialog::selectGif()
+void GifPicker::selectGif()
 {
     this->sendError_.clear();
     const auto row = this->grid_->currentRow();
@@ -763,7 +786,7 @@ void GifPickerDialog::selectGif()
     this->refreshSend();
 }
 
-void GifPickerDialog::toggleFavorite()
+void GifPicker::toggleFavorite()
 {
     const auto row = this->grid_->currentRow();
     if (row < 0 || row >= this->gifs_.size())
@@ -799,7 +822,7 @@ void GifPickerDialog::toggleFavorite()
     }
 }
 
-void GifPickerDialog::refreshSend()
+void GifPicker::refreshSend()
 {
     pruneSends();
     const auto state = sends.value(sendKey(this->auth_, *this->channel_));
@@ -821,7 +844,7 @@ void GifPickerDialog::refreshSend()
     }
 }
 
-void GifPickerDialog::sendGif()
+void GifPicker::sendGif()
 {
     const auto current = MoltorinoAuth::resolveSelectedUserToken();
     if (current.token != this->auth_.token ||
@@ -840,7 +863,7 @@ void GifPickerDialog::sendGif()
     const auto key = sendKey(this->auth_, *this->channel_);
     sends[key].pending = true;
     this->refreshSend();
-    const QPointer<GifPickerDialog> weak(this);
+    const QPointer<GifPicker> weak(this);
     const auto token = this->auth_.token;
 
     twitchgifs::send(
@@ -851,9 +874,9 @@ void GifPickerDialog::sendGif()
             if (weak && weak->auth_.token == token)
             {
                 weak->refreshSend();
-                if (result.sent)
+                if (result.sent && weak->onSent)
                 {
-                    weak->close();
+                    weak->onSent();
                 }
                 else
                 {

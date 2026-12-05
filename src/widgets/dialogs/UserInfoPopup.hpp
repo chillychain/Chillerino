@@ -166,6 +166,7 @@ private:
     void updateUsercardStatusIcons();
     void resetUsercardInfoRows();
     void loadTwitchFollowage(bool onlyIfChanged = false);
+    void loadWatchtime(std::function<bool()> isCurrentRequest);
     void setFollowage(const QDateTime &followedAt);
     void updateUsercardColor();
     void loadIvrBanner(const QString &bannerUrl);
@@ -345,6 +346,9 @@ private:
         QLabel *followageIcon = nullptr;
         Label *followageLabel = nullptr;
         QWidget *subageRow = nullptr;
+        QWidget *watchtimeRow = nullptr;
+        QLabel *watchtimeIcon = nullptr;
+        Label *watchtimeLabel = nullptr;
         QLabel *subageIcon = nullptr;
         Label *subageLabel = nullptr;
         Label *chatterCountLabel = nullptr;

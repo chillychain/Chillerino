@@ -4,6 +4,7 @@
 
 #include "providers/twitch/eventsub/MessageBuilder.hpp"
 
+#include "common/LinkParser.hpp"
 #include "Application.hpp"
 #include "common/Literals.hpp"
 #include "messages/Emote.hpp"
@@ -340,11 +341,57 @@ void fillAutoModReason(automod::HoldData &data,
     mergeAdjacentTwitchMatches(data);
 }
 
+/// Marks every link in the held message, so it's clear what AutoMod caught
+void markHeldLinks(automod::HoldData &data)
+{
+    const QStringView text = data.messageText;
+    qsizetype wordStart = 0;
+    while (wordStart < text.size())
+    {
+        auto wordEnd = text.indexOf(u' ', wordStart);
+        if (wordEnd < 0)
+        {
+            wordEnd = text.size();
+        }
+        const auto word = text.mid(wordStart, wordEnd - wordStart);
+        if (const auto parsed = linkparser::parse(word))
+        {
+            const auto start = wordStart + parsed->prefix(word).size();
+            const auto length = parsed->link.size();
+            const auto fragment = text.mid(start, length).toString();
+            if (!data.matchedFragments.contains(fragment, Qt::CaseInsensitive))
+            {
+                data.matchedFragments.push_back(fragment);
+            }
+            data.twitchMatches.push_back({
+                .start = start,
+                .length = length,
+                .color = defaultAutoModMatchColor(),
+                .ruleName = u"Twitch AutoMod\nBlocked link"_s,
+                .pattern = fragment,
+                .source = HighlightMatchSource::AutoMod,
+                .style = HighlightMatchStyle::Fill,
+            });
+        }
+        wordStart = wordEnd + 1;
+    }
+}
+
 void fillAutoModReason(automod::HoldData &data, const std::string &reason)
 {
     data.reasonCategory =
         displayAutoModCategory(QString::fromStdString(reason));
     data.reasonSummary = data.reasonCategory;
+
+    // The channel blocks links, so AutoMod holds any message with one
+    if (reason == "blocked_link")
+    {
+        data.reasonCategory = u"Blocked link"_s;
+        markHeldLinks(data);
+        data.reasonSummary = data.matchedFragments.size() > 1
+                                 ? u"blocked links"_s
+                                 : u"a blocked link"_s;
+    }
 }
 
 void fillAutoModReason(automod::HoldData &data,
@@ -1235,7 +1282,8 @@ MessagePtr makeAutoModReviewMessage(TwitchChannel *channel,
             reason +=
                 u" \u00b7 Level "_s % QString::number(item.reasonLevel);
         }
-        if (item.blockedTerm && !item.matchedFragments.isEmpty() &&
+        if ((item.blockedTerm || item.reasonCategory == u"Blocked link") &&
+            !item.matchedFragments.isEmpty() &&
             !(getSettings()->streamerModeHideBlockedTermText &&
               getApp()->getStreamerMode()->isEnabled()))
         {

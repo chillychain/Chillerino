@@ -564,6 +564,7 @@ void Connection::onChannelSuspiciousUserMessage(
         {
             channel->addMessage(header, MessageContext::Original);
             channel->addMessage(body, MessageContext::Original);
+            channel->notifyLowTrustMessage(body);
         }
     });
 }

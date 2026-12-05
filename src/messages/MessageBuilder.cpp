@@ -65,6 +65,8 @@
 #include "util/PostToThread.hpp"
 #include "util/QStringHash.hpp"
 #include "util/Variant.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
+#include "widgets/helper/SolrinoPing.hpp"
 #include "widgets/Window.hpp"
 
 #include <QApplication>
@@ -392,7 +394,11 @@ void actuallyTriggerHighlights(const QString &channelName, bool playSound,
 
     if (playSound && resolveFocus)
     {
-        QUrl soundUrl = customSoundUrl;
+        QUrl soundUrl = solrino::channelSoundFor(channelName);
+        if (soundUrl.isEmpty())
+        {
+            soundUrl = customSoundUrl;
+        }
         if (soundUrl.isEmpty())
         {
             soundUrl = getFallbackHighlightSound();
@@ -1437,7 +1443,7 @@ void MessageBuilder::triggerHighlights(const Channel *channel,
                                        const MessagePtr &message,
                                        const HighlightAlert &alert)
 {
-    if (!alert.windowAlert && !alert.playSound)
+    if (!alert.windowAlert && !alert.playSound && !alert.isPing)
     {
         return;
     }
@@ -1461,6 +1467,25 @@ void MessageBuilder::triggerHighlights(const Channel *channel,
     }
 
     const auto &channelName = channel->getName();
+    // Ping cards. Muted channels stay fully silent.
+    if (alert.isPing && message && !getSettings()->isMutedChannel(channelName) &&
+        !getApp()->getWindows()->shouldSuppressTabGroupAlerts(channel) &&
+        !message->flags.has(MessageFlag::RecentMessage))
+    {
+        showSolrinoPing(message->displayName.isEmpty() ? message->loginName
+                                                       : message->displayName,
+                        channelName, message->messageText,
+                        message->flags.has(MessageFlag::Whisper),
+                        message->flags.has(MessageFlag::Whisper)
+                            ? message->loginName
+                            : channelName);
+    }
+
+    if (!alert.windowAlert && !alert.playSound)
+    {
+        return;
+    }
+
     if (shouldSuppressHighlightAlert(channel))
     {
         return;
@@ -2162,6 +2187,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
     {
         highlight.playSound = false;
         highlight.windowAlert = false;
+        highlight.isPing = false;
     }
 
     return {builder.release(), highlight};
@@ -2956,6 +2982,7 @@ HighlightAlert MessageBuilder::parseHighlights(Communi::TagsRef tags,
         .customSound = customSound,
         .playSound = highlightResult.playSound,
         .windowAlert = highlightResult.alert,
+        .isPing = highlightResult.isPing,
     };
 }
 

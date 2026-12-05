@@ -58,6 +58,7 @@ public:
         WatchStreakRow = 7,
         AnnouncementRow = 8,
         ColoredAnnouncementRow = 9,
+        LowTrustRow = 10,
     };
 
     enum UserHighlightRowIndexes {

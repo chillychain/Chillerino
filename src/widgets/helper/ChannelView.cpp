@@ -78,6 +78,11 @@
 #include "widgets/splits/SplitInput.hpp"
 #include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
+#include "providers/seventv/SeventvMyEmotes.hpp"
+#include "common/network/NetworkRequest.hpp"
+#include "common/network/NetworkResult.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <magic_enum/magic_enum_flags.hpp>
 #include <QApplication>
@@ -1409,6 +1414,163 @@ void addEmoteContextMenuItems(
     }
 }
 
+/// Adds or removes a 7TV emote in a channel's 7TV emote set, with the 7TV
+/// login from Vanity. 7TV itself checks you may edit that set.
+void editSevenTVEmote(const QString &channelName, const QString &setId,
+                      const QString &emoteId, const QString &emoteName,
+                      bool add)
+{
+    static constexpr auto ADD = R"(
+mutation SolrinoAddEmote($set: Id!, $emote: Id!, $alias: String) {
+  emoteSets { emoteSet(id: $set) { addEmote(id: { emoteId: $emote, alias: $alias }) { id } } }
+}
+)";
+    static constexpr auto REMOVE = R"(
+mutation SolrinoRemoveEmote($set: Id!, $emote: Id!, $alias: String) {
+  emoteSets { emoteSet(id: $set) { removeEmote(id: { emoteId: $emote, alias: $alias }) { id } } }
+}
+)";
+    QJsonObject variables{{"set", setId}, {"emote", emoteId}, {"alias", emoteName}};
+    QJsonObject payload{{"query", QString::fromUtf8(add ? ADD : REMOVE)},
+                        {"variables", variables}};
+    const auto report = [channelName](const QString &text) {
+        auto channel = getApp()->getTwitch()->getChannelOrEmpty(channelName);
+        channel->addSystemMessage(text);
+    };
+    NetworkRequest(QStringLiteral("https://api.7tv.app/v4/gql"),
+                   NetworkRequestType::Post)
+        .header("Authorization", QStringLiteral("Bearer ") +
+                                     getSettings()->sevenTVVanityToken.getValue())
+        .json(payload)
+        .timeout(15000)
+        .maximumResponseSize(1024 * 1024)
+        .onSuccess([report, emoteName, add](const NetworkResult &result) {
+            const auto errors =
+                result.parseJson().value(QStringLiteral("errors")).toArray();
+            if (!errors.isEmpty())
+            {
+                report(QStringLiteral("7TV didn't %1 %2: %3")
+                           .arg(add ? QStringLiteral("add") : QStringLiteral("remove"),
+                                emoteName,
+                                errors.first().toObject().value("message").toString(
+                                    QStringLiteral("not allowed"))));
+                return;
+            }
+            report(add ? QStringLiteral("Added %1 to this channel's 7TV emotes.")
+                             .arg(emoteName)
+                       : QStringLiteral("Removed %1 from this channel's 7TV emotes.")
+                             .arg(emoteName));
+        })
+        .onError([report](const NetworkResult &result) {
+            report(QStringLiteral("Couldn't reach 7TV: ") + result.formatError());
+        })
+        .execute();
+}
+
+/// 7TV emotes: a ticked entry when the emote is already in your own 7TV
+/// set, and for the streamer and mods, in this channel's set. Clicking a
+/// ticked entry removes it again.
+void addSevenTVEmoteActions(QMenu *menu, const Emote &emote,
+                            const TwitchChannel *twitchChannel)
+{
+    static const QRegularExpression sevenTVPage(
+        QStringLiteral("7tv\.app/emotes/([A-Za-z0-9]+)"));
+    const auto match = sevenTVPage.match(emote.homePage.string);
+    if (!match.hasMatch())
+    {
+        return;
+    }
+    const auto emoteId = match.captured(1);
+    const auto name = emote.name.string;
+    auto &mine = SeventvMyEmotes::instance();
+    if (!SeventvMyEmotes::connected())
+    {
+        return;
+    }
+    mine.refresh();
+    menu->addSeparator();
+
+    const auto owner = getSettings()->sevenTVVanityTwitchUserId.getValue();
+    const auto me = getApp()->getAccounts()->twitch.getCurrent()->getUserId();
+    const bool myAccount = owner.isEmpty() || owner == me;
+    const bool ownChannel = twitchChannel != nullptr &&
+                            twitchChannel->roomId() == me && myAccount;
+
+    // This channel's set, for its mods (your own channel uses the entry below)
+    if (twitchChannel != nullptr && !ownChannel &&
+        !twitchChannel->seventvEmoteSetID().isEmpty() &&
+        (twitchChannel->isBroadcaster() || twitchChannel->hasModRights()) &&
+        myAccount)
+    {
+        bool inSet = false;
+        if (const auto emotes = twitchChannel->seventvEmotes())
+        {
+            for (const auto &[_, channelEmote] : *emotes)
+            {
+                if (channelEmote->homePage.string == emote.homePage.string)
+                {
+                    inSet = true;
+                    break;
+                }
+            }
+        }
+        const auto channelName = twitchChannel->getName();
+        const auto setId = twitchChannel->seventvEmoteSetID();
+        auto *action = menu->addAction(
+            inSet ? QStringLiteral("Added to #%1's 7TV").arg(channelName)
+                  : QStringLiteral("Add to #%1's 7TV").arg(channelName));
+        action->setCheckable(true);
+        action->setChecked(inSet);
+        action->setToolTip(inSet ? QStringLiteral("Click to remove it")
+                                 : QString());
+        QObject::connect(action, &QAction::triggered,
+                         [channelName, setId, emoteId, name, inSet] {
+                             editSevenTVEmote(channelName, setId, emoteId,
+                                              name, !inSet);
+                         });
+    }
+
+    // Your own channel's set, from any chat
+    if (myAccount)
+    {
+        const bool known = mine.loaded();
+        const bool inMine = mine.has(emoteId);
+        auto *action = menu->addAction(
+            !known   ? QStringLiteral("Add to my 7TV emotes (checking...)")
+            : inMine ? QStringLiteral("Added to my 7TV emotes")
+                     : QStringLiteral("Add to my 7TV emotes"));
+        action->setCheckable(true);
+        action->setChecked(inMine);
+        const auto channelName =
+            twitchChannel != nullptr ? twitchChannel->getName() : QString();
+        QObject::connect(action, &QAction::triggered,
+                         [emoteId, name, inMine, channelName] {
+                             auto report = [channelName](bool,
+                                                         const QString &text) {
+                                 auto channel =
+                                     channelName.isEmpty()
+                                         ? getApp()
+                                               ->getTwitch()
+                                               ->getWhispersChannel()
+                                         : getApp()
+                                               ->getTwitch()
+                                               ->getChannelOrEmpty(channelName);
+                                 channel->addSystemMessage(text);
+                             };
+                             if (inMine)
+                             {
+                                 SeventvMyEmotes::instance().remove(emoteId,
+                                                                    report);
+                             }
+                             else
+                             {
+                                 SeventvMyEmotes::instance().add(emoteId, name,
+                                                                 report);
+                             }
+                         });
+    }
+}
+
 void addImageContextMenuItems(QMenu *menu,
                               const MessageLayoutElement *hoveredElement,
                               const TwitchChannel *twitchChannel)
@@ -1441,6 +1603,9 @@ void addImageContextMenuItems(QMenu *menu,
                 dynamic_cast<const EmoteElement *>(&creator))
         {
             addEmoteContextMenuItems(menu, *emoteElement->getEmote(), u"emote");
+
+            addSevenTVEmoteActions(menu, *emoteElement->getEmote(),
+                                   twitchChannel);
         }
         else if (const auto *layeredElement =
                      dynamic_cast<const LayeredEmoteElement *>(&creator))
@@ -1931,7 +2096,9 @@ void ChannelView::initializeSignals()
         this->signalHolder_, false);
 
     const auto repaintAnimation = [this](const QRegion &region) {
-        if (!this->isVisible() || region.isEmpty())
+        // A tab switch is gliding over this. The next tick after it catches up.
+        if (!this->isVisible() || region.isEmpty() ||
+            solrino::pageTransitionRunning())
         {
             return;
         }
@@ -7322,6 +7489,14 @@ void ChannelView::addContextMenuItems(
     this->addMessageContextMenuItems(menu, layout);
 
     this->addUsernameContextMenuItems(menu, hoveredElement, layout);
+    // Right-clicking a username usually mentions them instead of opening this
+    // menu, so presets also apply to whoever wrote the clicked message.
+    const bool onUserLink = hoveredElement != nullptr &&
+                            hoveredElement->getLink().type == Link::UserInfo &&
+                            !hoveredElement->getLink().value.startsWith(u"id:");
+    solrino::addModPresetsToMenu(menu, channel,
+                                 onUserLink ? hoveredElement->getLink().value
+                                            : layout->getMessage()->loginName);
 
     // Add Twitch-specific link options if the element clicked contains a link detected as a Twitch username
     this->addTwitchLinkContextMenuItems(menu, hoveredElement);
@@ -7368,6 +7543,12 @@ void ChannelView::addMessageContextMenuItems(QMenu *menu,
                     [copyString = std::move(messageCopyString)] {
                         crossPlatformCopy(copyString);
                     });
+    if (!layout->getMessage()->loginName.isEmpty())
+    {
+        menu->addAction("Sa&ve message", [message = layout->getMessagePtr()] {
+            solrino::saveMessage(message);
+        });
+    }
 
     QString fullMessageCopyString;
     layout->addSelectionText(fullMessageCopyString, 0, INT_MAX,

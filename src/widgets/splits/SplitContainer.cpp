@@ -24,6 +24,7 @@
 #include "widgets/splits/DraggedSplit.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QApplication>
 #include <QJsonArray>
@@ -151,6 +152,8 @@ Split *SplitContainer::appendNewSplit(bool openChannelNameDialog)
 void SplitContainer::insertSplit(Split *split, InsertOptions &&options)
 {
     activityfeed::Feed::layoutChanged();
+    solrino::fadeChange(this);
+
     // Queue up save because: Split added
     getApp()->getWindows()->queueSave();
 
@@ -410,6 +413,8 @@ SplitContainer::Position SplitContainer::deleteSplit(Split *split)
 
     assertInGuiThread();
     assert(split != nullptr);
+
+    solrino::fadeChange(this);
 
     split->deleteLater();
     return this->releaseSplit(split);

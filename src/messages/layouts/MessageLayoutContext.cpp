@@ -131,6 +131,12 @@ void MessagePreferences::connectSettings(Settings *settings,
         },
         holder);
 
+    settings->enableLowTrustHighlight.connect(
+        [this](const auto &newValue) {
+            this->enableLowTrustHighlight = newValue;
+        },
+        holder);
+
     const auto applyClientDetectionMode = [this,
                                            settings](const QString &value) {
         const auto mode = effectiveClientDetectionDisplayMode(

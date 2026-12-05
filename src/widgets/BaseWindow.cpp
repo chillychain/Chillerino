@@ -17,6 +17,7 @@
 #include "widgets/helper/SettingsTheme.hpp"
 #include "widgets/Label.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QApplication>
 #include <QFile>
@@ -777,6 +778,34 @@ void BaseWindow::appendTitlebarButton(Button *button)
     this->ui_.titlebarBox->insertWidget(1, button);
 }
 
+void BaseWindow::setTitlebarOrder(const std::vector<QWidget *> &order)
+{
+    if (this->ui_.titlebarBox == nullptr)
+    {
+        return;
+    }
+    for (auto *widget : order)
+    {
+        if (widget != nullptr)
+        {
+            this->ui_.titlebarBox->removeWidget(widget);
+        }
+    }
+    int index = 0;
+    for (auto *widget : order)
+    {
+        if (widget != nullptr)
+        {
+            this->ui_.titlebarBox->insertWidget(index++, widget);
+        }
+    }
+}
+
+QWidget *BaseWindow::titlebarTitle() const
+{
+    return this->ui_.titleLabel;
+}
+
 LabelButton *BaseWindow::addTitleBarLabel(std::function<void()> onClicked)
 {
     auto *button = new LabelButton;
@@ -893,11 +922,22 @@ void BaseWindow::moveEvent(QMoveEvent *event)
 
 void BaseWindow::closeEvent(QCloseEvent *)
 {
+    if (this->flags_.has(DisableLayoutSave) && !this->flags_.has(DontFocus))
+    {
+        solrino::fadeOutWindow(this);
+    }
     this->closing.invoke();
 }
 
-void BaseWindow::showEvent(QShowEvent *)
+void BaseWindow::showEvent(QShowEvent *event)
 {
+    if (!event->spontaneous() && !this->flags_.has(DontFocus))
+    {
+        // Main windows remember their position, so only others glide
+        solrino::fadeInWindow(this,
+                              this->flags_.has(DisableLayoutSave) ? 14 : 0);
+    }
+
 #ifdef Q_OS_WIN
     if (this->flags_.has(BoundsCheckOnShow) && !this->isMaximized() &&
         !this->isFullScreen() && !this->isMinimized())

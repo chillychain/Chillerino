@@ -28,10 +28,12 @@
 #include "widgets/dialogs/UpdateDialog.hpp"
 #include "widgets/dialogs/WelcomeDialog.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/Label.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/ClosedSplits.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
 
 #ifndef NDEBUG
 #    include "providers/twitch/PubSubManager.hpp"
@@ -43,6 +45,7 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QGraphicsOpacityEffect>
 #include <QDesktopServices>
 #include <QHeaderView>
 #include <QMenuBar>
@@ -258,13 +261,14 @@ void Window::addCustomTitlebarButtons()
         return;
     }
 
-    this->addTitleBarButton<TitleBarButton>(
+    this->settingsButton_ = this->addTitleBarButton<TitleBarButton>(
         [this] {
             getApp()->getWindows()->showSettingsDialog(this);
         },
         TitleBarButtonStyle::Settings);
 
     auto *update = this->addTitleBarButton<PixmapButton>([] {});
+    this->updateButton_ = update;
 
     initMoltorinoUpdateButton(*update, [] {}, this->signalHolder_);
 
@@ -284,6 +288,71 @@ void Window::addCustomTitlebarButtons()
                      &Window::updateStreamerModeIcon);
 
     this->updateStreamerModeIcon();
+
+    const auto rearrange = [this](const QString &, auto) {
+        this->applyTitlebarLayout();
+    };
+    getSettings()->solrinoLayoutGear.connect(rearrange, this->signalHolder_);
+    getSettings()->solrinoLayoutAccount.connect(rearrange, this->signalHolder_);
+    getSettings()->solrinoLayoutLogo.connect(rearrange, this->signalHolder_);
+}
+
+void Window::applyTitlebarLayout()
+{
+    auto *title = this->titlebarTitle();
+    if (title == nullptr || this->settingsButton_ == nullptr ||
+        this->userLabel_ == nullptr)
+    {
+        return;
+    }
+
+    const bool gearLeft = getSettings()->solrinoLayoutGear.getValue() == "left";
+    const bool accountLeft =
+        getSettings()->solrinoLayoutAccount.getValue() == "left";
+    const auto titlePlace = getSettings()->solrinoLayoutLogo.getValue();
+
+    if (auto *label = dynamic_cast<Label *>(title))
+    {
+        label->setCentered(titlePlace == "center");
+    }
+    // Hidden keeps its space, so the buttons stay where they are
+    auto *effect =
+        qobject_cast<QGraphicsOpacityEffect *>(title->graphicsEffect());
+    if (titlePlace == "hidden")
+    {
+        if (effect == nullptr)
+        {
+            effect = new QGraphicsOpacityEffect(title);
+            title->setGraphicsEffect(effect);
+        }
+        effect->setOpacity(0.0);
+    }
+    else if (effect != nullptr)
+    {
+        title->setGraphicsEffect(nullptr);
+    }
+
+    std::vector<QWidget *> order;
+    if (gearLeft)
+    {
+        order.push_back(this->settingsButton_);
+    }
+    if (accountLeft)
+    {
+        order.push_back(this->userLabel_);
+    }
+    order.push_back(title);
+    order.push_back(this->streamerModeTitlebarIcon_);
+    if (!accountLeft)
+    {
+        order.push_back(this->userLabel_);
+    }
+    order.push_back(this->updateButton_);
+    if (!gearLeft)
+    {
+        order.push_back(this->settingsButton_);
+    }
+    this->setTitlebarOrder(order);
 }
 
 void Window::updateStreamerModeIcon()
@@ -586,6 +655,11 @@ void Window::addShortcuts()
          [this](std::vector<QString>) -> QString {
              auto *quickSwitcher = new QuickSwitcherPopup(this);
              quickSwitcher->show();
+             return "";
+         }},
+        {"openCommandPalette",
+         [](std::vector<QString>) -> QString {
+             solrino::showCommandPalette(nullptr);
              return "";
          }},
         {"quit",

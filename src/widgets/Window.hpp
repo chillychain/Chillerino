@@ -60,7 +60,12 @@ private:
     pajlada::Signals::SignalHolder signalHolder_;
 
     PixmapButton *streamerModeTitlebarIcon_ = nullptr;
+    QWidget *settingsButton_ = nullptr;
+    QWidget *updateButton_ = nullptr;
     void updateStreamerModeIcon();
+    /// Puts the settings gear, account name and title where the Layout
+    /// settings page says
+    void applyTitlebarLayout();
 
     friend class Notebook;
 };

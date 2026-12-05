@@ -24,6 +24,7 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <boost/bind/bind.hpp>
 #include <boost/container_hash/hash.hpp>
@@ -1352,6 +1353,10 @@ void NotebookTab::copyHighlightStateAndSourcesFrom(const NotebookTab *sourceTab)
 
 void NotebookTab::setSelected(bool value)
 {
+    if (this->selected_ != value)
+    {
+        solrino::fadeChange(this, true);
+    }
     this->selected_ = value;
 
     if (value)
@@ -1602,7 +1607,10 @@ void NotebookTab::moveAnimated(QPoint targetPos, bool animated)
     }
 
     this->positionChangedAnimation_.stop();
-    this->positionChangedAnimation_.setDuration(75);
+    const bool glide = solrino::smoothAnimationsEnabled();
+    this->positionChangedAnimation_.setEasingCurve(
+        glide ? QEasingCurve::OutCubic : QEasingCurve::InCubic);
+    this->positionChangedAnimation_.setDuration(glide ? 190 : 75);
     this->positionChangedAnimation_.setStartValue(this->pos());
     this->positionChangedAnimation_.setEndValue(targetPos);
     this->positionChangedAnimation_.start();

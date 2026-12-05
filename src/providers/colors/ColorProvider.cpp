@@ -137,6 +137,10 @@ void ColorProvider::initTypeColorMap()
     initColor(ColorType::AutomodHighlight, getSettings()->automodHighlightColor,
               HighlightPhrase::FALLBACK_AUTOMOD_HIGHLIGHT_COLOR);
 
+    initColor(ColorType::LowTrustHighlight,
+              getSettings()->lowTrustHighlightColor,
+              HighlightPhrase::FALLBACK_LOW_TRUST_HIGHLIGHT_COLOR);
+
     initColor(ColorType::AnnouncementHighlight,
               getSettings()->announcementHighlightColor,
               HighlightPhrase::FALLBACK_ANNOUNCEMENT_HIGHLIGHT_COLOR);

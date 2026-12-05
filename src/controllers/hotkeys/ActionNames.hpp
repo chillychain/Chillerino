@@ -424,6 +424,7 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
               1,
           }},
          {"openQuickSwitcher", ActionDefinition{"Open the quick switcher"}},
+         {"openCommandPalette", ActionDefinition{"Open the command palette"}},
          {"popup",
           ActionDefinition{
               .displayName = "New popup",

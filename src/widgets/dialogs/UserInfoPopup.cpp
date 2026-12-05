@@ -102,6 +102,7 @@
 #include <QColor>
 #include <QDate>
 #include <QDesktopServices>
+#include <QJsonArray>
 #include <QDialog>
 #include <QFile>
 #include <QFileInfo>
@@ -2477,6 +2478,10 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                                     &this->ui_.subageIcon,
                                     &this->ui_.subageLabel);
             this->ui_.subageRow->hide();
+            createUsercardStatusRow(vbox, &this->ui_.watchtimeRow,
+                                    &this->ui_.watchtimeIcon,
+                                    &this->ui_.watchtimeLabel);
+            this->ui_.watchtimeRow->hide();
         }
     }
 
@@ -3975,8 +3980,8 @@ void UserInfoPopup::refreshUsercardActionPlacements()
                                                                  : "Hide");
     this->ui_.hideActionLabel->setToolTip(
         this->targetLocallyHidden_
-            ? QStringLiteral("Show this user in Moltorino")
-            : QStringLiteral("Hide this user in Moltorino"));
+            ? QStringLiteral("Show this user in Chillerino")
+            : QStringLiteral("Hide this user in Chillerino"));
 
     this->ui_.ignoreHighlightsActionLabel->setVisible(
         localActionAvailable &&
@@ -4754,6 +4759,124 @@ void UserInfoPopup::fetchMoreUsercardMessages(int emptyPageSkipsLeft,
         });
 }
 
+namespace {
+
+QString formatWatchMinutes(qint64 totalMinutes)
+{
+    const auto hours = totalMinutes / 60;
+    const auto minutes = totalMinutes % 60;
+    if (hours == 0)
+    {
+        return QStringLiteral("%1m").arg(minutes);
+    }
+    return QStringLiteral("%1h %2m").arg(QLocale().toString(hours)).arg(minutes);
+}
+
+}  // namespace
+
+void UserInfoPopup::loadWatchtime(std::function<bool()> isCurrentRequest)
+{
+    this->ui_.watchtimeRow->hide();
+    if (!getSettings()->showUsercardWatchtime || this->userName_.isEmpty())
+    {
+        return;
+    }
+
+    auto period = getSettings()->usercardWatchtimePeriod.getValue();
+    if (period != u"30d" && period != u"365d")
+    {
+        period = QStringLiteral("all");
+    }
+    QUrl url(QStringLiteral("https://xayo.pl/api/chatters/%1/watchtime")
+                 .arg(QString::fromUtf8(
+                     QUrl::toPercentEncoding(this->userName_.toLower()))));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("period"), period);
+    query.addQueryItem(QStringLiteral("platform"), QStringLiteral("twitch"));
+    url.setQuery(query);
+
+    const auto channelName = this->underlyingChannel_->getName();
+    NetworkRequest(url, NetworkRequestType::Get)
+        .caller(this)
+        .header("Accept", "application/json")
+        .timeout(10000)
+        .maximumResponseSize(512 * 1024)
+        .onSuccess([this, isCurrentRequest, channelName,
+                    period](const NetworkResult &result) {
+            if (!isCurrentRequest() || !getSettings()->showUsercardWatchtime)
+            {
+                return;
+            }
+            const auto entries = result.parseJsonValue().toArray();
+            qint64 total = 0;
+            qint64 here = -1;
+            struct Entry {
+                QString name;
+                qint64 minutes;
+            };
+            std::vector<Entry> top;
+            for (const auto &value : entries)
+            {
+                const auto entry = value.toObject();
+                const auto name = entry.value("streamerName").toString();
+                const auto minutes =
+                    qint64(entry.value("minutes").toDouble());
+                if (name.isEmpty() || minutes <= 0)
+                {
+                    continue;
+                }
+                total += minutes;
+                if (name.compare(channelName, Qt::CaseInsensitive) == 0)
+                {
+                    here = minutes;
+                }
+                top.push_back({name, minutes});
+            }
+            if (top.empty())
+            {
+                this->ui_.watchtimeRow->hide();
+                return;
+            }
+            std::ranges::sort(top, [](const auto &a, const auto &b) {
+                return a.minutes > b.minutes;
+            });
+
+            const auto periodText = period == u"30d"    ? u" (last 30 days)"_s
+                                    : period == u"365d" ? u" (last year)"_s
+                                                        : QString{};
+            QString text;
+            if (here >= 0)
+            {
+                text = u"Watched here for "_s % formatWatchMinutes(here);
+                if (total > here)
+                {
+                    text += u" · "_s % formatWatchMinutes(total) % u" total"_s;
+                }
+            }
+            else
+            {
+                text = u"Watch time: "_s % formatWatchMinutes(total) %
+                       u" total"_s;
+            }
+            text += periodText;
+
+            QString tooltip = u"Most watched"_s % periodText % u":"_s;
+            for (size_t i = 0; i < top.size() && i < 5; ++i)
+            {
+                tooltip += u"\n"_s % top[i].name % u" - "_s %
+                           formatWatchMinutes(top[i].minutes);
+            }
+            tooltip += u"\n\nFrom xayo.pl, which only counts the channels "
+                       "it tracks."_s;
+
+            this->ui_.watchtimeLabel->setText(text);
+            this->ui_.watchtimeLabel->setToolTip(tooltip);
+            this->ui_.watchtimeRow->setToolTip(tooltip);
+            this->ui_.watchtimeRow->setVisible(true);
+        })
+        .execute();
+}
+
 void UserInfoPopup::updateUserData()
 {
     if (this->isTikTok_ || this->isYouTube_)
@@ -4802,6 +4925,7 @@ void UserInfoPopup::updateUserData()
         {
             this->ui_.subageLabel->setText({});
         }
+        this->ui_.watchtimeRow->hide();
         if (getSettings()->showUsercardChatterCount)
         {
             this->ui_.chatterCountLabel->setText("Chatters: " %
@@ -4976,6 +5100,7 @@ void UserInfoPopup::updateUserData()
         if (type == Channel::Type::Twitch)
         {
             this->loadTwitchFollowage();
+            this->loadWatchtime(isCurrentRequest);
             if (getSettings()->showUsercardSubage)
             {
                 getIvr()->getSubage(
@@ -7535,11 +7660,11 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
     {
         if (inMenu(getSettings()->usercardHideActionPlacement))
         {
-            auto *hide = menu->addAction("Hide user in &Moltorino");
+            auto *hide = menu->addAction("Hide user in &Chillerino");
             hide->setCheckable(true);
             hide->setChecked(this->targetLocallyHidden_);
             hide->setToolTip("Hide this user and conversations involving them "
-                             "in Moltorino.");
+                             "in Chillerino.");
             menu->setToolTipsVisible(true);
             QObject::connect(hide, &QAction::triggered, this,
                              this->actionForCurrentTarget([this, hide] {
@@ -8615,7 +8740,7 @@ void UserInfoPopup::TimeoutWidget::refreshActionTooltips()
         if (action.target == "unban" && !this->unbanEnabled_)
         {
             lines.push_back(
-                "Only bans made during this Moltorino session can be "
+                "Only bans made during this Chillerino session can be "
                 "undone here.");
         }
         action.widget->setToolTip(lines.join('\n'));

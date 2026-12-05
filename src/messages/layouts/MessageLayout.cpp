@@ -596,8 +596,17 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
 
     if (ctx.preferences.showHighlights)
     {
-        if (this->message_->flags.has(MessageFlag::FirstMessage) &&
-            ctx.preferences.enableFirstMessageHighlight)
+        if (ctx.preferences.enableLowTrustHighlight &&
+            (this->message_->flags.has(MessageFlag::MonitoredMessage) ||
+             this->message_->flags.has(MessageFlag::RestrictedMessage)))
+        {
+            backgroundColor = blendThemeHighlight(
+                backgroundColor,
+                *ctx.colorProvider.color(ColorType::LowTrustHighlight),
+                ctx.highlightOpacityAdjustment);
+        }
+        else if (this->message_->flags.has(MessageFlag::FirstMessage) &&
+                 ctx.preferences.enableFirstMessageHighlight)
         {
             backgroundColor = blendThemeHighlight(
                 backgroundColor,

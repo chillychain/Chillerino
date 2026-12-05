@@ -42,6 +42,7 @@
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/SvgButton.hpp"
+#include "widgets/dialogs/ChannelEventsPopup.hpp"
 #include "widgets/dialogs/ChannelManagementDialog.hpp"
 #include "widgets/dialogs/ChatAutomationDialog.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -53,6 +54,7 @@
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
 
 #include <QDrag>
 #include <QFontMetrics>
@@ -204,14 +206,20 @@ QString formatStreamThumbnail(const QString &thumbnail, bool limitSize = false)
            u"\"><br>";
 }
 
-QString formatYouTubeTooltip(const QString &title, const QString &thumbnail)
+QString formatYouTubeTooltip(const QString &title, const QString &thumbnail,
+                             const QString &viewers = {})
 {
     const auto escapedTitle = title.toHtmlEscaped();
     const auto titleLine = escapedTitle.isEmpty()
                                ? QString{}
                                : escapedTitle + QStringLiteral("<br><br>");
+    const auto viewerLine = viewers.isEmpty()
+                                ? QString{}
+                                : QStringLiteral("<br>") +
+                                      viewers.toHtmlEscaped();
     return u"<p style=\"text-align: center;\">" % titleLine %
-           formatStreamThumbnail(thumbnail, true) % u"Live on YouTube</p>";
+           formatStreamThumbnail(thumbnail, true) % u"Live on YouTube" %
+           viewerLine % u"</p>";
 }
 
 bool canUseFollowButtonForChannel(const TwitchChannel &channel)
@@ -926,6 +934,7 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     menu->addAction("Set filters",
                     h->getDisplaySequence(HotkeyCategory::Split, "pickFilters"),
                     this->split_, &Split::setFiltersDialog);
+    solrino::addToolsMenu(menu.get(), this->split_);
     menu->addSeparator();
 
     auto selected = this->split_->getSelectedChannel();
@@ -984,6 +993,22 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
             manageAction->setToolTip(
                 "Edit stream information or run a commercial as the "
                 "broadcaster or a verified channel editor.");
+
+            menu->addAction("Activity feed window", this->split_,
+                            [selected, parent = this->split_] {
+                                ChannelEventsPopup::showPopup(
+                                    ChannelEventsPopup::Kind::Activity,
+                                    selected, parent);
+                            });
+            if (twitchChannel->hasModRights())
+            {
+                menu->addAction("Mod actions window", this->split_,
+                                [selected, parent = this->split_] {
+                                    ChannelEventsPopup::showPopup(
+                                        ChannelEventsPopup::Kind::ModActions,
+                                        selected, parent);
+                                });
+            }
 
             menu->addAction(
                     "Create a clip",
@@ -2229,9 +2254,20 @@ void SplitHeader::updateChannelText()
                     .execute();
                 this->lastThumbnail_.restart();
             }
+            auto viewers = youtubeChannel->viewerCountText();
+            if (viewers.isEmpty() && youtubeChannel->viewerCount())
+            {
+                viewers = localizeNumbers(*youtubeChannel->viewerCount()) +
+                          QStringLiteral(" watching");
+            }
             this->tooltipText_ =
-                formatYouTubeTooltip(streamTitle, this->thumbnail_);
+                formatYouTubeTooltip(streamTitle, this->thumbnail_, viewers);
             title += QStringLiteral(" (live)");
+            if (getSettings()->headerViewerCount &&
+                youtubeChannel->viewerCount())
+            {
+                title += u" - " % localizeNumbers(*youtubeChannel->viewerCount());
+            }
             if (getSettings()->headerStreamTitle && !streamTitle.isEmpty())
             {
                 title += u" - " % streamTitle.simplified();

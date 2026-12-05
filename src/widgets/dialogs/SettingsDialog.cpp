@@ -30,6 +30,8 @@
 #include "widgets/settingspages/NotificationPage.hpp"
 #include "widgets/settingspages/PluginsPage.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/settingspages/LayoutPage.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QDialogButtonBox>
 #include <QLineEdit>
@@ -49,7 +51,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
           parent)
 {
     this->setObjectName("SettingsDialog");
-    this->setWindowTitle("Moltorino Settings");
+    this->setWindowTitle("Chillerino Settings");
     // Disable the ? button in the titlebar until we decide to use it
     this->setWindowFlags(this->windowFlags() &
                          ~Qt::WindowContextHelpButtonHint);
@@ -240,7 +242,8 @@ void SettingsDialog::addTabs()
     // clang-format off
     this->addTab([]{return new GeneralPage;},          "General",        ":/settings/about.svg", SettingsTabId::General, 0.88F);
     this->addTab([]{return new CustomizationPage;},    "Customization",  ":/settings/customization.svg", SettingsTabId::Customization, 1.09F);
-    this->addTab([]{return new MoltorinoPage;},        "Moltorino",      ":/settings/moltorino.svg", SettingsTabId::Moltorino, 0.90F);
+    this->addTab([]{return new LayoutPage;},           "Layout",         ":/settings/customization.svg", {}, 1.09F);
+    this->addTab([]{return new MoltorinoPage;},        "Chillerino",      ":/settings/moltorino.svg", SettingsTabId::Moltorino, 0.90F);
     this->ui_.tabContainer->addSpacing(16);
     this->addTab([]{return new AccountsPage;},         "Accounts",       ":/settings/accounts.svg", SettingsTabId::Accounts, 1.06F);
     this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/settings/nicknames.svg", {}, 1.12F);
@@ -296,6 +299,17 @@ void SettingsDialog::selectTab(SettingsDialogTab *tab, bool byUser)
         this->ui_.pageStack->addWidget(tab->page());
     }();
 
+    if (byUser && this->selectedTab_ != tab)
+    {
+        const auto position = [this](SettingsDialogTab *t) {
+            return std::ranges::find(this->tabs_, t) - this->tabs_.begin();
+        };
+        solrino::slidePages(this->ui_.pageStack->currentWidget(), tab->page(),
+                            position(tab) > position(this->selectedTab_)
+                                ? solrino::PageDirection::Forward
+                                : solrino::PageDirection::Backward,
+                            true);
+    }
     this->ui_.pageStack->setCurrentWidget(tab->page());
 
     if (this->selectedTab_ != nullptr)

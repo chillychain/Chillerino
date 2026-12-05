@@ -698,8 +698,8 @@ QString chatWarningAuthFallbackText(const QString &channelName)
 {
     return QString(
                "You have an active warning in this channel. "
-               "Authenticate in Settings -> Moltorino -> Authentication to "
-               "view and acknowledge it in Moltorino, or open "
+               "Authenticate in Settings -> Chillerino -> Authentication to "
+               "view and acknowledge it in Chillerino, or open "
                "https://www.twitch.tv/%1 in your browser.")
         .arg(channelName);
 }
@@ -708,7 +708,7 @@ QString chatWarningMissingDetailsText(const QString &channelName)
 {
     return QString(
                "Your message was blocked because of an active warning, but "
-               "Moltorino could not load the warning details yet. Try again in "
+               "Chillerino could not load the warning details yet. Try again in "
                "a moment, or open https://www.twitch.tv/%1 in your browser to "
                "acknowledge it.")
         .arg(channelName);
@@ -732,7 +732,7 @@ MessagePtr makeChatWarningMessage(const TwitchChannel &channel,
 {
     const auto reason = sanitizeChatWarningReason(warning.reason);
     const auto text =
-        QStringLiteral("Moltorino: You received a warning: \"%1\" Acknowledge")
+        QStringLiteral("Chillerino: You received a warning: \"%1\" Acknowledge")
             .arg(reason);
     const auto timestamp =
         warning.createdAt.isValid()
@@ -743,8 +743,8 @@ MessagePtr makeChatWarningMessage(const TwitchChannel &channel,
     builder.message().id = chatWarningMessageId(warning);
     builder.message().channelName = channel.getName();
     builder.message().loginName = QStringLiteral("moltorino");
-    builder.message().displayName = QStringLiteral("Moltorino");
-    builder.message().localizedName = QStringLiteral("Moltorino");
+    builder.message().displayName = QStringLiteral("Chillerino");
+    builder.message().localizedName = QStringLiteral("Chillerino");
     builder.message().usernameColor = QColor("#FFA500");
     builder.message().serverReceivedTime =
         warning.createdAt.isValid() ? warning.createdAt
@@ -757,7 +757,7 @@ MessagePtr makeChatWarningMessage(const TwitchChannel &channel,
     builder.message().flags.set(MessageFlag::DoNotTriggerNotification);
 
     builder.emplace<TimestampElement>(timestamp);
-    builder.emplace<TextElement>("Moltorino:", MessageElementFlag::Text,
+    builder.emplace<TextElement>("Chillerino:", MessageElementFlag::Text,
                                  MessageColor(QColor("#FFA500")),
                                  FontStyle::ChatMediumBold);
     builder.emplace<TextElement>("You received a warning:",
@@ -1114,6 +1114,27 @@ TwitchChannel::TwitchChannel(const QString &name, bool anonymous)
                         std::dynamic_pointer_cast<TwitchChannel>(weak.lock()))
                 {
                     shared->handleRaidUpdate(payload);
+                }
+            });
+        });
+
+    this->signalHolder_.managedConnect(
+        getApp()->getTwitchPubSub()->hypeTrain.updated,
+        [this](const auto &d) {
+            const auto expectedTopic =
+                QStringLiteral("hype-train-events-v1.%1").arg(this->roomId());
+            if (d["topic"].toString() != expectedTopic)
+            {
+                return;
+            }
+
+            const auto payload = d;
+            const auto weak = this->weak_from_this();
+            runInGuiThread([weak, payload] {
+                if (auto shared =
+                        std::dynamic_pointer_cast<TwitchChannel>(weak.lock()))
+                {
+                    shared->handleHypeTrainUpdate(payload);
                 }
             });
         });
@@ -4025,6 +4046,11 @@ void TwitchChannel::refreshPubSub()
     {
         getApp()->getTwitchPubSub()->listenToRaids(roomId);
     }
+    if (getSettings()->showHypeTrainBar ||
+        getSettings()->showHypeTrainMessages)
+    {
+        getApp()->getTwitchPubSub()->listenToHypeTrain(roomId);
+    }
 
 
     const auto currentUserId = currentAccount->getUserId();
@@ -5319,6 +5345,133 @@ void TwitchChannel::handlePollUpdate(const QJsonObject &payload)
     this->setActivePoll(std::move(event));
 }
 
+const std::optional<TwitchChannel::HypeTrainEvent> &TwitchChannel::hypeTrain()
+    const
+{
+    return this->hypeTrain_;
+}
+
+void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
+{
+    assertInGuiThread();
+
+    const auto type = payload.value("type").toString();
+    const auto data = payload.value("data").toObject();
+    const auto now = QDateTime::currentDateTimeUtc();
+    const bool showMessages = getSettings()->showHypeTrainMessages;
+
+    auto readProgress = [&](HypeTrainEvent &train) {
+        const auto progress = data.value("progress").toObject();
+        if (progress.isEmpty())
+        {
+            return;
+        }
+        const auto level = progress.value("level").toObject();
+        const auto levelValue = parseJsonInteger(level.value("value"));
+        if (levelValue > 0)
+        {
+            train.level = int(levelValue);
+        }
+        // "value" is the points in this level, "total" is across all levels
+        train.progress =
+            std::max<qint64>(0, parseJsonInteger(progress.value("value")));
+        train.goal = std::max<qint64>(0, parseJsonInteger(progress.value("goal")));
+        if (train.goal == 0)
+        {
+            train.goal =
+                std::max<qint64>(0, parseJsonInteger(level.value("goal")));
+        }
+        train.total =
+            std::max<qint64>(0, parseJsonInteger(progress.value("total")));
+        const auto remaining =
+            parseJsonInteger(progress.value("remaining_seconds"));
+        if (remaining > 0)
+        {
+            train.expiresAt = now.addSecs(remaining);
+        }
+    };
+    auto readExpiry = [&](HypeTrainEvent &train, const char *key) {
+        const auto ms = parseJsonInteger(data.value(key));
+        if (ms > 0 && !train.expiresAt.isValid())
+        {
+            train.expiresAt = QDateTime::fromMSecsSinceEpoch(ms, Qt::UTC);
+        }
+    };
+
+    if (type == "hype-train-start")
+    {
+        HypeTrainEvent train;
+        train.id = data.value("id").toString();
+        readProgress(train);
+        readExpiry(train, "expires_at");
+        this->hypeTrain_ = train;
+        if (showMessages)
+        {
+            this->addSystemMessage(
+                QStringLiteral("A hype train has started! Subs and bits "
+                               "help it reach the next level."));
+        }
+        this->hypeTrainChanged.invoke();
+        return;
+    }
+
+    if (type == "hype-train-progression" || type == "hype-train-level-up")
+    {
+        const int previousLevel =
+            this->hypeTrain_ ? this->hypeTrain_->level : 0;
+        auto train = this->hypeTrain_.value_or(HypeTrainEvent{});
+        train.expiresAt = {};
+        readProgress(train);
+        if (type == "hype-train-level-up")
+        {
+            readExpiry(train, "time_to_expire");
+        }
+        if (!train.expiresAt.isValid() && this->hypeTrain_)
+        {
+            train.expiresAt = this->hypeTrain_->expiresAt;
+        }
+        this->hypeTrain_ = train;
+        if (showMessages && type == "hype-train-level-up" &&
+            train.level > previousLevel && previousLevel > 0)
+        {
+            this->addSystemMessage(
+                QStringLiteral("The hype train reached level %1!")
+                    .arg(train.level));
+        }
+        this->hypeTrainChanged.invoke();
+        return;
+    }
+
+    if (type == "hype-train-end")
+    {
+        if (showMessages)
+        {
+            const auto reason = data.value("ending_reason").toString();
+            const int level = this->hypeTrain_ ? this->hypeTrain_->level : 0;
+            QString text;
+            if (reason == "COMPLETED")
+            {
+                text = level > 0
+                           ? QStringLiteral("The hype train finished at "
+                                            "level %1!")
+                                 .arg(level)
+                           : QStringLiteral("The hype train finished!");
+            }
+            else
+            {
+                text = level > 0
+                           ? QStringLiteral("The hype train ended at level %1.")
+                                 .arg(level)
+                           : QStringLiteral("The hype train ended.");
+            }
+            this->addSystemMessage(text);
+        }
+        this->hypeTrain_.reset();
+        this->hypeTrainChanged.invoke();
+        return;
+    }
+}
+
 void TwitchChannel::handleRaidUpdate(const QJsonObject &payload)
 {
     assertInGuiThread();
@@ -6223,7 +6376,7 @@ void TwitchChannel::refreshChannelPoints()
         clearUnavailablePoints();
         qCDebug(chatterinoTwitch)
             << "[Points] Skipping points fetch for" << this->getName()
-            << "because no matching Moltorino auth token is set";
+            << "because no matching Chillerino auth token is set";
         return;
     }
 
@@ -6665,8 +6818,33 @@ void TwitchChannel::markMonitoredMessage(const QString &messageId,
             auto replacement = original->clone();
             this->applyMonitoredStatus(replacement);
             this->replaceMessage(original, replacement);
+            this->notifyLowTrustMessage(replacement);
         }
     }
+}
+
+void TwitchChannel::notifyLowTrustMessage(const MessagePtr &message)
+{
+    const auto *settings = getSettings();
+    if (!message || !settings->enableLowTrustHighlight ||
+        message->flags.has(MessageFlag::RecentMessage) ||
+        !(message->flags.has(MessageFlag::MonitoredMessage) ||
+          message->flags.has(MessageFlag::RestrictedMessage)))
+    {
+        return;
+    }
+    if (settings->showLowTrustInMentions)
+    {
+        getApp()->getTwitch()->getMentionsChannel()->addMessage(
+            message, MessageContext::Repost);
+    }
+    MessageBuilder::triggerHighlights(
+        this, message,
+        HighlightAlert{
+            .customSound = QUrl(settings->lowTrustHighlightSoundUrl.getValue()),
+            .playSound = settings->enableLowTrustHighlightSound,
+            .windowAlert = settings->enableLowTrustHighlightTaskbar,
+        });
 }
 
 void TwitchChannel::applyMonitoredStatus(const MessagePtrMut &message) const

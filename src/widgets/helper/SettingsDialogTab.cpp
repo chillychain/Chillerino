@@ -7,6 +7,7 @@
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/SettingsTheme.hpp"
 #include "widgets/settingspages/SettingsPage.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QPainter>
 #include <QStyleOption>
@@ -43,6 +44,7 @@ void SettingsDialogTab::setSelected(bool _selected)
 
     //    height: <checkbox-size>px;
 
+    solrino::fadeChange(this, true);
     this->selected_ = _selected;
     this->themeChangedEvent();
     this->update();

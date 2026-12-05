@@ -70,6 +70,9 @@ struct HighlightResult {
 
     bool showInMentions{false};
 
+    /// Matched your name or a custom highlight phrase
+    bool isPing{false};
+
     std::vector<HighlightMatch> matches;
 
     bool operator==(const HighlightResult &other) const;

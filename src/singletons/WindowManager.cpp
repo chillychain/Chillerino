@@ -465,6 +465,25 @@ void WindowManager::repaintTwitchGifs()
     }
 }
 
+bool WindowManager::isTwitchChannelOpen(const QString &login) const
+{
+    bool open = false;
+    for (auto *window : this->windows_)
+    {
+        if (window == nullptr || open)
+        {
+            continue;
+        }
+        window->getNotebook().forEachSplit([&](Split *split) {
+            const auto channel = split->getChannel();
+            open = open ||
+                   (channel && channel->getType() == Channel::Type::Twitch &&
+                    channel->getName().compare(login, Qt::CaseInsensitive) == 0);
+        });
+    }
+    return open;
+}
+
 bool WindowManager::shouldSuppressTabGroupAlerts(const Channel *channel) const
 {
     assertInGuiThread();

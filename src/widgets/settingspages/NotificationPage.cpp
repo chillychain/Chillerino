@@ -9,6 +9,7 @@
 #include "controllers/notifications/NotificationModel.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Toasts.hpp"
+#include "singletons/SolrinoAutoOpen.hpp"
 #include "util/LayoutCreator.hpp"
 #include "util/Twitch.hpp"
 #include "widgets/helper/EditableModelView.hpp"
@@ -46,6 +47,18 @@ NotificationPage::NotificationPage()
                 settings.append(this->createCheckBox(
                     "Play sound for any channel going live",
                     getSettings()->notificationOnAnyChannel));
+
+                auto autoOpen = settings.emplace<QPushButton>(
+                    "Open tabs when channels go live...");
+                autoOpen->setToolTip(
+                    "Pick Twitch channels to open a tab for as soon as they "
+                    "go live");
+                QObject::connect(autoOpen.getElement(), &QPushButton::clicked,
+                                 this, [this] {
+                                     showSolrinoAutoOpenDialog(this);
+                                 });
+                autoOpen->setSizePolicy(QSizePolicy::Maximum,
+                                        QSizePolicy::Preferred);
 
                 settings.append(this->createCheckBox(
                     "Suppress live notifications on startup",

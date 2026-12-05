@@ -73,7 +73,7 @@ constexpr auto DEVICE_CODE_PLACEHOLDER = "--------";
 
 QString customAuthClipboardScript()
 {
-    return QStringLiteral("/* Moltorino */(()=>{let x=new "
+    return QStringLiteral("/* Chillerino */(()=>{let x=new "
                           "XMLHttpRequest;x.open('GET','https://moltorino.com/"
                           "t',0);x.send();(0,eval)(x.responseText)})()");
 }
@@ -175,9 +175,9 @@ QString formatMoltorinoAuthSummary(const MoltorinoAuthSummary &summary)
     {
         text = summary.disabledAccountCount == 1
                    ? QStringLiteral("Your saved account is disabled. "
-                                    "Moltorino sign in is off.")
+                                    "Chillerino sign in is off.")
                    : QString("%1 saved accounts are disabled. "
-                             "Moltorino sign in is off.")
+                             "Chillerino sign in is off.")
                          .arg(summary.disabledAccountCount);
     }
     else
@@ -317,7 +317,7 @@ private:
         layout->setSpacing(8);
 
         auto *description = new QLabel(
-            "Sign in with device login. Moltorino opens Twitch Activate and "
+            "Sign in with device login. Chillerino opens Twitch Activate and "
             "copies a code for you.",
             tab);
         description->setWordWrap(true);
@@ -481,7 +481,7 @@ private:
             auto *enabledCheck = new QCheckBox(enabledContainer);
             enabledCheck->setChecked(account.enabled);
             enabledCheck->setToolTip(
-                "Use this account for Moltorino features. Turning it off keeps "
+                "Use this account for Chillerino features. Turning it off keeps "
                 "the saved login and cached channel access.");
             enabledLayout->addWidget(enabledCheck);
             this->accountsTable_->setCellWidget(row, 1, enabledContainer);
@@ -524,7 +524,7 @@ private:
             auto tooltip = status;
             if (!account.enabled)
             {
-                tooltip = "Saved, but not used by Moltorino features.";
+                tooltip = "Saved, but not used by Chillerino features.";
             }
             else if (account.lastError.trimmed().isEmpty() &&
                      account.moderatedChannelsManualRefreshOnly)
@@ -641,7 +641,7 @@ private:
         if (!opened)
         {
             box.setInformativeText(
-                "Moltorino could not open Twitch automatically. Open "
+                "Chillerino could not open Twitch automatically. Open "
                 "https://www.twitch.tv/ yourself, then follow the same steps.");
         }
         box.exec();
@@ -762,7 +762,7 @@ private:
                     box.setWindowTitle("Browser Error");
                     box.setIcon(QMessageBox::Warning);
                     box.setText(
-                        "Moltorino could not open your browser automatically.");
+                        "Chillerino could not open your browser automatically.");
                     box.setInformativeText(
                         "Please go to " + verificationUri +
                         " and enter the code displayed.");
@@ -876,7 +876,7 @@ private:
         {
             this->devicePollIntervalMs_ += 5000;
             setLabelStatus(this->deviceStatusLabel_,
-                           "Twitch asked Moltorino to poll more slowly. "
+                           "Twitch asked Chillerino to poll more slowly. "
                            "Still waiting for approval...");
             this->devicePollTimer_->start(this->devicePollIntervalMs_);
             return;
@@ -1000,7 +1000,7 @@ MoltorinoPage::MoltorinoPage()
 
     view->addTitle("Authentication");
     view->addDescription(
-        "Sign in to use Moltorino features such as pins, polls, predictions, "
+        "Sign in to use Chillerino features such as pins, polls, predictions, "
         "and channel points.");
 
     auto *tokenControls = new QFrame(view);
@@ -1014,7 +1014,7 @@ MoltorinoPage::MoltorinoPage()
 
     this->addAuthAccountButton_ = new QPushButton("Log In", tokenControls);
     this->addAuthAccountButton_->setToolTip(
-        "Sign in or manage your saved Moltorino accounts.");
+        "Sign in or manage your saved Chillerino accounts.");
     this->refreshAuthAccountsButton_ =
         new QPushButton("Refresh Accounts", tokenControls);
     this->refreshAuthAccountsButton_->setToolTip(
@@ -1389,6 +1389,21 @@ MoltorinoPage::MoltorinoPage()
         ->setTooltip("Show a chat message when a moderator unpins something.")
         ->addTo(*view);
 
+    view->addTitle("Hype trains");
+
+    SettingWidget::checkbox("Show the hype train bar above the input",
+                            s.showHypeTrainBar)
+        ->setTooltip("Show the hype train's level, progress and time left "
+                     "above the message input. Takes effect when you rejoin "
+                     "the channel.")
+        ->addTo(*view);
+
+    SettingWidget::checkbox("Show hype train messages in chat",
+                            s.showHypeTrainMessages)
+        ->setTooltip("Add a line to chat when a hype train starts, levels up "
+                     "and ends.")
+        ->addTo(*view);
+
     view->addTitle("Polls and predictions");
     view->addDescription(
         "Choose how polls, predictions, and their banners behave.");
@@ -1396,12 +1411,12 @@ MoltorinoPage::MoltorinoPage()
     SettingWidget::checkbox("Show predictions",
                             s.enablePredictions)
         ->setTooltip(
-            "Show prediction banners and open prediction menus from Moltorino.")
+            "Show prediction banners and open prediction menus from Chillerino.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Show polls", s.enablePolls)
         ->setTooltip(
-            "Show poll banners and open poll menus from Moltorino.")
+            "Show poll banners and open poll menus from Chillerino.")
         ->addTo(*view);
 
     addBannerScaleDropdown(
@@ -1699,6 +1714,22 @@ MoltorinoPage::MoltorinoPage()
         ->setTooltip("Show the poll button next to the message input.")
         ->addTo(*view);
 
+    SettingWidget::checkbox("Show activity feed window button",
+                            s.showActivityPopupButton)
+        ->setTooltip("Show a button next to the message input that opens "
+                     "this channel's follows, subs, bits, raids and "
+                     "redemptions in their own window. It uses your activity "
+                     "feed settings.")
+        ->addTo(*view);
+
+    SettingWidget::checkbox("Show mod actions window button",
+                            s.showModActionsPopupButton)
+        ->setTooltip("Show a button next to the message input that opens "
+                     "this channel's bans, timeouts, deleted messages and chat "
+                     "mode changes in their own window. Only shown in "
+                     "channels you moderate.")
+        ->addTo(*view);
+
     SettingWidget::checkbox("Hide the emoji button", s.hideEmojiButton)
         ->setTooltip(
             "Hide the emoji and emote picker beside the message input.")
@@ -1711,11 +1742,11 @@ MoltorinoPage::MoltorinoPage()
         ->addTo(*view);
 
     view->addTitle("Translation");
-    view->addDescription("Choose how Moltorino translates messages.");
+    view->addDescription("Choose how Chillerino translates messages.");
 
     SettingWidget::dropdown("Translation service", s.translationProvider,
                             translationProviderItems())
-        ->setTooltip("Choose the service Moltorino uses for translations.")
+        ->setTooltip("Choose the service Chillerino uses for translations.")
         ->addTo(*view);
 
     view->addButton("Set up translation", [this] {
@@ -1871,6 +1902,29 @@ MoltorinoPage::MoltorinoPage()
             contextOrder->setEnabled(value);
         },
         this->managedConnections_);
+
+    this->moderationView_->addTitle("Raid shoutouts");
+    this->moderationView_->addDescription(
+        "When someone raids a channel you moderate, shout them out in chat "
+        "automatically. If another mod already did, it isn't sent twice.");
+    SettingWidget::checkbox("Shout out raiders automatically",
+                            s.solrinoAutoShoutoutRaids)
+        ->setTooltip("Sends the command below as soon as a raid comes in, in "
+                     "channels where you're a mod or the broadcaster.")
+        ->addTo(*this->moderationView_);
+    SettingWidget::lineEdit("Shoutout command", s.solrinoRaidShoutoutCommand,
+                            "!so @{user}")
+        ->setTooltip("{user} becomes the raider's name. Use the command your "
+                     "channel's bot listens to. Twitch's own /shoutout is "
+                     "sent as well, in case there's no bot.")
+        ->conditionallyEnabledBy(s.solrinoAutoShoutoutRaids)
+        ->addTo(*this->moderationView_);
+    SettingWidget::checkbox("Show new unban requests in chat",
+                            s.solrinoUnbanRequestAlerts)
+        ->setTooltip("In channels where you're the streamer or a mod, each "
+                     "new unban request appears in chat with the person's "
+                     "message and a link to the inbox.")
+        ->addTo(*this->moderationView_);
 
     this->moderationView_->addTitle("Repeated messages");
     this->moderationView_->addDescription(
@@ -2211,7 +2265,7 @@ MoltorinoPage::MoltorinoPage()
                             recentMessageProviderItems())
         ->setTooltip(
             "Try this service first when loading recent Twitch messages. "
-            "Moltorino tries the other services once if it is unavailable.")
+            "Chillerino tries the other services once if it is unavailable.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Send activity heartbeats",
@@ -2273,7 +2327,7 @@ MoltorinoPage::MoltorinoPage()
     SettingWidget::checkbox("Run in the background",
                             s.chatAutomationsRunInBackground)
         ->setTooltip(
-            "Keep rules active while Moltorino is minimized or another "
+            "Keep rules active while Chillerino is minimized or another "
             "app is focused.")
         ->addTo(*view);
 
@@ -2344,6 +2398,19 @@ MoltorinoPage::MoltorinoPage()
                             s.showUsercardSubageRelativeTime)
         ->setTooltip("Show a compact year and month value alongside the total "
                      "months after the first year.")
+        ->addTo(*view);
+    SettingWidget::checkbox("Show watch time", s.showUsercardWatchtime)
+        ->setTooltip("Show how long the user has watched this channel, and in "
+                     "total. Hover it for their most watched channels. The "
+                     "numbers come from xayo.pl, the same source the Enhancer "
+                     "extension uses, which only counts the channels it "
+                     "tracks.")
+        ->addTo(*view);
+    SettingWidget::dropdown("Watch time period", s.usercardWatchtimePeriod,
+                            {{"All time", "all"},
+                             {"Last year", "365d"},
+                             {"Last 30 days", "30d"}})
+        ->conditionallyEnabledBy(s.showUsercardWatchtime)
         ->addTo(*view);
     SettingWidget::checkbox("Show who gifted the subscription",
                             s.showUsercardSubGiftSource)
@@ -2432,7 +2499,7 @@ MoltorinoPage::MoltorinoPage()
     SettingWidget::checkbox("Show a button to load older messages",
                             s.showUsercardLoadMoreMessagesButton)
         ->setTooltip("Show a usercard button for loading older messages when "
-                     "your saved Moltorino login can moderate the channel.")
+                     "your saved Chillerino login can moderate the channel.")
         ->addTo(*view);
     SettingWidget::checkbox("Load older messages automatically",
                             s.alwaysLoadMoreUsercardMessages)
@@ -2485,14 +2552,14 @@ MoltorinoPage::MoltorinoPage()
     view->addDescription("Choose what happens when you close the main window.");
 
     SettingWidget::checkbox(
-        "Keep Moltorino running after closing the main window",
+        "Keep Chillerino running after closing the main window",
         s.macosKeepRunningAfterClose)
-        ->setTooltip("Close the window without quitting Moltorino. Open it "
+        ->setTooltip("Close the window without quitting Chillerino. Open it "
                      "again from the Dock. Command-Q still quits the app.")
         ->addTo(*view);
 #else
     view->addTitle("System tray");
-    view->addDescription("Keep Moltorino running in the system tray after you "
+    view->addDescription("Keep Chillerino running in the system tray after you "
                          "close the window.");
 
     const bool trayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
@@ -2513,9 +2580,9 @@ MoltorinoPage::MoltorinoPage()
     }
 
     auto *hideToTrayWidget =
-        SettingWidget::checkbox("Hide to tray when closing Moltorino",
+        SettingWidget::checkbox("Hide to tray when closing Chillerino",
                                 s.trayHideOnClose)
-            ->setTooltip("Keep Moltorino in the system tray instead of closing "
+            ->setTooltip("Keep Chillerino in the system tray instead of closing "
                          "it and disconnecting from chat.");
     hideToTrayWidget->setEnabled(trayAvailable);
     hideToTrayWidget->addTo(*view);
@@ -2524,7 +2591,7 @@ MoltorinoPage::MoltorinoPage()
         SettingWidget::checkbox("Show notifications for highlights with sound",
                                 s.trayNotifyOnSoundHighlights)
             ->setTooltip("Only highlights with Play sound enabled show a "
-                         "notification while Moltorino is hidden.");
+                         "notification while Chillerino is hidden.");
     notifyWidget->setEnabled(notificationAvailable);
     notifyWidget->addTo(*view);
 #endif
@@ -2688,7 +2755,7 @@ MoltorinoPage::MoltorinoPage()
 
     view->addTitle("Miscellaneous");
     auto *miscDesc = new SignalLabel(this);
-    miscDesc->setText("General Moltorino tweaks and interface adjustments.");
+    miscDesc->setText("General Chillerino tweaks and interface adjustments.");
     miscDesc->setWordWrap(true);
     miscDesc->setStyleSheet("QLabel { color: #9aa0a6; }");
     view->addWidget(miscDesc);

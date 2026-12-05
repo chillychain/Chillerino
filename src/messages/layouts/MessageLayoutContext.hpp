@@ -63,6 +63,7 @@ struct MessagePreferences {
     bool enableSubHighlight{};
     bool enableWatchStreakHighlight{};
     bool enableAutomodHighlight{};
+    bool enableLowTrustHighlight{};
     bool enableClientDetectionHighlight{};
     bool enableClientDetectionIcon{};
     bool enableAbnormalClientDetectionHighlight{};

@@ -437,6 +437,8 @@ public:
     };
     QSizeSetting pollPopupSize = {"/appearance/popups/poll", {}};
     QSizeSetting predictionPopupSize = {"/appearance/popups/prediction", {}};
+    QSizeSetting activityPopupSize = {"/appearance/popups/activity", {}};
+    QSizeSetting modActionsPopupSize = {"/appearance/popups/modActions", {}};
     QSizeSetting editorPopupSize = {"/appearance/popups/editor", {}};
     QSizeSetting rewardsPopupSize = {"/appearance/popups/rewards", {}};
     QSizeSetting vanityPopupSize = {"/appearance/popups/vanity", {}};
@@ -798,6 +800,31 @@ public:
         "",
     };
     QStringSetting automodHighlightColor = {"/highlighting/automod/color", ""};
+
+    /// Messages from users Twitch marked as monitored or restricted
+    /// (suspicious users). Only moderators see these.
+    BoolSetting enableLowTrustHighlight = {
+        "/highlighting/lowTrust/enabled",
+        true,
+    };
+    BoolSetting showLowTrustInMentions = {
+        "/highlighting/lowTrust/showInMentions",
+        false,
+    };
+    BoolSetting enableLowTrustHighlightSound = {
+        "/highlighting/lowTrust/enableSound",
+        false,
+    };
+    BoolSetting enableLowTrustHighlightTaskbar = {
+        "/highlighting/lowTrust/enableTaskbarFlashing",
+        false,
+    };
+    QStringSetting lowTrustHighlightSoundUrl = {
+        "/highlighting/lowTrust/soundUrl",
+        "",
+    };
+    QStringSetting lowTrustHighlightColor = {"/highlighting/lowTrust/color",
+                                             ""};
     QStringSetting automodMatchHighlightColor = {
         "/highlighting/automod/matchedFragment/color",
         defaultAutoModMatchColor().name(QColor::HexArgb),
@@ -976,6 +1003,11 @@ public:
     BoolSetting showUsercardFollowageRelativeTime = {
         "/usercard/showFollowageRelativeTime", true};
     BoolSetting showUsercardSubage = {"/usercard/showSubage", true};
+    /// Watch time from xayo.pl, the same source the Enhancer extension uses
+    BoolSetting showUsercardWatchtime = {"/usercard/showWatchtime", true};
+    /// "30d", "365d" or "all"
+    QStringSetting usercardWatchtimePeriod = {"/usercard/watchtimePeriod",
+                                              "all"};
     BoolSetting showUsercardSubageRelativeTime = {
         "/usercard/showSubageRelativeTime", true};
     BoolSetting showUsercardSubGiftSource = {"/usercard/showSubGiftSource",
@@ -1261,6 +1293,82 @@ public:
     /// 0 = Never, 1 = Only in moderation mode, 2 = Always
     IntSetting showSelfDeleteButton{
         "/moltorino/moderation/showSelfDeleteButton", 1};
+
+    /// Keep the text of YouTube messages a moderator deleted, greyed out like
+    /// deleted Twitch messages, instead of replacing it with a notice
+    BoolSetting youtubeShowDeletedMessages{
+        "/moltorino/youtube/showDeletedMessages", true};
+    BoolSetting youtubeShowPinnedMessages{
+        "/moltorino/youtube/showPinnedMessages", true};
+    BoolSetting youtubeShowPolls{"/moltorino/youtube/showPolls", true};
+    BoolSetting youtubeShowModeChanges{"/moltorino/youtube/showModeChanges",
+                                       true};
+    BoolSetting youtubeShowRaids{"/moltorino/youtube/showRaids", true};
+
+    /// Button that opens a channel's activity feed in its own window
+    BoolSetting showActivityPopupButton{
+        "/moltorino/popups/showActivityButton", true};
+    /// Button that opens a channel's mod actions in their own window
+    BoolSetting showModActionsPopupButton{
+        "/moltorino/popups/showModActionsButton", true};
+
+    /// Bar above the input showing the hype train's level and time left
+    BoolSetting showHypeTrainBar{"/moltorino/hypeTrain/showBar", true};
+    /// Lines in chat when a hype train starts, levels up and ends
+    BoolSetting showHypeTrainMessages{"/moltorino/hypeTrain/showMessages",
+                                      true};
+
+    // From Solrino: ping cards, tools, auto-open, layout and animations
+    /// Also open the stream in the default browser (Chrome, Brave, ...)
+    BoolSetting solrinoAutoOpenBrowser{"/chillerino/autoOpen/browser", true};
+    /// Twitch channels to open a tab for when they go live
+    ChatterinoSetting<QStringList> solrinoAutoOpenChannels = {"/chillerino/autoOpen/channels", {}};
+    BoolSetting solrinoAutoOpenSwitch{"/chillerino/autoOpen/switch", false};
+    /// Sends a shoutout command when someone raids a channel you moderate
+    BoolSetting solrinoAutoShoutoutRaids{"/chillerino/raids/autoShoutout", false};
+    ChatterinoSetting<QStringList> solrinoChannelSounds = {
+        "/chillerino/channelSounds",
+        {},
+    };
+    QStringSetting solrinoLayoutAccount{"/chillerino/layout/account", "right"};
+    /// Where things go. See LayoutPage. The defaults are the basic layout.
+    QStringSetting solrinoLayoutChatBox{"/chillerino/layout/chatBox", "below"};
+    QStringSetting solrinoLayoutGear{"/chillerino/layout/gear", "right"};
+    ChatterinoSetting<QStringList> solrinoModPresets = {
+        "/chillerino/modPresets",
+        {
+            "Timeout 10 minutes = /timeout {user} 600",
+            "Timeout 1 hour = /timeout {user} 3600",
+            "Ban = /ban {user}",
+            "Warn = /warn {user} Please follow the rules",
+        },
+    };
+    /// "slide" in from the side, or a plain "fade"
+    QStringSetting solrinoPingAnimation{"/chillerino/ping/animation", "slide"};
+    /// Ping card colour: ember, ocean, violet, lime, gold or rose
+    QStringSetting solrinoPingColor{"/chillerino/ping/color", "ember"};
+    BoolSetting solrinoPingHideWhileStreaming{
+        "/chillerino/ping/hideWhileStreaming", false};
+    BoolSetting solrinoPingInChat{"/chillerino/ping/inChat", true};
+    BoolSetting solrinoPingOnScreen{"/chillerino/ping/onScreen", true};
+    /// Where ping popups go on screen: "screen;x;y", with x and y from 0 to 1
+    /// across the free space. Empty means the bottom right corner.
+    QStringSetting solrinoPingPlace{"/chillerino/ping/place", ""};
+    /// How many seconds a ping card stays before fading
+    QStringSetting solrinoPingSeconds{"/chillerino/ping/seconds", "6"};
+    QStringSetting solrinoPingSize{"/chillerino/ping/size", "normal"};
+    ChatterinoSetting<QStringList> solrinoQuickPhrases = {
+        "/chillerino/quickPhrases",
+        {},
+    };
+    /// The command sent for it. {user} becomes the raider's name.
+    QStringSetting solrinoRaidShoutoutCommand{"/chillerino/raids/shoutoutCommand",
+                                              "!so @{user}"};
+    BoolSetting solrinoSmoothAnimations{"/chillerino/smoothAnimations", true};
+    QSizeSetting solrinoToolPopupSize = {"/appearance/popups/chillerinoTool", {}};
+    /// New unban requests appear in chat for streamers and mods
+    BoolSetting solrinoUnbanRequestAlerts{"/chillerino/unbanRequestAlerts", true};
+    QStringSetting solrinoLayoutLogo{"/chillerino/layout/logo", "left"};
 
     BoolSetting activityFeedFollows{"/moltorino/activityFeed/follows", false};
     BoolSetting activityFeedSubscriptions{

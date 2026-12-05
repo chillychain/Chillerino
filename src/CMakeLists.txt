@@ -1002,6 +1002,23 @@ set(SOURCE_FILES
         widgets/dialogs/QualityPopup.hpp
         widgets/dialogs/PredictionDialog.cpp
         widgets/dialogs/PredictionDialog.hpp
+        widgets/dialogs/ChannelEventsPopup.cpp
+        widgets/dialogs/ChannelEventsPopup.hpp
+        widgets/dialogs/SolrinoEmoteBrowser.cpp
+        widgets/dialogs/SolrinoEmoteBrowser.hpp
+        widgets/dialogs/SolrinoTools.cpp
+        widgets/dialogs/SolrinoTools.hpp
+        widgets/helper/SolrinoPing.cpp
+        widgets/helper/SolrinoPing.hpp
+        widgets/helper/SolrinoTransitions.cpp
+        widgets/helper/SolrinoTransitions.hpp
+        widgets/settingspages/LayoutPage.cpp
+        widgets/settingspages/LayoutPage.hpp
+        singletons/SolrinoAutoOpen.cpp
+        singletons/SolrinoAutoOpen.hpp
+        singletons/SolrinoInstance.hpp
+        providers/seventv/SeventvMyEmotes.cpp
+        providers/seventv/SeventvMyEmotes.hpp
         widgets/dialogs/PollDialog.cpp
         widgets/dialogs/PollDialog.hpp
         widgets/dialogs/ReplyThreadPopup.cpp
@@ -1468,7 +1485,11 @@ if (BUILD_APP)
     target_link_libraries(${EXECUTABLE_PROJECT} PUBLIC ${LIBRARY_PROJECT})
 
     set_target_directory_hierarchy(${EXECUTABLE_PROJECT})
-    set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "Moltorino7")
+    if (WIN32)
+        set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "Chillerino")
+    else ()
+        set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "Moltorino7")
+    endif ()
 
     set(MOLTORINO_MEDIA_TOOLS_DIR "${CMAKE_BINARY_DIR}/bin/support/media" CACHE PATH
         "Directory containing the bundled ffmpeg, ffprobe and licenses")
@@ -1674,7 +1695,7 @@ if(WIN32)
     if(MOLTORINO_WINDOWS_APP_ID)
         set(_moltorino_windows_app_id "${MOLTORINO_WINDOWS_APP_ID}")
     elseif(NOT TARGET Velopack::Velopack)
-        set(_moltorino_windows_app_id "Moltorino.SourceBuild")
+        set(_moltorino_windows_app_id "Chillerino.Chillerino")
     elseif(MOLTORINO_UPDATE_CHANNEL STREQUAL "internal")
         set(_moltorino_windows_app_id "MoltoBenne.Moltorino7UpdaterTest")
     else()

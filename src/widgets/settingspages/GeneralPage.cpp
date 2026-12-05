@@ -19,6 +19,7 @@
 #include "singletons/Theme.hpp"
 #include "util/FuzzyConvert.hpp"
 #include "util/Helpers.hpp"
+#include "widgets/helper/SolrinoPing.hpp"
 #include "util/IncognitoBrowser.hpp"
 #include "widgets/BaseWindow.hpp"
 #include "widgets/helper/FontSettingWidget.hpp"
@@ -128,6 +129,67 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 {
     auto &s = *getSettings();
 
+    layout.addTitle("Chillerino");
+
+    SettingWidget::checkbox("Smooth animations", s.solrinoSmoothAnimations)
+        ->setTooltip("Glide between tabs and settings pages, fade windows as "
+                     "they open and close, and animate splits, menus and ping "
+                     "popups. Turn this off if you prefer everything to switch "
+                     "instantly.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Ping popups in the chat box", s.solrinoPingInChat)
+        ->setTooltip("When your name or a custom highlight is matched, show "
+                     "who pinged you at the top right of the chat you're on.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Ping popups on screen, over games and videos",
+                            s.solrinoPingOnScreen)
+        ->setTooltip("Also show them at the bottom right of your main monitor. "
+                     "Exclusive fullscreen games can hide it: use borderless "
+                     "or windowed mode.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Hide ping popups while streaming",
+                            s.solrinoPingHideWhileStreaming)
+        ->setTooltip("Hides them while streamer mode is on, which it is by "
+                     "default whenever OBS or similar apps are open. If you "
+                     "stream with display capture, viewers can see the popup "
+                     "on your screen.")
+        ->addTo(layout);
+
+    SettingWidget::dropdown("Ping popup size", s.solrinoPingSize,
+                            {{"Small", "small"},
+                             {"Normal", "normal"},
+                             {"Large", "large"},
+                             {"Extra large", "xlarge"}})
+        ->setTooltip("How big ping popups are, in the chat box and on screen. "
+                     "Use \"Test ping popup\" in the Chillerino tools menu to "
+                     "see the new size.")
+        ->addTo(layout);
+    SettingWidget::dropdown("Ping popup colour", s.solrinoPingColor,
+                            {{"Ember", "ember"},
+                             {"Ocean", "ocean"},
+                             {"Violet", "violet"},
+                             {"Lime", "lime"},
+                             {"Gold", "gold"},
+                             {"Rose", "rose"}})
+        ->setTooltip("The colour of ping popups.")
+        ->addTo(layout);
+    SettingWidget::dropdown("Ping popup time", s.solrinoPingSeconds,
+                            {{"4 seconds", "4"},
+                             {"6 seconds", "6"},
+                             {"10 seconds", "10"}})
+        ->setTooltip("How long a ping popup stays before it fades away.")
+        ->addTo(layout);
+    SettingWidget::dropdown("Ping popup animation", s.solrinoPingAnimation,
+                            {{"Slide in", "slide"}, {"Fade", "fade"}})
+        ->setTooltip("How ping popups appear and leave.")
+        ->addTo(layout);
+    layout.addButton("Move ping popup", [] {
+        moveSolrinoPingPopup();
+    });
+
     layout.addTitle("Interface");
 
     {
@@ -176,7 +238,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                             s.useQtSystemStyle)
         ->setTooltip(
             "Use your desktop's Qt style for buttons, menus, checkboxes, and "
-            "scrollbars. Restart Moltorino after changing this. Your chat "
+            "scrollbars. Restart Chillerino after changing this. Your chat "
             "theme stays unchanged.")
         ->addTo(layout);
 #endif
@@ -323,12 +385,12 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                                            this->managedConnections_);
 
     SettingWidget::checkbox("Always on top", s.windowTopMost)
-        ->setTooltip("Always keep Moltorino as the top window.")
+        ->setTooltip("Always keep Chillerino as the top window.")
         ->addTo(layout);
 
 #ifdef USEWINSDK
     SettingWidget::checkbox("Start with Windows", s.autorun)
-        ->setTooltip("Start Moltorino when your computer starts.")
+        ->setTooltip("Start Chillerino when your computer starts.")
         ->addTo(layout);
 #endif
     if (!BaseWindow::supportsCustomWindowFrame())
@@ -454,7 +516,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             return static_cast<MessageOverflow>(args.index);
         },
         false,
-        "Specify how Moltorino will handle messages that exceed Twitch "
+        "Specify how Chillerino will handle messages that exceed Twitch "
         "message limits");
     layout.addDropdown<std::underlying_type_t<UsernameRightClickBehavior>>(
         "Username right-click behavior",
@@ -472,7 +534,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             return static_cast<UsernameRightClickBehavior>(args.index);
         },
         false,
-        "Specify how Moltorino will handle right-clicking a username in "
+        "Specify how Chillerino will handle right-clicking a username in "
         "chat when not holding the modifier.");
     layout.addDropdown<std::underlying_type_t<UsernameRightClickBehavior>>(
         "Username right-click with modifier behavior",
@@ -490,7 +552,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             return static_cast<UsernameRightClickBehavior>(args.index);
         },
         false,
-        "Specify how Moltorino will handle right-clicking a username in "
+        "Specify how Chillerino will handle right-clicking a username in "
         "chat when holding down the modifier.");
     layout.addDropdown<std::underlying_type_t<Qt::KeyboardModifier>>(
         "Modifier for alternate right-click action",
@@ -637,12 +699,44 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                             "switching applications.",
                             s.showLastMessageIndicator)
         ->setTooltip("Adds an underline below the most recent message "
-                     "sent before you tabbed out of Moltorino.")
+                     "sent before you tabbed out of Chillerino.")
         ->addTo(layout);
 
     SettingWidget::dropdown("Line style", s.lastMessagePattern)->addTo(layout);
 
     SettingWidget::colorButton("Line color", s.lastMessageColor)->addTo(layout);
+
+    layout.addTitle("YouTube");
+    SettingWidget::checkbox("Show what deleted YouTube messages said",
+                            s.youtubeShowDeletedMessages)
+        ->setTooltip(
+            "When enabled, a YouTube message deleted by a moderator stays in "
+            "chat greyed out, like deleted Twitch messages, instead of being "
+            "replaced with \"A YouTube message was deleted\". Messages "
+            "deleted before Chillerino received them can't be shown.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Show pinned messages in chat",
+                            s.youtubeShowPinnedMessages)
+        ->setTooltip("Adds a line to chat when a YouTube message is pinned "
+                     "or unpinned.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Show polls in chat", s.youtubeShowPolls)
+        ->setTooltip("Adds a line to chat when a YouTube poll starts, and "
+                     "another with the results when it ends.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Show chat mode changes",
+                            s.youtubeShowModeChanges)
+        ->setTooltip("Adds a line to chat when slow mode, members-only mode "
+                     "or other chat settings change.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Show raids", s.youtubeShowRaids)
+        ->setTooltip("Adds a highlighted line to chat when another channel "
+                     "sends its viewers here.")
+        ->addTo(layout);
 
     layout.addTitle("Emotes");
 
@@ -650,7 +744,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     SettingWidget::checkbox("Animate", s.animateEmotes)->addTo(layout);
 
-    SettingWidget::checkbox("Animate only when Moltorino is focused",
+    SettingWidget::checkbox("Animate only when Chillerino is focused",
                             s.animationsWhenFocused)
         ->addTo(layout);
 
@@ -741,7 +835,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addTo(layout);
     SettingWidget::checkbox("Send activity to BetterTTV", s.sendBTTVActivity)
         ->setTooltip(
-            "When enabled, Moltorino will signal an activity to BetterTTV "
+            "When enabled, Chillerino will signal an activity to BetterTTV "
             "when you send a chat message. This is used for badges, "
             " and personal emotes. When disabled, no activity "
             "is sent and others won't see your cosmetics.")
@@ -778,7 +872,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "(badges/paints/personal emotes) will get updated.")
         ->addTo(layout);
     SettingWidget::checkbox("Send activity to 7TV", s.sendSevenTVActivity)
-        ->setTooltip("When enabled, Moltorino will signal an activity to 7TV "
+        ->setTooltip("When enabled, Chillerino will signal an activity to 7TV "
                      "when you send a chat message. This is used for badges, "
                      "paints, and personal emotes. When disabled, no activity "
                      "is sent and others won't see your cosmetics.")
@@ -787,7 +881,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     layout.addTitle("Streamer Mode");
     layout.addDescription(
-        "Moltorino can automatically change behavior if it detects that any "
+        "Chillerino can automatically change behavior if it detects that any "
         "streaming software is running.\nSelect which things you want to "
         "change while streaming");
 
@@ -1836,7 +1930,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         "Shared chat session status refresh interval",
         s.sharedChatSessionRefreshInterval,
         {.min = 5, .max = 999, .singleStep = 1, .suffix = "s"})
-        ->setTooltip("How often Moltorino polls the Twitch API for the "
+        ->setTooltip("How often Chillerino polls the Twitch API for the "
                      "shared chat session status.")
         ->addTo(layout);
 

@@ -74,6 +74,11 @@ public:
 
     LabelButton *addTitleBarLabel(std::function<void()> onClicked);
 
+    /// Puts these title bar widgets in this order, before the window buttons.
+    void setTitlebarOrder(const std::vector<QWidget *> &order);
+    /// The window title text in the title bar, or nullptr
+    QWidget *titlebarTitle() const;
+
     void moveTo(QPoint point, widgets::BoundsChecking mode);
 
     void showAndMoveTo(QPoint point, widgets::BoundsChecking mode);

@@ -71,6 +71,8 @@ public:
     IndirectChannel getIndirectChannel();
     ChannelPtr getChannel() const;
     ChannelPtr getSelectedChannel() const;
+    void openEmotes();
+    void openSearchAllTabs();
     void setChannel(IndirectChannel newChannel);
 
     void setFilters(const QList<QUuid> ids);
@@ -149,6 +151,7 @@ private:
     AutoModReviewBar *ensureAutoModReviewBar();
     SplitOverlay *ensureOverlay();
     SplitInput *ensureInput();
+    void placeInput();
     void applyScaleToLazyChild(BaseWidget *widget) const;
     void initializeInputConnections();
     void setSendWaitStatus(QString text);

@@ -58,6 +58,8 @@
 #include "widgets/helper/PredictionBanner.hpp"
 #include "widgets/splits/SplitOverlay.hpp"
 #include "widgets/Window.hpp"
+#include "providers/seventv/SeventvMyEmotes.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QApplication>
 #include <QDateTime>
@@ -195,11 +197,19 @@ Split::Split(QWidget *parent)
 {
     this->setMouseTracking(true);
     this->view_->setPausable(true);
+    // So emote menus know which emotes are already in your 7TV set
+    SeventvMyEmotes::instance().refresh();
 
     this->vbox_->setSpacing(0);
     this->themeChangedEvent();
 
     this->vbox_->addWidget(this->view_, 1);
+
+    getSettings()->solrinoLayoutChatBox.connect(
+        [this](const QString &, auto) {
+            this->placeInput();
+        },
+        this->signalHolder_, false);
 
     // update placeholder text on Twitch account change and channel change
     this->signalHolder_.managedConnect(
@@ -438,6 +448,19 @@ SplitHeader *Split::ensureHeader()
     return this->header_;
 }
 
+void Split::placeInput()
+{
+    if (this->input_ == nullptr)
+    {
+        return;
+    }
+    const bool above = getSettings()->solrinoLayoutChatBox.getValue() == "above";
+    this->vbox_->removeWidget(this->input_);
+    this->vbox_->insertWidget(
+        above ? this->vbox_->indexOf(this->view_) : this->vbox_->count(),
+        this->input_);
+}
+
 SplitInput *Split::ensureInput()
 {
     if (this->input_ != nullptr)
@@ -448,6 +471,7 @@ SplitInput *Split::ensureInput()
     this->input_ = new SplitInput(this);
     this->applyScaleToLazyChild(this->input_);
     this->vbox_->addWidget(this->input_);
+    this->placeInput();
     this->initializeInputConnections();
 
     if (auto *eventFilter = this->parentWidget(); eventFilter != nullptr)
@@ -2597,6 +2621,19 @@ ChannelPtr Split::getChannel() const
     return this->channel_.get();
 }
 
+void Split::openEmotes()
+{
+    if (auto *input = this->ensureInput())
+    {
+        input->openEmotePopup();
+    }
+}
+
+void Split::openSearchAllTabs()
+{
+    this->showSearch(false);
+}
+
 ChannelPtr Split::getSelectedChannel() const
 {
     ChannelPtr chan = this->channel_.get();
@@ -2614,6 +2651,8 @@ ChannelPtr Split::getSelectedChannel() const
 
 void Split::setChannel(IndirectChannel newChannel)
 {
+    solrino::fadeChange(this->view_);
+
     this->channel_ = newChannel;
 
     const bool isAutoMod =

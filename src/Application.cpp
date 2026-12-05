@@ -91,6 +91,10 @@
 #include "common/network/NetworkResult.hpp"
 
 #include <miniaudio.h>
+#include "singletons/SolrinoAutoOpen.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
+
 #include <QApplication>
 #include <QDateTime>
 #include <QTimer>
@@ -428,9 +432,13 @@ int Application::run()
 
     this->connect();
 
+    solrino::initializeAnimationEffects();
+
     if (!this->args_.isFramelessEmbed)
     {
         this->windows->getMainWindow().show();
+        solrino::startUnbanRequestWatcher();
+        startSolrinoAutoOpen();
     }
 
     QTimer::singleShot(2500, qApp, [] {

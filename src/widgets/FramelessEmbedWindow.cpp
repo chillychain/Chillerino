@@ -23,6 +23,7 @@ namespace chatterino {
 FramelessEmbedWindow::FramelessEmbedWindow()
     : BaseWindow({BaseWindow::Frameless, BaseWindow::DisableLayoutSave})
 {
+    this->setProperty("solrinoNoAnimation", true);
     this->split_ = new Split((QWidget *)nullptr);
     auto *layout = new QHBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);

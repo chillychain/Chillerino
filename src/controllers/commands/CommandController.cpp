@@ -63,6 +63,7 @@
 #include "util/MultiChannel.hpp"
 #include "util/QStringHash.hpp"
 #include "util/Twitch.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
 
 #include <QString>
 #include <QStringBuilder>
@@ -708,6 +709,32 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/cancelpoll", &commands::cancelPoll);
     this->registerCommand("/endpoll", &commands::endPoll);
 
+    this->registerCommand("/saved", [](const QStringList &, ChannelPtr) -> QString {
+        solrino::showSavedMessages(nullptr);
+        return "";
+    });
+    this->registerCommand("/phrases", [](const QStringList &, ChannelPtr) -> QString {
+        solrino::showQuickPhrases(nullptr);
+        return "";
+    });
+    this->registerCommand("/chatstats", [](const QStringList &, ChannelPtr) -> QString {
+        solrino::showChatStats(nullptr);
+        return "";
+    });
+    this->registerCommand("/modhistory", [](const QStringList &, ChannelPtr) -> QString {
+        solrino::showModHistory(nullptr);
+        return "";
+    });
+    this->registerCommand("/palette", [](const QStringList &, ChannelPtr) -> QString {
+        solrino::showCommandPalette(nullptr);
+        return "";
+    });
+    this->registerCommand("/sharestreak", [](const QStringList &words, ChannelPtr channel) -> QString {
+        // "/sharestreak 10 in a row!" shares it with that message
+        solrino::shareWatchStreakIn(channel, words.mid(1).join(' '));
+        return "";
+    });
+
     this->registerCommand("/prediction", &commands::showPredictions);
     this->registerCommand("/lockprediction", &commands::lockPrediction);
     this->registerCommand("/cancelprediction", &commands::cancelPrediction);
@@ -834,6 +861,8 @@ QString CommandController::execCommand(const QString &textNoEmoji,
 
     if (!dryRun)
     {
+        solrino::recordModCommand(words, channel);
+
         // check if command exists
         const auto it = this->commands_.find(commandName);
         if (it != this->commands_.end())
