@@ -5540,8 +5540,9 @@ void SplitInput::bindChannelPoints(TwitchChannel *channel)
             (canModerate || hasActivePoll);
         this->ui_.pollButton->setToolTip(hasActivePoll ? "Open poll"
                                                        : "Create poll");
+        // Like Twitch's own activity feed, only for channels you moderate
         this->activityPopupButtonWanted_ =
-            channel != nullptr && getSettings()->showActivityPopupButton;
+            getSettings()->showActivityPopupButton && canModerate;
         this->modActionsPopupButtonWanted_ =
             getSettings()->showModActionsPopupButton && canModerate;
         this->updateActionRowCompactness();

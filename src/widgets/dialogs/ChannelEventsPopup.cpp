@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 namespace chatterino {
@@ -33,6 +34,46 @@ std::vector<std::pair<QPointer<ChannelEventsPopup>, PopupKey>> &popupKeys()
 {
     static std::vector<std::pair<QPointer<ChannelEventsPopup>, PopupKey>> keys;
     return keys;
+}
+
+/// Which activity feed event an earlier chat message was, if any. Used to
+/// fill a newly opened activity window with what already happened in chat.
+std::optional<activityfeed::EventType> earlierEventType(const Message &message)
+{
+    using activityfeed::EventType;
+    const auto &flags = message.flags;
+    if (flags.hasAny(MessageFlag::ConnectionNotice, MessageFlag::Debug,
+                     MessageFlag::ModerationAction, MessageFlag::Timeout))
+    {
+        return std::nullopt;
+    }
+    if (flags.has(MessageFlag::CheerMessage))
+    {
+        return EventType::Paid;
+    }
+    if (flags.hasAny(MessageFlag::RedeemedHighlight,
+                     MessageFlag::RedeemedChannelPointReward))
+    {
+        return EventType::Redemption;
+    }
+    if (flags.has(MessageFlag::WatchStreak))
+    {
+        return EventType::Milestone;
+    }
+    if (flags.has(MessageFlag::Subscription))
+    {
+        if (message.messageText.contains(u"gift"_s, Qt::CaseInsensitive))
+        {
+            return EventType::GiftSub;
+        }
+        return EventType::Sub;
+    }
+    if (flags.has(MessageFlag::System) &&
+        message.messageText.contains(u"raiders from"_s, Qt::CaseInsensitive))
+    {
+        return EventType::Raid;
+    }
+    return std::nullopt;
 }
 
 }  // namespace
@@ -150,6 +191,35 @@ void ChannelEventsPopup::setUpActivity()
     config.openChatFilter = {};
     config.channels = {*spec};
     feed->setConfig(std::move(config));
+
+    // Bring in what already happened in chat (including the recent history
+    // loaded when the channel opened), so the window doesn't start empty
+    bool addedEarlier = false;
+    for (const auto &message : this->source_->getMessageSnapshot())
+    {
+        const auto type = earlierEventType(*message);
+        if (!type || !feed->config().accepts(*type, message->platform,
+                                             message->loginName, -1))
+        {
+            continue;
+        }
+        if (!addedEarlier)
+        {
+            feed->addSystemMessage(u"Earlier in chat:"_s);
+            addedEarlier = true;
+        }
+        feed->appendEvent(*this->source_, message, *type, -1,
+                          MessageContext::Repost);
+    }
+
+    feed->addSystemMessage(
+        addedEarlier
+            ? u"New subs, gifted subs, bits, raids, redemptions and watch "
+              "streaks will show up below as they happen."_s
+            : u"Subs, gifted subs, bits, raids, redemptions and watch streaks "
+              "in this channel will show up here as they happen. Which "
+              "events show (and follows) can be changed in the activity feed "
+              "settings."_s);
     this->shown_ = feed;
 }
 

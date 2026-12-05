@@ -94,6 +94,22 @@ constexpr int HIGHLIGHT_MATCH_APPEARANCE_WIDTH = 118;
 constexpr int HIGHLIGHT_APPLIES_IN_WIDTH = 92;
 constexpr int HIGHLIGHT_PAGE_MIN_WIDTH = 835;
 
+/// The "Ping popup" column is the model's last one. Show it right after
+/// "Show in Mentions", next to the other alert options.
+void showPingPopupColumn(EditableModelView *view)
+{
+    auto *header = view->getTableView()->horizontalHeader();
+    header->moveSection(header->visualIndex(HighlightModel::Column::PingPopup),
+                        header->visualIndex(
+                            HighlightModel::Column::ShowInMentions) +
+                            1);
+    view->getTableView()->model()->setHeaderData(
+        HighlightModel::Column::PingPopup, Qt::Horizontal,
+        "Show a ping popup (the colour follows this highlight's colour when "
+        "the ping popup colour is \"Match highlight\")",
+        Qt::ToolTipRole);
+}
+
 void alignFormLabels(QFormLayout *layout, const QWidget *reference,
                      std::initializer_list<QWidget *> fields)
 {
@@ -2201,7 +2217,9 @@ HighlightingPage::HighlightingPage()
                                  "Flash\ntaskbar", "Enable\nregex",
                                  "Case-\nsensitive", "Play\nsound",
                                  "Custom\nsound", "Message\ncolor",
-                                 "Matched\ntext", "Applies\nin"});
+                                 "Matched\ntext", "Applies\nin",
+                                 "Ping\npopup"});
+                showPingPopupColumn(view);
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(
                     QHeaderView::Fixed);
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(
@@ -2396,7 +2414,8 @@ HighlightingPage::HighlightingPage()
                                  "Flash\ntaskbar", "Enable\nregex",
                                  "Case-\nsensitive", "Play\nsound",
                                  "Custom\nsound", "Color", "Matched\ntext",
-                                 "Applies\nin"});
+                                 "Applies\nin", "Ping\npopup"});
+                showPingPopupColumn(view);
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(
                     QHeaderView::Fixed);
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(

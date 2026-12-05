@@ -1719,7 +1719,7 @@ MoltorinoPage::MoltorinoPage()
         ->setTooltip("Show a button next to the message input that opens "
                      "this channel's follows, subs, bits, raids and "
                      "redemptions in their own window. It uses your activity "
-                     "feed settings.")
+                     "feed settings. Only shown in channels you moderate.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Show mod actions window button",

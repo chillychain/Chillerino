@@ -2535,6 +2535,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         auto crossUnbanAction = user.emplace<LabelButton>("Cross unban", this)
                                     .assign(&this->ui_.crossUnbanActionLabel);
         crossUnbanAction->hide();
+        auto lowTrustAction = user.emplace<LabelButton>("Low trust", this)
+                                  .assign(&this->ui_.lowTrustActionLabel);
+        lowTrustAction->setToolTip(
+            "Monitor or restrict this user (Twitch \"Low Trust\")");
+        lowTrustAction->hide();
         auto mod = user.emplace<PixmapButton>(this);
         mod->setPixmap(getResources().buttons.mod);
         mod->setScaleIndependentSize(30, 30);
@@ -2606,6 +2611,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                          this, [this] {
                              this->runCrossAction(
                                  QStringLiteral("/crossunban"));
+                         });
+
+        QObject::connect(lowTrustAction.getElement(), &Button::leftClicked,
+                         this, [this] {
+                             this->showLowTrustMenu();
                          });
 
         QObject::connect(mod.getElement(), &Button::leftClicked, [this] {
@@ -3847,6 +3857,42 @@ bool UserInfoPopup::crossActionAvailable() const
     return auth.hasToken() && !auth.legacy;
 }
 
+void UserInfoPopup::showLowTrustMenu()
+{
+    if (!this->underlyingChannel_ || this->userName_.isEmpty())
+    {
+        return;
+    }
+
+    // Uses the /monitor, /restrict and /unmonitor commands, which report
+    // success or errors (like missing permissions) in chat
+    auto run = [this](const QString &command) {
+        auto value = getApp()->getCommands()->execCommand(
+            command + ' ' + this->userName_, this->underlyingChannel_, false);
+        if (!value.isEmpty())
+        {
+            this->underlyingChannel_->sendMessage(value);
+        }
+    };
+
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction("Monitor", this, [run] {
+        run(QStringLiteral("/monitor"));
+    })->setToolTip("Their messages show to mods with a \"Monitored\" label");
+    menu->addAction("Restrict", this, [run] {
+        run(QStringLiteral("/restrict"));
+    })->setToolTip("Only mods can see their messages");
+    menu->addSeparator();
+    menu->addAction("Remove low trust", this, [run] {
+        run(QStringLiteral("/unmonitor"));
+    });
+    menu->setToolTipsVisible(true);
+
+    const auto *label = this->ui_.lowTrustActionLabel;
+    menu->popup(label->mapToGlobal(QPoint(0, label->height())));
+}
+
 void UserInfoPopup::runCrossAction(const QString &command)
 {
     if (!this->crossActionAvailable() || !this->underlyingChannel_)
@@ -4004,6 +4050,11 @@ void UserInfoPopup::refreshUsercardActionPlacements()
     this->ui_.crossUnbanActionLabel->setVisible(
         crossAvailable &&
         inBar(getSettings()->usercardCrossUnbanActionPlacement));
+    this->ui_.lowTrustActionLabel->setVisible(
+        !this->isKick_ && !this->isYouTube_ && !this->isTikTok_ && !isSelf &&
+        dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()) !=
+            nullptr &&
+        this->shouldShowModerationActions());
     this->ui_.crossBanActionLabel->setToolTip(
         "Ban this user across your configured channels");
     this->ui_.crossUnbanActionLabel->setToolTip(

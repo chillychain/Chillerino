@@ -3,6 +3,7 @@
 #include "common/Aliases.hpp"
 #include "common/Outcome.hpp"
 #include "messages/MessageColor.hpp"
+#include <QColor>
 #include "messages/MessageElement.hpp"
 #include "messages/MessageFlag.hpp"
 
@@ -92,6 +93,8 @@ struct HighlightAlert {
     bool playSound = false;
     bool windowAlert = false;
     bool isPing = false;
+    /// Chillerino: colour of the highlight that made the ping popup
+    QColor pingColor;
 };
 class MessageBuilder
 {

@@ -136,6 +136,7 @@ private:
     void openSevenTVUser();
     void refreshUsercardActionPlacements();
     bool crossActionAvailable() const;
+    void showLowTrustMenu();
     void runCrossAction(const QString &command);
     void appendPlacedUsercardActions(QMenu *menu);
     enum class ActivityPage {
@@ -394,6 +395,8 @@ private:
         LabelButton *ignoreHighlightsActionLabel = nullptr;
         LabelButton *crossBanActionLabel = nullptr;
         LabelButton *crossUnbanActionLabel = nullptr;
+        /// Chillerino: monitor/restrict/remove Twitch "low trust" status
+        LabelButton *lowTrustActionLabel = nullptr;
         QPushButton *followButton = nullptr;
         LabelButton *switchAvatars = nullptr;
 

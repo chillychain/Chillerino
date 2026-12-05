@@ -36,6 +36,9 @@ public:
         Color = 7,
         MatchAppearance = 8,
         ChannelScope = 9,
+        /// Chillerino: show a ping popup. Last so older code keeps its
+        /// column numbers; the settings page shows it after "Show in Mentions".
+        PingPopup = 10,
         COUNT
     };
 

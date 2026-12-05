@@ -70,8 +70,11 @@ struct HighlightResult {
 
     bool showInMentions{false};
 
-    /// Matched your name or a custom highlight phrase
+    /// A highlight with "Ping popup" turned on matched
     bool isPing{false};
+
+    /// Colour of the first highlight that asked for a ping popup
+    std::shared_ptr<QColor> pingColor{};
 
     std::vector<HighlightMatch> matches;
 

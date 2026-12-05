@@ -95,8 +95,12 @@ public:
         if (clientID.isEmpty() || clientSecret.isEmpty())
         {
             this->fail(
-                u"YouTube login is not configured in this build. "
-                u"The builder must supply Google Desktop OAuth credentials."_s);
+                u"YouTube login isn't set up in this Chillerino build yet. "
+                u"Add your Google OAuth client ID and secret as the "
+                u"MOLTORINO_YOUTUBE_OAUTH_CLIENT_ID and "
+                u"MOLTORINO_YOUTUBE_OAUTH_CLIENT_SECRET secrets of your GitHub "
+                u"repository, then build again. YouTube chat can still be "
+                u"read without logging in."_s);
             return;
         }
 

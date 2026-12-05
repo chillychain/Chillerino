@@ -192,6 +192,13 @@ jobs:
       - name: Build (Windows)
         if: startsWith(matrix.os, 'windows')
         shell: pwsh
+        env:
+          # Your own Google "Desktop app" OAuth client, for YouTube login.
+          # Add both as repository secrets (Settings > Secrets and variables >
+          # Actions). Without them YouTube chat still works, but you can't
+          # log in to YouTube.
+          MOLTORINO_YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.MOLTORINO_YOUTUBE_OAUTH_CLIENT_ID }}
+          MOLTORINO_YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.MOLTORINO_YOUTUBE_OAUTH_CLIENT_SECRET }}
         run: |
           cd build
           cmake `

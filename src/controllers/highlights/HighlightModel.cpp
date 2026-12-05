@@ -124,7 +124,7 @@ HighlightPhrase HighlightModel::getItemFromRow(
     *matchColor =
         row[Column::MatchAppearance]->data(Qt::DecorationRole).value<QColor>();
 
-    return HighlightPhrase{
+    auto phrase = HighlightPhrase{
         row[Column::Pattern]->data(Qt::DisplayRole).toString(),
         row[Column::ShowInMentions]->data(Qt::CheckStateRole).toBool(),
         row[Column::FlashTaskbar]->data(Qt::CheckStateRole).toBool(),
@@ -142,6 +142,9 @@ HighlightPhrase HighlightModel::getItemFromRow(
             ->data(HighlightModel::MatchPaintIDRole)
             .toString(),
         channelScopeFromItem(row[Column::ChannelScope])};
+    phrase.setShowPingPopup(
+        row[Column::PingPopup]->data(Qt::CheckStateRole).toBool());
+    return phrase;
 }
 
 void HighlightModel::getRowFromItem(const HighlightPhrase &item,
@@ -158,6 +161,8 @@ void HighlightModel::getRowFromItem(const HighlightPhrase &item,
     setMatchAppearanceItem(row[Column::MatchAppearance], *item.getMatchColor(),
                            item.getMatchStyle(), item.getMatchPaintID());
     setChannelScopeItem(row[Column::ChannelScope], item.getChannelScope());
+    // Message highlights always made ping popups before this option existed
+    setBoolItem(row[Column::PingPopup], item.showPingPopup(true));
 }
 
 void HighlightModel::afterInit()
@@ -202,6 +207,8 @@ void HighlightModel::afterInit()
         getSettings()->selfHighlightMatchPaintID.getValue());
     disableChannelScope(usernameRow);
 
+    setBoolItem(usernameRow[Column::PingPopup],
+                getSettings()->pingSelfHighlight.getValue(), true, false);
     this->insertCustomRow(usernameRow, HighlightRowIndexes::SelfHighlightRow);
 
     std::vector<QStandardItem *> whisperRow = this->createRow();
@@ -228,6 +235,8 @@ void HighlightModel::afterInit()
                            HighlightMatchStyle::Outline, {}, false);
     disableChannelScope(whisperRow);
 
+    setBoolItem(whisperRow[Column::PingPopup],
+                getSettings()->pingWhisperHighlight.getValue(), true, false);
     this->insertCustomRow(whisperRow, HighlightRowIndexes::WhisperRow);
 
     std::vector<QStandardItem *> subRow = this->createRow();
@@ -252,6 +261,8 @@ void HighlightModel::afterInit()
                            HighlightMatchStyle::Outline, {}, false);
     disableChannelScope(subRow);
 
+    setBoolItem(subRow[Column::PingPopup],
+                getSettings()->pingSubHighlight.getValue(), true, false);
     this->insertCustomRow(subRow, HighlightRowIndexes::SubRow);
 
     std::vector<QStandardItem *> redeemedRow = this->createRow();
@@ -274,6 +285,7 @@ void HighlightModel::afterInit()
                            HighlightMatchStyle::Outline, {}, false);
     disableChannelScope(redeemedRow);
 
+    redeemedRow[Column::PingPopup]->setFlags({});
     this->insertCustomRow(redeemedRow, HighlightRowIndexes::RedeemedRow);
 
     std::vector<QStandardItem *> firstMessageRow = this->createRow();
@@ -298,6 +310,7 @@ void HighlightModel::afterInit()
                            false);
     disableChannelScope(firstMessageRow);
 
+    firstMessageRow[Column::PingPopup]->setFlags({});
     this->insertCustomRow(firstMessageRow,
                           HighlightRowIndexes::FirstMessageRow);
 
@@ -331,6 +344,8 @@ void HighlightModel::afterInit()
                            {}, false);
     disableChannelScope(threadMessageRow);
 
+    setBoolItem(threadMessageRow[Column::PingPopup],
+                getSettings()->pingThreadHighlight.getValue(), true, false);
     this->insertCustomRow(threadMessageRow,
                           HighlightRowIndexes::ThreadMessageRow);
 
@@ -375,6 +390,8 @@ void HighlightModel::afterInit()
                            false);
     disableChannelScope(automodRow);
 
+    setBoolItem(automodRow[Column::PingPopup],
+                getSettings()->pingAutomodHighlight.getValue(), true, false);
     this->insertCustomRow(automodRow, HighlightRowIndexes::AutomodRow);
 
     std::vector<QStandardItem *> watchStreakRow = this->createRow();
@@ -397,6 +414,7 @@ void HighlightModel::afterInit()
                            false);
     disableChannelScope(watchStreakRow);
 
+    watchStreakRow[Column::PingPopup]->setFlags({});
     this->insertCustomRow(watchStreakRow, HighlightRowIndexes::WatchStreakRow);
 
     std::vector<QStandardItem *> announcementRow = this->createRow();
@@ -419,6 +437,7 @@ void HighlightModel::afterInit()
                            false);
     disableChannelScope(announcementRow);
 
+    announcementRow[Column::PingPopup]->setFlags({});
     this->insertCustomRow(announcementRow,
                           HighlightRowIndexes::AnnouncementRow);
 
@@ -438,6 +457,7 @@ void HighlightModel::afterInit()
     coloredAnnouncementRow[Column::MatchAppearance]->setFlags(Qt::NoItemFlags);
     disableChannelScope(coloredAnnouncementRow);
 
+    coloredAnnouncementRow[Column::PingPopup]->setFlags({});
     this->insertCustomRow(coloredAnnouncementRow,
                           HighlightRowIndexes::ColoredAnnouncementRow);
 
@@ -467,6 +487,8 @@ void HighlightModel::afterInit()
                            false);
     disableChannelScope(lowTrustRow);
 
+    setBoolItem(lowTrustRow[Column::PingPopup],
+                getSettings()->pingLowTrustHighlight.getValue(), true, false);
     this->insertCustomRow(lowTrustRow, HighlightRowIndexes::LowTrustRow);
 }
 
@@ -648,6 +670,39 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
                 {
                     getSettings()->enableLowTrustHighlightSound.setValue(
                         value.toBool());
+                }
+            }
+        }
+        break;
+        case Column::PingPopup: {
+            if (role == Qt::CheckStateRole)
+            {
+                auto *settings = getSettings();
+                switch (rowIndex)
+                {
+                    case HighlightRowIndexes::SelfHighlightRow:
+                        settings->pingSelfHighlight.setValue(value.toBool());
+                        break;
+                    case HighlightRowIndexes::WhisperRow:
+                        settings->pingWhisperHighlight.setValue(
+                            value.toBool());
+                        break;
+                    case HighlightRowIndexes::SubRow:
+                        settings->pingSubHighlight.setValue(value.toBool());
+                        break;
+                    case HighlightRowIndexes::ThreadMessageRow:
+                        settings->pingThreadHighlight.setValue(value.toBool());
+                        break;
+                    case HighlightRowIndexes::AutomodRow:
+                        settings->pingAutomodHighlight.setValue(
+                            value.toBool());
+                        break;
+                    case HighlightRowIndexes::LowTrustRow:
+                        settings->pingLowTrustHighlight.setValue(
+                            value.toBool());
+                        break;
+                    default:
+                        break;
                 }
             }
         }

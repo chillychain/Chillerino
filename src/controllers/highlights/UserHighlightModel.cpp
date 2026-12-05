@@ -26,7 +26,7 @@ HighlightPhrase UserHighlightModel::getItemFromRow(
     *highlightColor =
         row[Column::Color]->data(Qt::DecorationRole).value<QColor>();
 
-    return HighlightPhrase{
+    auto phrase = HighlightPhrase{
         row[Column::Pattern]->data(Qt::DisplayRole).toString().trimmed(),
         row[Column::ShowInMentions]->data(Qt::CheckStateRole).toBool(),
         row[Column::FlashTaskbar]->data(Qt::CheckStateRole).toBool(),
@@ -39,6 +39,9 @@ HighlightPhrase UserHighlightModel::getItemFromRow(
         original.getMatchStyle(),
         original.getMatchPaintID(),
         HighlightModel::channelScopeFromItem(row[Column::ChannelScope])};
+    phrase.setShowPingPopup(
+        row[Column::PingPopup]->data(Qt::CheckStateRole).toBool());
+    return phrase;
 }
 
 void UserHighlightModel::afterInit()
@@ -63,6 +66,7 @@ void UserHighlightModel::afterInit()
         ColorProvider::instance().color(ColorType::SelfMessageHighlight);
     setColorItem(messagesRow[Column::Color], *selfColor, false);
     messagesRow[Column::MatchAppearance]->setFlags({});
+    messagesRow[Column::PingPopup]->setFlags({});
     HighlightModel::setChannelScopeItem(messagesRow[Column::ChannelScope],
                                         HighlightChannelScope{}, false);
 
@@ -134,6 +138,8 @@ void UserHighlightModel::getRowFromItem(const HighlightPhrase &item,
     row[Column::MatchAppearance]->setFlags({});
     HighlightModel::setChannelScopeItem(row[Column::ChannelScope],
                                         item.getChannelScope());
+    // User highlights didn't make ping popups before this option existed
+    setBoolItem(row[Column::PingPopup], item.showPingPopup(false));
 }
 
 }

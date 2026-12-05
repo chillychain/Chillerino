@@ -994,14 +994,14 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                 "Edit stream information or run a commercial as the "
                 "broadcaster or a verified channel editor.");
 
-            menu->addAction("Activity feed window", this->split_,
-                            [selected, parent = this->split_] {
-                                ChannelEventsPopup::showPopup(
-                                    ChannelEventsPopup::Kind::Activity,
-                                    selected, parent);
-                            });
             if (twitchChannel->hasModRights())
             {
+                menu->addAction("Activity feed window", this->split_,
+                                [selected, parent = this->split_] {
+                                    ChannelEventsPopup::showPopup(
+                                        ChannelEventsPopup::Kind::Activity,
+                                        selected, parent);
+                                });
                 menu->addAction("Mod actions window", this->split_,
                                 [selected, parent = this->split_] {
                                     ChannelEventsPopup::showPopup(

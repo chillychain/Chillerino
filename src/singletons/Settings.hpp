@@ -1345,11 +1345,23 @@ public:
     };
     /// "slide" in from the side, or a plain "fade"
     QStringSetting solrinoPingAnimation{"/chillerino/ping/animation", "slide"};
-    /// Ping card colour: ember, ocean, violet, lime, gold or rose
-    QStringSetting solrinoPingColor{"/chillerino/ping/color", "ember"};
+    /// Ping card colour: highlight (the colour of the highlight that made the
+    /// ping), ember, ocean, violet, lime, gold or rose
+    QStringSetting solrinoPingColor{"/chillerino/ping/color", "highlight"};
     BoolSetting solrinoPingHideWhileStreaming{
         "/chillerino/ping/hideWhileStreaming", false};
     BoolSetting solrinoPingInChat{"/chillerino/ping/inChat", true};
+    /// "Ping popup" column of the built-in rows on the Highlights page
+    BoolSetting pingSelfHighlight{"/chillerino/ping/highlights/self", true};
+    BoolSetting pingWhisperHighlight{"/chillerino/ping/highlights/whisper",
+                                     false};
+    BoolSetting pingSubHighlight{"/chillerino/ping/highlights/sub", false};
+    BoolSetting pingThreadHighlight{"/chillerino/ping/highlights/thread",
+                                    false};
+    BoolSetting pingAutomodHighlight{"/chillerino/ping/highlights/automod",
+                                     false};
+    BoolSetting pingLowTrustHighlight{"/chillerino/ping/highlights/lowTrust",
+                                      false};
     BoolSetting solrinoPingOnScreen{"/chillerino/ping/onScreen", true};
     /// Where ping popups go on screen: "screen;x;y", with x and y from 0 to 1
     /// across the free space. Empty means the bottom right corner.

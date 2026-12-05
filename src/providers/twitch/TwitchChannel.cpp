@@ -24,6 +24,7 @@
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
+#include "providers/colors/ColorProvider.hpp"
 #include "providers/bttv/BttvLiveUpdates.hpp"
 #include "providers/bttv/liveupdates/BttvLiveUpdateMessages.hpp"
 #include "providers/emoji/Emojis.hpp"
@@ -6844,6 +6845,9 @@ void TwitchChannel::notifyLowTrustMessage(const MessagePtr &message)
             .customSound = QUrl(settings->lowTrustHighlightSoundUrl.getValue()),
             .playSound = settings->enableLowTrustHighlightSound,
             .windowAlert = settings->enableLowTrustHighlightTaskbar,
+            .isPing = settings->pingLowTrustHighlight,
+            .pingColor = *ColorProvider::instance().color(
+                ColorType::LowTrustHighlight),
         });
 }
 

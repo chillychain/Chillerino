@@ -1478,7 +1478,8 @@ void MessageBuilder::triggerHighlights(const Channel *channel,
                         message->flags.has(MessageFlag::Whisper),
                         message->flags.has(MessageFlag::Whisper)
                             ? message->loginName
-                            : channelName);
+                            : channelName,
+                        alert.pingColor);
     }
 
     if (!alert.windowAlert && !alert.playSound)
@@ -2983,6 +2984,8 @@ HighlightAlert MessageBuilder::parseHighlights(Communi::TagsRef tags,
         .playSound = highlightResult.playSound,
         .windowAlert = highlightResult.alert,
         .isPing = highlightResult.isPing,
+        .pingColor = highlightResult.pingColor ? *highlightResult.pingColor
+                                               : QColor{},
     };
 }
 

@@ -64,15 +64,31 @@ const QColor MUTED(186, 164, 162);
 const QColor ACCENT(255, 92, 92);
 const QColor RED(227, 16, 28);
 
-/// The card's reds, turned to the colour chosen in settings. Ember keeps them.
-QColor tint(QColor color)
+/// The hue a card's reds turn to, or -1 to keep them (Ember). With "Match
+/// highlight" it's the highlight's hue, unless that colour is grey-ish.
+int chosenHue(const QColor &highlightColor)
 {
     static const QHash<QString, int> hues{
         {QStringLiteral("ocean"), 205}, {QStringLiteral("violet"), 272},
         {QStringLiteral("lime"), 96},   {QStringLiteral("gold"), 44},
         {QStringLiteral("rose"), 330},
     };
-    const auto hue = hues.value(getSettings()->solrinoPingColor.getValue(), -1);
+    const auto choice = getSettings()->solrinoPingColor.getValue();
+    if (choice == QStringLiteral("highlight"))
+    {
+        if (highlightColor.isValid() && highlightColor.hsvHue() >= 0 &&
+            highlightColor.hsvSaturation() >= 25)
+        {
+            return highlightColor.hsvHue();
+        }
+        return -1;
+    }
+    return hues.value(choice, -1);
+}
+
+/// Turns one of the card's reds to the given hue. -1 keeps it red.
+QColor tintToHue(QColor color, int hue)
+{
     if (hue < 0)
     {
         return color;
@@ -330,7 +346,7 @@ class PingCard : public QWidget
 public:
     /// With a parent it sits in that chat. Without one it's a screen overlay.
     PingCard(QWidget *parent, QString sender, QString channel, QString message,
-             bool isWhisper)
+             bool isWhisper, const QColor &highlightColor = {})
         : QWidget(parent,
                   parent != nullptr
                       ? Qt::Widget
@@ -342,6 +358,7 @@ public:
         , channel_(std::move(channel))
         , message_(std::move(message).simplified())
         , isWhisper_(isWhisper)
+        , hue_(chosenHue(highlightColor))
         , logo_(QStringLiteral(":/icon.png"))
         , smooth_(solrino::smoothAnimationsEnabled())
         , slide_(getSettings()->solrinoPingAnimation.getValue() != "fade")
@@ -711,8 +728,8 @@ private:
         path.addRoundedRect(card, RADIUS, RADIUS);
 
         QLinearGradient background(card.topLeft(), card.bottomLeft());
-        background.setColorAt(0, QColor(33, 15, 17, 250));
-        background.setColorAt(1, QColor(15, 9, 10, 250));
+        background.setColorAt(0, tint(QColor(33, 15, 17, 250)));
+        background.setColorAt(1, tint(QColor(15, 9, 10, 250)));
         p.fillPath(path, background);
 
         // Ember glow from behind the logo
@@ -785,10 +802,16 @@ private:
                        this->message_, Qt::ElideRight, textRight - textLeft));
     }
 
+    QColor tint(QColor color) const
+    {
+        return tintToHue(color, this->hue_);
+    }
+
     QString sender_;
     QString channel_;
     QString message_;
     bool isWhisper_;
+    int hue_ = -1;
     int count_ = 1;
     QPixmap logo_;
     QImage picture_;
@@ -1287,7 +1310,8 @@ void moveSolrinoPingPopup()
 
 void showSolrinoPing(const QString &sender, const QString &channel,
                      const QString &message, bool isWhisper,
-                     const QString &pictureLogin)
+                     const QString &pictureLogin,
+                     const QColor &highlightColor)
 {
     auto *settings = getSettings();
 
@@ -1308,8 +1332,8 @@ void showSolrinoPing(const QString &sender, const QString &channel,
             auto &view = split->getChannelView();
             if (!stack.repeatInChat(&view, sender, channel, message))
             {
-                auto *card =
-                    new PingCard(&view, sender, channel, message, isWhisper);
+                auto *card = new PingCard(&view, sender, channel, message,
+                                          isWhisper, highlightColor);
                 stack.addToChat(&view, card);
                 card->loadPicture(pictureLogin);
                 card->start();
@@ -1321,8 +1345,8 @@ void showSolrinoPing(const QString &sender, const QString &channel,
     {
         if (!stack.repeatOnScreen(sender, channel, message))
         {
-            auto *card =
-                new PingCard(nullptr, sender, channel, message, isWhisper);
+            auto *card = new PingCard(nullptr, sender, channel, message,
+                                      isWhisper, highlightColor);
             stack.addToScreen(card);
             card->loadPicture(pictureLogin);
             card->start();

@@ -168,13 +168,17 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "see the new size.")
         ->addTo(layout);
     SettingWidget::dropdown("Ping popup colour", s.solrinoPingColor,
-                            {{"Ember", "ember"},
+                            {{"Match highlight", "highlight"},
+                             {"Ember", "ember"},
                              {"Ocean", "ocean"},
                              {"Violet", "violet"},
                              {"Lime", "lime"},
                              {"Gold", "gold"},
                              {"Rose", "rose"}})
-        ->setTooltip("The colour of ping popups.")
+        ->setTooltip("The colour of ping popups. \"Match highlight\" uses "
+                     "the colour of the highlight that made the ping (grey "
+                     "or white highlights stay red). Which highlights make "
+                     "ping popups is set on the Highlights page.")
         ->addTo(layout);
     SettingWidget::dropdown("Ping popup time", s.solrinoPingSeconds,
                             {{"4 seconds", "4"},

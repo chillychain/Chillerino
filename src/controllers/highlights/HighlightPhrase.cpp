@@ -51,12 +51,12 @@ bool HighlightPhrase::operator==(const HighlightPhrase &other) const
                     this->hasAlert_, this->isRegex_, this->isCaseSensitive_,
                     this->soundUrl_, this->color_, this->matchColor_,
                     this->matchStyle_, this->matchPaintID_,
-                    this->channelScope_) ==
+                    this->channelScope_, this->pingPopup_) ==
            std::tie(other.pattern_, other.showInMentions_, other.hasSound_,
                     other.hasAlert_, other.isRegex_, other.isCaseSensitive_,
                     other.soundUrl_, other.color_, other.matchColor_,
                     other.matchStyle_, other.matchPaintID_,
-                    other.channelScope_);
+                    other.channelScope_, other.pingPopup_);
 }
 
 HighlightPhrase::HighlightPhrase(const QString &pattern, bool showInMentions,
@@ -137,6 +137,21 @@ const QString &HighlightPhrase::getPattern() const
 bool HighlightPhrase::showInMentions() const
 {
     return this->showInMentions_;
+}
+
+bool HighlightPhrase::showPingPopup(bool fallback) const
+{
+    return this->pingPopup_.value_or(fallback);
+}
+
+std::optional<bool> HighlightPhrase::pingPopupValue() const
+{
+    return this->pingPopup_;
+}
+
+void HighlightPhrase::setShowPingPopup(std::optional<bool> value)
+{
+    this->pingPopup_ = value;
 }
 
 bool HighlightPhrase::hasAlert() const
