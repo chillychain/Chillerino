@@ -32,101 +32,6 @@ env:
   CONAN_VERSION: 2.28.1
 
 jobs:
-  build-ubuntu-docker:
-    # Our Ubuntu builds are built using Docker images that have been pre-published.
-    # This speeds up builds for us since we do some pre-building of packages that takes a long time
-    # However, this means if you need to add a dependency to the build, you'll need to do that
-    # in the https://github.com/Chatterino/docker repository first.
-    name: "Build Ubuntu in Docker"
-    runs-on: ubuntu-latest
-    container: ${{ matrix.container }}
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            container: ghcr.io/chatterino/chatterino2-build-ubuntu-22.04:latest
-            qt-version: 6.7.2
-            force-lto: false
-            skip-artifact: false
-            build-appimage: true
-            plugins: true
-    env:
-      C2_ENABLE_LTO: ${{ matrix.force-lto }}
-
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          submodules: recursive
-          fetch-depth: 0 # allows for tags access
-
-      - name: Fix git permission error
-        run: |
-          git config --global --add safe.directory '*'
-
-      - name: Determine build type
-        id: build-type
-        shell: bash
-        run: |
-          if [ "${CHATTERINO_BUILD_TYPE}" = "auto" ]; then
-            if git describe --exact-match --match 'v*'; then
-              echo "Auto - found release tag format"
-              echo "NIGHTLY_BUILD=Off" >> "$GITHUB_OUTPUT"
-            else
-              echo "Auto - did not find release tag format"
-              echo "NIGHTLY_BUILD=On" >> "$GITHUB_OUTPUT"
-            fi
-          elif [ "${CHATTERINO_BUILD_TYPE}" = "nightly" ]; then
-            echo "Override to nightly"
-            echo "NIGHTLY_BUILD=On" >> "$GITHUB_OUTPUT"
-          elif [ "${CHATTERINO_BUILD_TYPE}" = "stable" ]; then
-            echo "Override to stable"
-            echo "NIGHTLY_BUILD=Off" >> "$GITHUB_OUTPUT"
-          else
-            echo "Error: no build type variable set"
-            exit 1
-          fi
-
-      - name: Install native dependencies
-        run: |
-          apt-get update
-          apt-get install -y nasm meson ninja-build pkg-config libwebp-dev libwebkit2gtk-4.1-dev libjson-glib-dev libsecret-1-dev
-          pkg-config --atleast-version=2.42 webkit2gtk-4.1
-          bash .CI/build-video-dependencies.sh
-
-      - name: Build
-        run: |
-          mkdir build
-          cd build
-          CXXFLAGS=-fno-sized-deallocation cmake \
-            -DCMAKE_INSTALL_PREFIX=appdir/usr/ \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DPAJLADA_SETTINGS_USE_BOOST_FILESYSTEM=On \
-            -DUSE_PRECOMPILED_HEADERS=OFF \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=On \
-            -DCHATTERINO_LTO="$C2_ENABLE_LTO" \
-            -DCHATTERINO_STATIC_QT_BUILD=On \
-            -DCHATTERINO_NIGHTLY_BUILD=${{ steps.build-type.outputs.NIGHTLY_BUILD }} \
-            -DFORCE_JSON_GENERATION=Off \
-            -DCHATTERINO_PLUGINS=${{ case(matrix.plugins, 'On', 'Off') }} \
-            -DMOLTORINO_VELOPACK=Off \
-            -DCMAKE_PREFIX_PATH="$MOLTORINO_VIDEO_PREFIX;$Qt6_DIR/lib/cmake" \
-            -DMOLTORINO_MEDIA_TOOLS_DIR="$MOLTORINO_VIDEO_PREFIX/support/media" \
-            ..
-          cmake --build . --parallel 4
-
-      - name: Package - AppImage (Ubuntu)
-        if: matrix.build-appimage
-        run: |
-          cd build
-          sh ./../.CI/CreateAppImage.sh
-
-      - name: Upload artifact - AppImage (Ubuntu)
-        if: matrix.build-appimage
-        uses: actions/upload-artifact@v7
-        with:
-          name: Chatterino-x86_64-Qt-${{ matrix.qt-version }}.AppImage
-          path: build/Moltorino7-x86_64.AppImage
-
   build:
     name: "Build ${{ matrix.os }}, Qt ${{ matrix.qt-version }} (LTO:${{ matrix.force-lto }})"
     runs-on: ${{ matrix.os }}
@@ -245,6 +150,9 @@ jobs:
           echo "PATH length before: ${#PATH}"
           export PATH="$(printf '%s' "$PATH" | tr ':' '\n' | awk 'NF && !seen[$0]++' | paste -sd: -)"
           echo "PATH length after: ${#PATH}"
+          # Setup Python leaves a Windows-style PKG_CONFIG_PATH behind, which
+          # stops FFmpeg's build from finding dav1d through pkg-config.
+          unset PKG_CONFIG_PATH
           # Use our patched copy of the libwebm recipe (fixes an MSVC error)
           conan export conan/libwebm --version 1.0.0.32
           mkdir build
@@ -426,7 +334,7 @@ jobs:
           path: build/chatterino-macos-Qt-${{ matrix.qt-version }}-universal.dmg
 
   create-release:
-    needs: [build-ubuntu-docker, build]
+    needs: [build]
     runs-on: ubuntu-latest
     if: (github.event_name == 'push' && github.ref == 'refs/heads/chatterino7')
     permissions:
@@ -446,7 +354,7 @@ jobs:
       - name: Rename artifacts
         run: |
           ls -l
-          # Chillerino only builds for Windows x64 and Linux
+          # Chillerino only builds for Windows x64
         working-directory: release-artifacts
         shell: bash
 
