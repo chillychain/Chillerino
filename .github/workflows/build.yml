@@ -208,7 +208,8 @@ jobs:
               -DCHATTERINO_SPELLCHECK=On `
               -DMOLTORINO_VELOPACK=Off `
               ..
-          cmake --build . --parallel 4
+          # -k 0: keep going after an error, so every error shows up in one run
+          cmake --build . --parallel 4 -- -k 0
 
       - name: Prepare build dir (windows)
         if: startsWith(matrix.os, 'windows')
@@ -269,7 +270,8 @@ jobs:
               -DCMAKE_PREFIX_PATH="$MOLTORINO_VIDEO_PREFIX" \
               -DMOLTORINO_MEDIA_TOOLS_DIR="$MOLTORINO_VIDEO_PREFIX/support/media" \
               ..
-          cmake --build . --parallel 4
+          # -k 0: keep going after an error, so every error shows up in one run
+          cmake --build . --parallel 4 -- -k 0
         shell: bash
 
       - name: Package (MacOS)

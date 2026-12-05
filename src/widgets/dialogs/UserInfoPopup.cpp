@@ -4866,8 +4866,8 @@ void UserInfoPopup::loadWatchtime(std::function<bool()> isCurrentRequest)
                 tooltip += u"\n"_s % top[i].name % u" - "_s %
                            formatWatchMinutes(top[i].minutes);
             }
-            tooltip += u"\n\nFrom xayo.pl, which only counts the channels "
-                       "it tracks."_s;
+            tooltip +=
+                u"\n\nFrom xayo.pl, which only counts the channels it tracks."_s;
 
             this->ui_.watchtimeLabel->setText(text);
             this->ui_.watchtimeLabel->setToolTip(tooltip);
