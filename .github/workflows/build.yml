@@ -227,9 +227,12 @@ jobs:
       - name: Install dependencies (Windows)
         if: startsWith(matrix.os, 'windows')
         run: |
-          # libvpx's Visual Studio build can't see Conan's yasm, so install
-          # it on the machine too.
-          choco install yasm -y --no-progress
+          # libvpx's Visual Studio build can't see Conan's yasm, so put yasm
+          # next to the compiler, where Visual Studio always looks.
+          YASM_DIR="$(cygpath -u "$VCToolsInstallDir")/bin/Hostx64/x64"
+          curl -sSfL -o "$YASM_DIR/yasm.exe" \
+              https://www.tortall.net/projects/yasm/releases/yasm-1.3.0-win64.exe
+          "$YASM_DIR/yasm.exe" --version
           # Use our patched copy of the libwebm recipe (fixes an MSVC error)
           conan export conan/libwebm --version 1.0.0.32
           mkdir build
