@@ -44,6 +44,13 @@ struct PublicLivePageState {
     bool valid = false;
     bool isLiveNow = false;
     bool hasLiveContent = false;
+    // Chillerino: filled in from the page too, so chat can be found without
+    // Moltorino's relay server
+    QString channelID;
+    QString displayName;
+    QString title;
+    bool isUpcoming = false;
+    QDateTime scheduledStartTime;
 };
 
 PublicLivePageState parsePublicLivePage(QByteArrayView page);
@@ -106,6 +113,8 @@ public:
 
     static bool isConfigured();
     static bool isOAuthConfigured();
+    /// Whether Moltorino's relay server is set for this build
+    static bool isRelayConfigured();
     static bool isValidSource(const QString &source);
     static QString normalizeSource(const QString &source);
 

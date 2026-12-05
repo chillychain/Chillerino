@@ -922,7 +922,9 @@ void YouTubeChatServer::sessionState(const QString &liveChatID,
                                         std::chrono::minutes(2));
     }
 
-    if (!fromRelay &&
+    // Chillerino: without a relay server there's nothing to fall back to,
+    // so a failed direct read just finds the chat again below
+    if (!fromRelay && YouTubeApi::isRelayConfigured() &&
         (state == YouTubeLiveChatSession::State::RefreshRequired ||
          state == YouTubeLiveChatSession::State::Failed))
     {

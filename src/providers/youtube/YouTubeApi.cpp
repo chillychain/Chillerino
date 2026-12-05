@@ -262,6 +262,61 @@ QString videoIDAfter(QByteArrayView page, QByteArrayView marker)
     return isVideoID(value) ? QString::fromLatin1(value) : QString{};
 }
 
+/// The JSON object written after marker in a YouTube page, like
+/// "ytInitialPlayerResponse = {...};". Empty if it isn't there.
+QJsonObject jsonObjectAfter(QByteArrayView page, QByteArrayView marker)
+{
+    auto start = page.indexOf(marker);
+    if (start < 0)
+    {
+        return {};
+    }
+    start = page.indexOf('{', start + marker.size());
+    if (start < 0)
+    {
+        return {};
+    }
+    int depth = 0;
+    bool inString = false;
+    bool escaped = false;
+    for (auto i = start; i < page.size(); ++i)
+    {
+        const char c = page[i];
+        if (inString)
+        {
+            if (escaped)
+            {
+                escaped = false;
+            }
+            else if (c == '\\')
+            {
+                escaped = true;
+            }
+            else if (c == '"')
+            {
+                inString = false;
+            }
+            continue;
+        }
+        if (c == '"')
+        {
+            inString = true;
+        }
+        else if (c == '{')
+        {
+            ++depth;
+        }
+        else if (c == '}' && --depth == 0)
+        {
+            const auto json = page.sliced(start, i - start + 1);
+            const auto document = QJsonDocument::fromJson(
+                QByteArray(json.data(), json.size()));
+            return document.object();
+        }
+    }
+    return {};
+}
+
 QUrl publicLiveUrl(const ParsedSource &source)
 {
     switch (source.kind)
@@ -461,6 +516,80 @@ ExpectedStr<YouTubeResolvedChannel> parseResolvedChannel(
     return resolved;
 }
 
+/// The live chat ID the YouTube Data API uses for a broadcast. It's the
+/// video and channel IDs packed together (base64 of a small protobuf), so it
+/// can be worked out without asking the API.
+QString makeLiveChatID(const QString &videoID, const QString &channelID)
+{
+    const auto video = videoID.toLatin1();
+    const auto channel = channelID.toLatin1();
+    if (video.size() != 11 || channel.size() != 24)
+    {
+        return {};
+    }
+    const auto field = [](char tag, const QByteArray &value) {
+        QByteArray out;
+        out.append(tag);
+        out.append(static_cast<char>(value.size()));
+        out.append(value);
+        return out;
+    };
+    QByteArray proto;
+    proto.append(field('\x0a', field('\x0a', video)));
+    proto.append(field('\x2a', field('\x0a', channel) + field('\x12', video)));
+    return QString::fromLatin1(
+        proto.toBase64(QByteArray::Base64Encoding |
+                       QByteArray::OmitTrailingEquals));
+}
+
+/// Chillerino: finds a channel's live chat from YouTube's public pages, for
+/// builds without Moltorino's relay server. Chat is then read directly.
+void resolveLocalSource(const ParsedSource &parsed, bool mayRetryAsHandle,
+                        ResolveCallback callback)
+{
+    requestPublicLivePage(
+        publicLiveUrl(parsed),
+        [parsed, mayRetryAsHandle, callback = std::move(callback)](
+            ExpectedStr<youtube::detail::PublicLivePageState> result) mutable {
+            // "something" could be a handle typed without the @
+            if (mayRetryAsHandle && parsed.kind == SourceKind::Video &&
+                (!result || result->videoID.isEmpty()))
+            {
+                resolveLocalSource({SourceKind::Handle, u"@"_s + parsed.value},
+                                   false, std::move(callback));
+                return;
+            }
+            if (!result)
+            {
+                callback(makeUnexpected(result.error()));
+                return;
+            }
+            if (result->channelID.isEmpty())
+            {
+                callback(makeUnexpected(
+                    u"Couldn't find that YouTube channel or video."_s));
+                return;
+            }
+
+            const bool hasChat = !result->videoID.isEmpty() &&
+                                 (result->isLiveNow || result->isUpcoming);
+            YouTubeResolvedChannel resolved{
+                .channelID = result->channelID,
+                .displayName = result->displayName,
+                .videoID = hasChat ? result->videoID : QString{},
+                .liveChatID = hasChat ? makeLiveChatID(result->videoID,
+                                                       result->channelID)
+                                      : QString{},
+                .streamTitle = hasChat ? result->title : QString{},
+                .scheduledStartTime = result->scheduledStartTime,
+                .readTransport = YouTubeReadTransport::Innertube,
+                .isLive = result->isLiveNow,
+                .isUpcoming = !result->isLiveNow && result->isUpcoming,
+            };
+            callback(std::move(resolved));
+        });
+}
+
 void resolveRelaySource(const QString &stableSource, ResolveCallback callback)
 {
     auto url = relayUrl(u"resolve"_s);
@@ -564,10 +693,59 @@ youtube::detail::PublicLivePageState youtube::detail::parsePublicLivePage(
         !state.videoID.isEmpty() && page.contains("\"isLiveNow\":true");
     state.hasLiveContent =
         !state.videoID.isEmpty() && page.contains("\"isLiveContent\":true");
+
+    // Chillerino: who and what this is, for finding chat without a relay
+    const auto player = jsonObjectAfter(page, "ytInitialPlayerResponse = ");
+    const auto details = player.value("videoDetails").toObject();
+    if (!details.isEmpty() &&
+        (state.videoID.isEmpty() ||
+         details.value("videoId").toString() == state.videoID))
+    {
+        state.channelID = details.value("channelId").toString();
+        state.displayName = details.value("author").toString();
+        state.title = details.value("title").toString();
+        state.isUpcoming = details.value("isUpcoming").toBool();
+        const auto scheduled =
+            player.value("playabilityStatus")
+                .toObject()
+                .value("liveStreamability")
+                .toObject()
+                .value("liveStreamabilityRenderer")
+                .toObject()
+                .value("offlineSlate")
+                .toObject()
+                .value("liveStreamOfflineSlateRenderer")
+                .toObject()
+                .value("scheduledStartTime")
+                .toString()
+                .toLongLong();
+        if (scheduled > 0)
+        {
+            state.scheduledStartTime = QDateTime::fromSecsSinceEpoch(scheduled);
+        }
+    }
+    if (state.channelID.isEmpty())
+    {
+        // A channel page (not live right now)
+        const auto metadata = jsonObjectAfter(page, "ytInitialData = ")
+                                  .value("metadata")
+                                  .toObject()
+                                  .value("channelMetadataRenderer")
+                                  .toObject();
+        state.channelID = metadata.value("externalId").toString();
+        state.displayName = metadata.value("title").toString();
+    }
     return state;
 }
 
 bool YouTubeApi::isConfigured()
+{
+    // Chillerino: with direct reading, chat is found from YouTube's own pages
+    // when there's no relay server
+    return isRelayConfigured() || youtube::credentials::directReadEnabled();
+}
+
+bool YouTubeApi::isRelayConfigured()
 {
     const QUrl url(youtube::credentials::readRoot().trimmed());
     const bool localTest =
@@ -636,6 +814,11 @@ void YouTubeApi::resolveSource(const QString &source,
     {
         callback(makeUnexpected(
             u"Enter a YouTube handle, channel URL, video URL, or video:<ID>."_s));
+        return;
+    }
+    if (!isRelayConfigured())
+    {
+        resolveLocalSource(parsed, true, std::move(callback));
         return;
     }
     const auto stable = normalizeSource(source);
