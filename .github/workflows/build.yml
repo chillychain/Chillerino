@@ -133,18 +133,10 @@ jobs:
     strategy:
       matrix:
         include:
-          # Windows
-          - os: windows-latest
-            qt-version: 6.9.3
-            force-lto: true
-            skip-artifact: false
-          # Windows on ARM
-          - os: windows-11-arm
-            qt-version: 6.9.3
-            force-lto: true
-            skip-artifact: false
-          # macOS (ARM)
-          - os: macos-latest
+          # Windows. windows-2022 has Visual Studio 2022: libwebm doesn't
+          # compile with the Visual Studio 2026 on windows-latest. Chillerino
+          # only builds for Windows x64, so the ARM and macOS builds are off.
+          - os: windows-2022
             qt-version: 6.9.3
             force-lto: true
             skip-artifact: false
@@ -414,10 +406,7 @@ jobs:
       - name: Rename artifacts
         run: |
           ls -l
-          # Rename the macos build to indicate that it's for macOS 13.0 users
-          mv chatterino-macos-Qt-6.9.3-universal.dmg Chatterino-macOS-13.0-universal.dmg
-          # Rename Windows ARM64 to indicate that it's not well tested
-          mv chatterino-windows-arm-Qt-6.9.3.zip Experimental-ARM64-chatterino-windows-Qt-6.9.3.zip
+          # Chillerino only builds for Windows x64 and Linux
         working-directory: release-artifacts
         shell: bash
 
