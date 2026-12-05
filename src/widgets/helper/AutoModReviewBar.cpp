@@ -3,6 +3,7 @@
 #include "Application.hpp"
 #include "controllers/automod/AutoModReviewController.hpp"
 #include "messages/Message.hpp"
+#include "singletons/Settings.hpp"
 #include "widgets/helper/ChannelView.hpp"
 
 #include <QComboBox>
@@ -45,6 +46,11 @@ AutoModReviewBar::AutoModReviewBar(QWidget *parent, ChannelView *view)
             }
         });
     }
+    getSettings()->autoModReviewKeepResolved.connect(
+        [this](bool, auto) {
+            this->applyFilter();
+        },
+        this->signalHolder_, false);
     this->setActive(false);
     this->themeChangedEvent();
 }
@@ -155,8 +161,9 @@ void AutoModReviewBar::applyFilter()
         return;
     }
     const auto channel = this->selectedChannel();
-    this->view_->setMessagePredicate([review,
-                                      channel](const MessagePtr &message) {
+    const bool keepResolved = getSettings()->autoModReviewKeepResolved;
+    this->view_->setMessagePredicate([review, channel,
+                                      keepResolved](const MessagePtr &message) {
         if (message && message->flags.has(MessageFlag::System) &&
             !message->flags.has(MessageFlag::AutoMod) &&
             message->channelName.isEmpty())
@@ -177,7 +184,8 @@ void AutoModReviewBar::applyFilter()
         {
             return false;
         }
-        return automod::reviewGroup(*item) != automod::ReviewGroup::Resolved;
+        return keepResolved ||
+               automod::reviewGroup(*item) != automod::ReviewGroup::Resolved;
     });
 
     const auto selected = this->view_->autoModReviewSelectedKey();

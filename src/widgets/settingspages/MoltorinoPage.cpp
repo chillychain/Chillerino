@@ -1867,6 +1867,15 @@ MoltorinoPage::MoltorinoPage()
         "chosen end of the queue. Scrolling away pauses automatic scrolling "
         "until you return to that end.");
 
+    SettingWidget::checkbox("Keep approved and denied messages",
+                            s.autoModReviewKeepResolved)
+        ->setTooltip(
+            "Keep messages in the AutoMod tab after they've been approved or "
+            "denied, marked with what happened, instead of clearing them "
+            "away. Only messages still waiting are counted in the channel "
+            "picker.")
+        ->addTo(*this->moderationView_);
+
     SettingWidget::checkbox("Show keyboard shortcuts",
                             s.autoModReviewShowShortcutHints)
         ->setTooltip(
@@ -2813,6 +2822,15 @@ MoltorinoPage::MoltorinoPage()
         ->setTooltip(
             "Show a channel picker in the chat header when Shared Chat "
             "includes more than one channel.")
+        ->addTo(*view);
+
+    SettingWidget::checkbox("Show the Shared Chat badge on this chat's messages too",
+                            s.showSharedChatBadgeForOwnChannel)
+        ->setTooltip(
+            "During Shared Chat, messages from the other channels get their "
+            "channel's picture next to the name. With this on, messages sent "
+            "in the chat you're in get its picture too, so every message "
+            "shows where it came from.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Show follow button in usercards",

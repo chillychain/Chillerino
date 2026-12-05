@@ -1270,6 +1270,10 @@ public:
         "/moltorino/moderation/autoModReview/showReason", true};
     BoolSetting autoModReviewShowContext{
         "/moltorino/moderation/autoModReview/showContext", true};
+    /// Chillerino: keep approved and denied messages in the /automod tab
+    /// instead of clearing them away
+    BoolSetting autoModReviewKeepResolved{
+        "/chillerino/moderation/autoModReview/keepResolved", false};
     BoolSetting autoModReviewShowShortcutHints{
         "/moltorino/moderation/autoModReview/showShortcutHints", false};
 
@@ -1499,6 +1503,10 @@ public:
         "/moltorino/showFollowButtonInSplitHeader", true};
     BoolSetting showSharedChatChannelSelector{
         "/moltorino/showSharedChatChannelSelector", true};
+    /// Chillerino: during Shared Chat, also mark messages sent in the chat
+    /// you're in with its channel picture, not just the other channels'
+    BoolSetting showSharedChatBadgeForOwnChannel{
+        "/chillerino/sharedChat/badgeForOwnChannel", true};
     BoolSetting showFollowButtonInUsercard{
         "/moltorino/showFollowButtonInUsercard", true};
     BoolSetting showDailyPositiveMessage{"/moltorino/dailyMessage/enabled",

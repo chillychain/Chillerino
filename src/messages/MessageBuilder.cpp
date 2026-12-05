@@ -3646,6 +3646,21 @@ void MessageBuilder::appendTwitchBadges(Communi::TagsRef tags,
             }
         }
     }
+    else if (getSettings()->showSharedChatBadgeForOwnChannel &&
+             !twitchChannel->roomId().isEmpty() &&
+             tags.getOrEmpty("source-room-id") == twitchChannel->roomId())
+    {
+        // Chillerino: Twitch only sends source-room-id during a Shared Chat
+        // session. This message was sent in the chat we're in, so mark it
+        // with this channel's picture, like the other channels' messages.
+        auto twitchUser =
+            getApp()->getTwitchUsers()->resolveID({twitchChannel->roomId()});
+        this->emplace<BadgeElement>(
+            makeSharedChatBadge(twitchChannel->getName(),
+                                twitchUser->profilePictureUrl,
+                                twitchUser->name),
+            MessageElementFlag::BadgeSharedChannel);
+    }
 
     auto badgeInfos = parseBadgeInfoTag(tags);
     appendBadges(this, badges, badgeInfos, twitchChannel);
