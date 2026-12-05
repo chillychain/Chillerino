@@ -203,11 +203,15 @@ jobs:
           restore-keys: |
             sccache-build-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.qt-version }}
 
+      # Chillerino: restore and save the Conan cache separately, so libraries
+      # that built fine are kept even when a later one fails.
       - name: Cache conan packages (Windows)
         if: startsWith(matrix.os, 'windows')
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
-          key: ${{ runner.os }}-${{ runner.arch }}-conan-user-${{ hashFiles('**/conanfile.py') }}-QT6
+          key: ${{ runner.os }}-${{ runner.arch }}-conan-user-${{ hashFiles('**/conanfile.py') }}-QT6-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-conan-user-${{ hashFiles('**/conanfile.py') }}-QT6-
           path: ~/.conan2/
 
       - name: Setup Python (Windows)
@@ -254,6 +258,26 @@ jobs:
               -o with_openssl3=True
           conan cache clean --source --build --download "*"
         shell: bash
+
+      - name: Show FFmpeg configure log (Windows)
+        if: failure() && startsWith(matrix.os, 'windows')
+        shell: bash
+        run: |
+          for f in $(find ~/.conan2/p/b -path "*ffbuild/config.log" 2>/dev/null); do
+            echo "==== $f"; tail -n 120 "$f"
+          done
+
+      - name: Save conan packages (Windows)
+        if: always() && startsWith(matrix.os, 'windows')
+        shell: bash
+        run: conan cache clean --source --build --download "*" || true
+
+      - name: Upload conan packages cache (Windows)
+        if: always() && startsWith(matrix.os, 'windows')
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ runner.os }}-${{ runner.arch }}-conan-user-${{ hashFiles('**/conanfile.py') }}-QT6-${{ github.run_id }}
+          path: ~/.conan2/
 
       - name: Build (Windows)
         if: startsWith(matrix.os, 'windows')
