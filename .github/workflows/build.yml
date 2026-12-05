@@ -139,10 +139,12 @@ jobs:
           # libvpx's Visual Studio build can't see Conan's yasm, so put yasm
           # next to the compiler, where Visual Studio always looks.
           YASM_DIR="$(cygpath -u "$VCToolsInstallDir")/bin/Hostx64/x64"
-          conan install --tool-requires=yasm/1.3.0 \
-              --deployer=direct_deploy --deployer-folder=yasm-deploy
-          find yasm-deploy -iname "yasm*.exe"
-          cp "$(find yasm-deploy -iname yasm.exe | head -n1)" "$YASM_DIR/yasm.exe"
+          # (done outside the repo, so the source folder stays clean)
+          YASM_TMP="$(cygpath -u "$RUNNER_TEMP")/yasm"
+          mkdir -p "$YASM_TMP"
+          (cd "$YASM_TMP" && conan install --tool-requires=yasm/1.3.0 \
+              --deployer=direct_deploy --deployer-folder=deploy)
+          cp "$(find "$YASM_TMP/deploy" -iname yasm.exe | head -n1)" "$YASM_DIR/yasm.exe"
           "$YASM_DIR/yasm.exe" --version
           cp "$YASM_DIR/yasm.exe" /c/Windows/yasm.exe
           # Windows ignores PATH once it gets too long, which hides yasm from
