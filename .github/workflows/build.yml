@@ -373,7 +373,9 @@ jobs:
           delimiter=$(openssl rand -hex 32)
           {
             echo "changelog<<$delimiter"
-            python3 ./.CI/format-recent-changes.py
+            # Chillerino's fork has no chatterino7 version tags, so fall
+            # back to a plain note if the changelog script can't run.
+            python3 ./.CI/format-recent-changes.py || echo "Latest Chillerino build."
             echo $delimiter
           } >> "$GITHUB_OUTPUT"
         shell: bash
