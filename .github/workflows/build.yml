@@ -235,6 +235,12 @@ jobs:
           find yasm-deploy -iname "yasm*.exe"
           cp "$(find yasm-deploy -iname yasm.exe | head -n1)" "$YASM_DIR/yasm.exe"
           "$YASM_DIR/yasm.exe" --version
+          cp "$YASM_DIR/yasm.exe" /c/Windows/yasm.exe
+          # Windows ignores PATH once it gets too long, which hides yasm from
+          # libvpx's build. Remove duplicate entries to keep it short.
+          echo "PATH length before: ${#PATH}"
+          export PATH="$(printf '%s' "$PATH" | tr ':' '\n' | awk 'NF && !seen[$0]++' | paste -sd: -)"
+          echo "PATH length after: ${#PATH}"
           # Use our patched copy of the libwebm recipe (fixes an MSVC error)
           conan export conan/libwebm --version 1.0.0.32
           mkdir build
