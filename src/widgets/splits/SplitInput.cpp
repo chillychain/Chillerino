@@ -4315,7 +4315,8 @@ void SplitInput::openOutgoingTranslationMenu()
         channelType == Channel::Type::Twitch ||
         channelType == Channel::Type::Kick ||
         channelType == Channel::Type::YouTube ||
-        channelType == Channel::Type::TikTok;
+        channelType == Channel::Type::TikTok ||
+        channelType == Channel::Type::Bilibili;
     if (supportsAutoTranslation && !channelName.isEmpty())
     {
         menu->addSeparator();

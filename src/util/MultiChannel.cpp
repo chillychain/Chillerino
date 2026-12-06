@@ -411,6 +411,8 @@ bool platformMatches(MessagePlatform lhs, MultiChannel::Platform rhs) noexcept
             return rhs == MultiChannel::Platform::YouTube;
         case MessagePlatform::TikTok:
             return rhs == MultiChannel::Platform::TikTok;
+        case MessagePlatform::Bilibili:
+            return false;
     }
     return false;
 }

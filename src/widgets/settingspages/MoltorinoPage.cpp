@@ -5,6 +5,7 @@
 #include "controllers/chat/ChatAutomationController.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
 #include "messages/Emote.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
 #include "providers/ffz/FfzEmotes.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
@@ -1740,6 +1741,73 @@ MoltorinoPage::MoltorinoPage()
             "Show a shortcut beside the message input for changing your "
             "badges, chat color, and 7TV cosmetics.")
         ->addTo(*view);
+
+    view->addTitle("Bilibili");
+    view->addDescription(
+        "Bilibili chat works without logging in, but chatters' names are "
+        "hidden. To see full names and send messages, paste your Bilibili "
+        "login cookie here. In a browser where you're logged in to "
+        "bilibili.com, press F12, open the Network tab, reload the page, "
+        "click any request to bilibili.com and copy the whole \"Cookie\" "
+        "request header. It's saved in your system's password store. Treat it "
+        "like a password: anyone with it can use your Bilibili account.");
+    {
+        auto *row = new QHBoxLayout;
+        auto *cookieInput = new QLineEdit;
+        cookieInput->setEchoMode(QLineEdit::Password);
+        cookieInput->setPlaceholderText("SESSDATA=…; bili_jct=…; DedeUserID=…");
+        auto *save = new QPushButton("Save");
+        auto *clear = new QPushButton("Log out");
+        row->addWidget(cookieInput, 1);
+        row->addWidget(save);
+        row->addWidget(clear);
+        view->addLayout(row);
+        auto *status = new QLabel;
+        status->setWordWrap(true);
+        view->addWidget(status);
+
+        QPointer<QLabel> statusRef(status);
+        auto refresh = [statusRef] {
+            if (!statusRef)
+            {
+                return;
+            }
+            if (BilibiliChannel::isLoggedIn())
+            {
+                statusRef->setText(
+                    QStringLiteral("Logged in to Bilibili (user ID %1).")
+                        .arg(BilibiliChannel::loggedInUid()));
+            }
+            else
+            {
+                statusRef->setText("Not logged in to Bilibili.");
+            }
+        };
+        BilibiliChannel::onLoginLoaded(refresh);
+        QObject::connect(save, &QPushButton::clicked, status,
+                         [cookieInput, statusRef, refresh] {
+                             const auto text = cookieInput->text().trimmed();
+                             if (!text.contains(QStringLiteral("SESSDATA=")) ||
+                                 !text.contains(QStringLiteral("bili_jct=")))
+                             {
+                                 if (statusRef)
+                                 {
+                                     statusRef->setText(
+                                         "That doesn't look like a Bilibili "
+                                         "login cookie. It needs to include "
+                                         "SESSDATA and bili_jct.");
+                                 }
+                                 return;
+                             }
+                             BilibiliChannel::setLoginCookie(text);
+                             cookieInput->clear();
+                             refresh();
+                         });
+        QObject::connect(clear, &QPushButton::clicked, status, [refresh] {
+            BilibiliChannel::setLoginCookie({});
+            refresh();
+        });
+    }
 
     view->addTitle("Translation");
     view->addDescription("Choose how Chillerino translates messages.");

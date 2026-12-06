@@ -15,6 +15,7 @@
 #include "controllers/ignores/HiddenUserController.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/colors/ColorProvider.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/seventv/SeventvPaints.hpp"
@@ -814,6 +815,11 @@ std::pair<bool, HighlightResult> HighlightController::check(
                    senderID == tiktokUser->userID();
         }
         break;
+        case MessagePlatform::Bilibili:
+            self = BilibiliChannel::loggedInUid() != 0 &&
+                   senderID ==
+                       QString::number(BilibiliChannel::loggedInUid());
+            break;
     }
 
     const auto normalizedChannelName =

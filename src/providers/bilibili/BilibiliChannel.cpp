@@ -1,0 +1,1275 @@
+#include "providers/bilibili/BilibiliChannel.hpp"
+
+#include "Application.hpp"
+#include "common/Credentials.hpp"
+#include "common/network/NetworkRequest.hpp"
+#include "common/network/NetworkResult.hpp"
+#include "controllers/highlights/HighlightController.hpp"
+#include "controllers/highlights/HighlightResult.hpp"
+#include "messages/Emote.hpp"
+#include "messages/Image.hpp"
+#include "messages/Message.hpp"
+#include "messages/MessageBuilder.hpp"
+#include "messages/MessageElement.hpp"
+#include "providers/twitch/TwitchBadge.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
+#include "singletons/Settings.hpp"
+#include "util/Helpers.hpp"
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMutex>
+#include <QPointer>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QUrlQuery>
+#include <QtEndian>
+
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <vector>
+
+namespace chatterino {
+using namespace Qt::Literals::StringLiterals;
+
+namespace {
+
+const char *const USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, "
+    "like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+// Login state, shared by every Bilibili room
+struct Login {
+    bool loaded = false;
+    std::vector<std::function<void()>> waiting;
+    QString cookie;
+    QString csrf;
+    qint64 uid = 0;
+    QString buvid;
+    QString mixinKey;
+    QDateTime mixinFetched;
+};
+
+Login &login()
+{
+    static Login instance;
+    return instance;
+}
+
+QHash<QString, std::weak_ptr<BilibiliChannel>> &rooms()
+{
+    static QHash<QString, std::weak_ptr<BilibiliChannel>> instance;
+    return instance;
+}
+
+WebSocketPool &sockets()
+{
+    // Left alive on purpose: closing the app shouldn't wait on Bilibili
+    static auto *pool = new WebSocketPool(u"bilibili"_s);
+    return *pool;
+}
+
+QObject *appObject()
+{
+    return QCoreApplication::instance();
+}
+
+QString cookieValue(const QString &cookie, const QString &name)
+{
+    for (const auto &part : cookie.split(u';', Qt::SkipEmptyParts))
+    {
+        const auto eq = part.indexOf(u'=');
+        if (eq > 0 && part.first(eq).trimmed() == name)
+        {
+            return part.sliced(eq + 1).trimmed();
+        }
+    }
+    return {};
+}
+
+void applyCookie(const QString &raw)
+{
+    auto &state = login();
+    auto cookie = raw.trimmed();
+    if (cookie.startsWith(u"Cookie:"_s, Qt::CaseInsensitive))
+    {
+        cookie = cookie.sliced(7).trimmed();
+    }
+    cookie.remove(u'\n');
+    cookie.remove(u'\r');
+    if (cookieValue(cookie, u"SESSDATA"_s).isEmpty())
+    {
+        cookie.clear();
+    }
+    state.cookie = cookie;
+    state.csrf = cookieValue(cookie, u"bili_jct"_s);
+    state.uid = cookieValue(cookie, u"DedeUserID"_s).toLongLong();
+    const auto buvid = cookieValue(cookie, u"buvid3"_s);
+    if (!buvid.isEmpty())
+    {
+        state.buvid = buvid;
+    }
+}
+
+QString requestCookie()
+{
+    const auto &state = login();
+    if (!state.cookie.isEmpty())
+    {
+        if (cookieValue(state.cookie, u"buvid3"_s).isEmpty() &&
+            !state.buvid.isEmpty())
+        {
+            return state.cookie + u"; buvid3="_s + state.buvid;
+        }
+        return state.cookie;
+    }
+    if (!state.buvid.isEmpty())
+    {
+        return u"buvid3="_s + state.buvid;
+    }
+    return {};
+}
+
+NetworkRequest bilibiliRequest(const QUrl &url,
+                               NetworkRequestType type = NetworkRequestType::Get)
+{
+    auto request = NetworkRequest(url, type)
+                       .caller(appObject())
+                       .timeout(15000)
+                       .header("User-Agent", USER_AGENT)
+                       .header("Referer", "https://live.bilibili.com/")
+                       .header("Origin", "https://live.bilibili.com");
+    const auto cookie = requestCookie();
+    if (!cookie.isEmpty())
+    {
+        request = std::move(request).header("Cookie", cookie);
+    }
+    return request;
+}
+
+void whenLoginLoaded(std::function<void()> action)
+{
+    auto &state = login();
+    if (state.loaded)
+    {
+        action();
+        return;
+    }
+    state.waiting.push_back(std::move(action));
+    if (state.waiting.size() > 1)
+    {
+        return;
+    }
+    Credentials::instance().get(
+        u"bilibili"_s, u"cookie"_s, appObject(), [](const QString &cookie) {
+            QMetaObject::invokeMethod(
+                appObject(),
+                [cookie] {
+                    auto &state = login();
+                    applyCookie(cookie);
+                    state.loaded = true;
+                    auto waiting = std::move(state.waiting);
+                    state.waiting.clear();
+                    for (auto &action : waiting)
+                    {
+                        action();
+                    }
+                },
+                Qt::QueuedConnection);
+        });
+}
+
+/// Bilibili wants a browser ID cookie before it hands out chat tokens
+void ensureBuvid(std::function<void()> then)
+{
+    if (!login().buvid.isEmpty())
+    {
+        then();
+        return;
+    }
+    bilibiliRequest(QUrl(u"https://api.bilibili.com/x/frontend/finger/spi"_s))
+        .onSuccess([then](const NetworkResult &result) {
+            const auto data = result.parseJson()["data"_L1].toObject();
+            const auto buvid = data["b_3"_L1].toString();
+            if (!buvid.isEmpty() && login().buvid.isEmpty())
+            {
+                login().buvid = buvid;
+            }
+            then();
+        })
+        .onError([then](const NetworkResult &) {
+            then();
+        })
+        .execute();
+}
+
+const int MIXIN_KEY_ORDER[] = {
+    46, 47, 18, 2,  53, 8,  23, 32, 15, 50, 10, 31, 58, 3,  45, 35,
+    27, 43, 5,  49, 33, 9,  42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
+    37, 48, 7,  16, 24, 55, 40, 61, 26, 17, 0,  1,  60, 51, 30, 4,
+    22, 25, 54, 21, 56, 59, 6,  63, 57, 62, 11, 36, 20, 34, 44, 52,
+};
+
+QString keyFromUrl(const QString &url)
+{
+    const auto file = url.section(u'/', -1);
+    return file.section(u'.', 0, 0);
+}
+
+/// Bilibili's request signing ("WBI") needs a key that changes daily
+void ensureMixinKey(std::function<void()> then)
+{
+    auto &state = login();
+    if (!state.mixinKey.isEmpty() && state.mixinFetched.isValid() &&
+        state.mixinFetched.secsTo(QDateTime::currentDateTimeUtc()) < 3600)
+    {
+        then();
+        return;
+    }
+    bilibiliRequest(QUrl(u"https://api.bilibili.com/x/web-interface/nav"_s))
+        .onSuccess([then](const NetworkResult &result) {
+            const auto wbi =
+                result.parseJson()["data"_L1]["wbi_img"_L1].toObject();
+            const auto raw = keyFromUrl(wbi["img_url"_L1].toString()) +
+                             keyFromUrl(wbi["sub_url"_L1].toString());
+            if (raw.size() >= 64)
+            {
+                QString mixin;
+                for (const auto index : MIXIN_KEY_ORDER)
+                {
+                    mixin += raw[index];
+                }
+                login().mixinKey = mixin.first(32);
+                login().mixinFetched = QDateTime::currentDateTimeUtc();
+            }
+            then();
+        })
+        .onError([then](const NetworkResult &) {
+            then();
+        })
+        .execute();
+}
+
+QUrl signedUrl(const QString &base, std::map<QString, QString> params)
+{
+    params[u"wts"_s] =
+        QString::number(QDateTime::currentSecsSinceEpoch());
+    QStringList parts;
+    for (auto &[key, value] : params)
+    {
+        QString clean;
+        for (const auto ch : value)
+        {
+            if (!u"!'()*"_s.contains(ch))
+            {
+                clean += ch;
+            }
+        }
+        parts.push_back(QString::fromLatin1(QUrl::toPercentEncoding(key)) +
+                        u'=' +
+                        QString::fromLatin1(QUrl::toPercentEncoding(clean)));
+    }
+    auto query = parts.join(u'&');
+    const auto &mixin = login().mixinKey;
+    if (!mixin.isEmpty())
+    {
+        const auto hash = QCryptographicHash::hash((query + mixin).toUtf8(),
+                                                   QCryptographicHash::Md5);
+        query += u"&w_rid="_s + QString::fromLatin1(hash.toHex());
+    }
+    return QUrl(base + u'?' + query);
+}
+
+// The chat server's packet framing
+constexpr quint32 OP_HEARTBEAT = 2;
+constexpr quint32 OP_MESSAGE = 5;
+constexpr quint32 OP_AUTH = 7;
+constexpr quint32 OP_AUTH_REPLY = 8;
+
+QByteArray packet(quint32 operation, const QByteArray &body)
+{
+    QByteArray data(16, '\0');
+    auto *raw = reinterpret_cast<uchar *>(data.data());
+    qToBigEndian<quint32>(static_cast<quint32>(16 + body.size()), raw);
+    qToBigEndian<quint16>(16, raw + 4);
+    qToBigEndian<quint16>(1, raw + 6);
+    qToBigEndian<quint32>(operation, raw + 8);
+    qToBigEndian<quint32>(1, raw + 12);
+    return data + body;
+}
+
+QByteArray inflate(const QByteArray &body)
+{
+    // qUncompress wants the size up front; it grows the buffer if needed
+    const auto guess = static_cast<quint32>(
+        std::clamp<qsizetype>(body.size() * 8, 1024, 8 * 1024 * 1024));
+    QByteArray framed(4, '\0');
+    qToBigEndian<quint32>(guess, reinterpret_cast<uchar *>(framed.data()));
+    framed += body;
+    return qUncompress(framed);
+}
+
+class Listener : public WebSocketListener
+{
+public:
+    Listener(std::weak_ptr<BilibiliChannel> channel, quint64 generation)
+        : channel_(std::move(channel))
+        , generation_(generation)
+    {
+    }
+
+    void onOpen() override
+    {
+        this->post([](auto &channel, auto generation) {
+            channel.socketOpened(generation);
+        });
+    }
+
+    void onTextMessage(QByteArray) override
+    {
+    }
+
+    void onBinaryMessage(QByteArray data) override
+    {
+        this->post([data = std::move(data)](auto &channel, auto generation) {
+            channel.receiveFrame(generation, data);
+        });
+    }
+
+    void onClose(std::unique_ptr<WebSocketListener>) override
+    {
+        this->post([](auto &channel, auto generation) {
+            channel.socketClosed(generation);
+        });
+    }
+
+private:
+    void post(auto action)
+    {
+        QMetaObject::invokeMethod(
+            appObject(),
+            [weak = this->channel_, generation = this->generation_,
+             action = std::move(action)]() mutable {
+                if (auto channel = weak.lock())
+                {
+                    action(*channel, generation);
+                }
+            },
+            Qt::QueuedConnection);
+    }
+
+    std::weak_ptr<BilibiliChannel> channel_;
+    quint64 generation_;
+};
+
+const auto SUPER_CHAT_COLOR = std::make_shared<QColor>(255, 180, 50, 90);
+const auto GIFT_COLOR = std::make_shared<QColor>(0, 174, 236, 70);
+
+EmotePtr bilibiliEmote(const QString &name, const QString &url, int height)
+{
+    if (!url.startsWith(u"http"_s))
+    {
+        return {};
+    }
+    static QHash<QString, EmotePtr> cache;
+    const auto key = name + u'\n' + url;
+    if (auto found = cache.constFind(key); found != cache.cend())
+    {
+        return *found;
+    }
+    auto https = url;
+    if (https.startsWith(u"http://"_s))
+    {
+        https = u"https://"_s + https.sliced(7);
+    }
+    auto emote = std::make_shared<const Emote>(Emote{
+        .name = EmoteName{name},
+        .images = ImageSet{Image::fromAutoscaledUrl(Url{https}, height)},
+        .tooltip = Tooltip{name.toHtmlEscaped() + u"<br>Bilibili"_s},
+    });
+    if (cache.size() > 1024)
+    {
+        cache.clear();
+    }
+    cache.insert(key, emote);
+    return emote;
+}
+
+QString guardName(int level)
+{
+    switch (level)
+    {
+        case 1:
+            return u"Governor"_s;
+        case 2:
+            return u"Admiral"_s;
+        case 3:
+            return u"Captain"_s;
+        default:
+            return {};
+    }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- registry
+
+QString BilibiliChannel::normalizeRoom(const QString &source)
+{
+    auto text = source.trimmed();
+    static const QRegularExpression link(
+        uR"re((?:live\.bilibili\.com/(?:h5/|blanc/)?)(\d+))re"_s);
+    if (auto match = link.match(text); match.hasMatch())
+    {
+        return QString::number(match.captured(1).toLongLong());
+    }
+    if (text.startsWith(u"bilibili:"_s, Qt::CaseInsensitive))
+    {
+        text = text.sliced(9);
+    }
+    bool ok = false;
+    const auto number = text.toLongLong(&ok);
+    if (ok && number > 0)
+    {
+        return QString::number(number);
+    }
+    return {};
+}
+
+ChannelPtr BilibiliChannel::getOrCreate(const QString &source)
+{
+    auto room = normalizeRoom(source);
+    if (room.isEmpty())
+    {
+        room = source.trimmed();
+    }
+    if (auto existing = rooms().value(room).lock())
+    {
+        return existing;
+    }
+    auto channel = std::make_shared<BilibiliChannel>(room);
+    rooms().insert(room, channel);
+    channel->start();
+    return channel;
+}
+
+void BilibiliChannel::loadLogin()
+{
+    whenLoginLoaded([] {});
+}
+
+void BilibiliChannel::onLoginLoaded(std::function<void()> action)
+{
+    whenLoginLoaded(std::move(action));
+}
+
+void BilibiliChannel::setLoginCookie(const QString &cookie)
+{
+    applyCookie(cookie);
+    login().loaded = true;
+    if (login().cookie.isEmpty())
+    {
+        Credentials::instance().erase(u"bilibili"_s, u"cookie"_s);
+    }
+    else
+    {
+        Credentials::instance().set(u"bilibili"_s, u"cookie"_s,
+                                    login().cookie);
+    }
+    // Reconnect open rooms so they pick up the new login
+    for (const auto &weak : rooms())
+    {
+        if (auto channel = weak.lock())
+        {
+            channel->reconnect();
+        }
+    }
+}
+
+bool BilibiliChannel::isLoggedIn()
+{
+    return !login().cookie.isEmpty() && !login().csrf.isEmpty();
+}
+
+qint64 BilibiliChannel::loggedInUid()
+{
+    return login().uid;
+}
+
+// ---------------------------------------------------------------- channel
+
+BilibiliChannel::BilibiliChannel(const QString &room)
+    : Channel(room, Channel::Type::Bilibili)
+    , displayName_(u"Bilibili "_s + room)
+{
+    this->heartbeat_.setInterval(30000);
+    QObject::connect(&this->heartbeat_, &QTimer::timeout, &this->lifetime_,
+                     [this] {
+                         this->socket_.sendBinary(
+                             packet(OP_HEARTBEAT, "[object Object]"));
+                     });
+    this->retryTimer_.setSingleShot(true);
+    QObject::connect(&this->retryTimer_, &QTimer::timeout, &this->lifetime_,
+                     [this] {
+                         this->start();
+                     });
+}
+
+BilibiliChannel::~BilibiliChannel()
+{
+    this->generation_++;
+    this->heartbeat_.stop();
+    this->socket_.close();
+    auto &all = rooms();
+    if (auto it = all.find(this->getName());
+        it != all.end() && it->expired())
+    {
+        all.erase(it);
+    }
+}
+
+std::weak_ptr<BilibiliChannel> BilibiliChannel::weakSelf() const
+{
+    return std::static_pointer_cast<BilibiliChannel>(
+        std::const_pointer_cast<Channel>(this->shared_from_this()));
+}
+
+const QString &BilibiliChannel::getDisplayName() const
+{
+    return this->displayName_;
+}
+
+bool BilibiliChannel::isLive() const
+{
+    return this->live_;
+}
+
+bool BilibiliChannel::isWritable() const
+{
+    return true;
+}
+
+bool BilibiliChannel::canSendMessage() const
+{
+    return true;
+}
+
+bool BilibiliChannel::canReconnect() const
+{
+    return true;
+}
+
+void BilibiliChannel::reconnect()
+{
+    this->generation_++;
+    this->heartbeat_.stop();
+    this->socket_.close();
+    this->connected_ = false;
+    this->failures_ = 0;
+    this->retryTimer_.stop();
+    this->start();
+}
+
+void BilibiliChannel::notice(const QString &text)
+{
+    if (text != this->lastNotice_)
+    {
+        this->lastNotice_ = text;
+        this->addSystemMessage(text);
+    }
+}
+
+void BilibiliChannel::retry(const QString &error)
+{
+    this->connected_ = false;
+    this->heartbeat_.stop();
+    if (!error.isEmpty())
+    {
+        this->notice(error);
+    }
+    this->failures_ = std::min(this->failures_ + 1, 6);
+    const auto delay = std::min(120000, 2000 * (1 << this->failures_));
+    this->retryTimer_.start(delay +
+                            QRandomGenerator::global()->bounded(2000));
+}
+
+void BilibiliChannel::start()
+{
+    const auto generation = ++this->generation_;
+    auto weak = this->weakSelf();
+    const auto room = this->getName();
+    if (normalizeRoom(room).isEmpty())
+    {
+        this->notice(u"\"%1\" isn't a Bilibili room. Use the room number "
+                     "from a live.bilibili.com link."_s.arg(room));
+        return;
+    }
+
+    whenLoginLoaded([weak, generation, room] {
+        auto self = weak.lock();
+        if (!self || self->generation_ != generation)
+        {
+            return;
+        }
+        bilibiliRequest(
+            QUrl(u"https://api.live.bilibili.com/room/v1/Room/room_init?id="_s +
+                 room))
+            .onSuccess([weak, generation](const NetworkResult &result) {
+                auto self = weak.lock();
+                if (!self || self->generation_ != generation)
+                {
+                    return;
+                }
+                const auto json = result.parseJson();
+                if (json["code"_L1].toInt() != 0)
+                {
+                    self->notice(
+                        u"Bilibili room %1 wasn't found."_s.arg(self->getName()));
+                    return;
+                }
+                const auto data = json["data"_L1].toObject();
+                self->roomID_ = data["room_id"_L1].toVariant().toLongLong();
+                self->anchorUid_ = data["uid"_L1].toVariant().toLongLong();
+                const bool live = data["live_status"_L1].toInt() == 1;
+                if (live != self->live_)
+                {
+                    self->live_ = live;
+                    self->liveStatusChanged.invoke();
+                }
+
+                // The streamer's name for the tab
+                bilibiliRequest(
+                    QUrl(u"https://api.live.bilibili.com/live_user/v1/Master/info?uid="_s +
+                         QString::number(self->anchorUid_)))
+                    .onSuccess([weak](const NetworkResult &result) {
+                        auto self = weak.lock();
+                        if (!self)
+                        {
+                            return;
+                        }
+                        const auto name = result.parseJson()["data"_L1]
+                                                            ["info"_L1]
+                                                            ["uname"_L1]
+                                                                .toString();
+                        if (!name.isEmpty() && name != self->displayName_)
+                        {
+                            self->displayName_ = name;
+                            self->displayNameChanged.invoke();
+                        }
+                    })
+                    .execute();
+
+                ensureBuvid([weak, generation] {
+                    ensureMixinKey([weak, generation] {
+                        auto self = weak.lock();
+                        if (!self || self->generation_ != generation)
+                        {
+                            return;
+                        }
+                        const auto url = signedUrl(
+                            u"https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo"_s,
+                            {{u"id"_s, QString::number(self->roomID_)},
+                             {u"type"_s, u"0"_s},
+                             {u"web_location"_s, u"444.8"_s}});
+                        bilibiliRequest(url)
+                            .onSuccess([weak, generation](
+                                           const NetworkResult &result) {
+                                auto self = weak.lock();
+                                if (!self || self->generation_ != generation)
+                                {
+                                    return;
+                                }
+                                const auto json = result.parseJson();
+                                const auto data = json["data"_L1].toObject();
+                                const auto hosts =
+                                    data["host_list"_L1].toArray();
+                                if (json["code"_L1].toInt() != 0 ||
+                                    hosts.isEmpty())
+                                {
+                                    // Anonymous fallback still reads chat
+                                    self->connectChat(
+                                        self->roomID_, {},
+                                        u"broadcastlv.chat.bilibili.com"_s,
+                                        443);
+                                    return;
+                                }
+                                const auto host = hosts.at(0).toObject();
+                                self->connectChat(
+                                    self->roomID_,
+                                    data["token"_L1].toString(),
+                                    host["host"_L1].toString(),
+                                    host["wss_port"_L1].toInt(443));
+                            })
+                            .onError([weak, generation](const NetworkResult &) {
+                                auto self = weak.lock();
+                                if (self && self->generation_ == generation)
+                                {
+                                    self->connectChat(
+                                        self->roomID_, {},
+                                        u"broadcastlv.chat.bilibili.com"_s,
+                                        443);
+                                }
+                            })
+                            .execute();
+                    });
+                });
+            })
+            .onError([weak, generation](const NetworkResult &result) {
+                auto self = weak.lock();
+                if (!self || self->generation_ != generation)
+                {
+                    return;
+                }
+                self->retry(u"Couldn't reach Bilibili (%1). Retrying…"_s.arg(
+                    result.formatError()));
+            })
+            .execute();
+    });
+}
+
+void BilibiliChannel::connectChat(qint64 roomID, const QString &token,
+                                  const QString &host, int port)
+{
+    const auto generation = ++this->generation_;
+    this->socket_.close();
+    this->roomID_ = roomID;
+    this->pendingToken_ = token;
+
+    WebSocketOptions options;
+    options.url = QUrl(u"wss://%1:%2/sub"_s.arg(host).arg(port));
+    options.headers = {
+        {"User-Agent", USER_AGENT},
+        {"Origin", "https://live.bilibili.com"},
+    };
+    options.maxMessageBytes = 4 * 1024 * 1024;
+    this->socket_ = sockets().createSocket(
+        std::move(options),
+        std::make_unique<Listener>(this->weakSelf(), generation));
+}
+
+void BilibiliChannel::socketOpened(quint64 generation)
+{
+    if (generation != this->generation_)
+    {
+        return;
+    }
+    QJsonObject auth{
+        {u"uid"_s, this->pendingToken_.isEmpty()
+                       ? qint64(0)
+                       : BilibiliChannel::loggedInUid()},
+        {u"roomid"_s, this->roomID_},
+        {u"protover"_s, 2},
+        {u"buvid"_s, login().buvid},
+        {u"platform"_s, u"web"_s},
+        {u"type"_s, 2},
+    };
+    if (!this->pendingToken_.isEmpty())
+    {
+        auth[u"key"_s] = this->pendingToken_;
+    }
+    this->socket_.sendBinary(
+        packet(OP_AUTH, QJsonDocument(auth).toJson(QJsonDocument::Compact)));
+}
+
+void BilibiliChannel::socketClosed(quint64 generation)
+{
+    if (generation != this->generation_)
+    {
+        return;
+    }
+    const bool wasConnected = this->connected_;
+    this->retry(wasConnected
+                    ? u"Disconnected from Bilibili. Reconnecting…"_s
+                    : u"Couldn't connect to Bilibili chat. Retrying…"_s);
+}
+
+void BilibiliChannel::receiveFrame(quint64 generation, const QByteArray &data)
+{
+    if (generation != this->generation_)
+    {
+        return;
+    }
+    this->handlePackets(data, 0);
+}
+
+void BilibiliChannel::handlePackets(const QByteArray &data, int depth)
+{
+    if (depth > 3)
+    {
+        return;
+    }
+    qsizetype offset = 0;
+    while (offset + 16 <= data.size())
+    {
+        const auto *raw =
+            reinterpret_cast<const uchar *>(data.constData() + offset);
+        const auto length = qFromBigEndian<quint32>(raw);
+        const auto headerLength = qFromBigEndian<quint16>(raw + 4);
+        const auto version = qFromBigEndian<quint16>(raw + 6);
+        const auto operation = qFromBigEndian<quint32>(raw + 8);
+        if (length < headerLength || headerLength < 16 ||
+            offset + static_cast<qsizetype>(length) > data.size())
+        {
+            return;
+        }
+        const auto body =
+            data.mid(offset + headerLength, length - headerLength);
+        offset += length;
+
+        if (operation == OP_AUTH_REPLY)
+        {
+            const auto reply = QJsonDocument::fromJson(body).object();
+            if (reply["code"_L1].toInt(0) != 0)
+            {
+                this->retry(u"Bilibili refused the chat connection."_s);
+                return;
+            }
+            this->connected_ = true;
+            this->failures_ = 0;
+            this->heartbeat_.start();
+            this->socket_.sendBinary(packet(OP_HEARTBEAT, "[object Object]"));
+            QString text;
+            if (BilibiliChannel::isLoggedIn())
+            {
+                text = u"Connected to Bilibili room %1."_s.arg(this->getName());
+            }
+            else
+            {
+                text = u"Connected to Bilibili room %1. Log in under "
+                       "Settings > Chillerino to see full names and chat."_s
+                           .arg(this->getName());
+            }
+            if (!this->everConnected_ || this->lastNotice_ != text)
+            {
+                this->everConnected_ = true;
+                this->lastNotice_.clear();
+                this->notice(text);
+            }
+            continue;
+        }
+        if (operation != OP_MESSAGE)
+        {
+            continue;
+        }
+        if (version == 2)
+        {
+            this->handlePackets(inflate(body), depth + 1);
+            continue;
+        }
+        if (version == 3)
+        {
+            // Brotli; we ask for zlib so this shouldn't come
+            continue;
+        }
+        const auto doc = QJsonDocument::fromJson(body);
+        if (doc.isObject())
+        {
+            this->handleCommand(doc.object());
+        }
+    }
+}
+
+void BilibiliChannel::handleCommand(const QJsonObject &command)
+{
+    auto cmd = command["cmd"_L1].toString();
+    if (const auto colon = cmd.indexOf(u':'); colon > 0)
+    {
+        cmd.truncate(colon);
+    }
+    const auto data = command["data"_L1].toObject();
+
+    if (cmd == u"DANMU_MSG")
+    {
+        this->addDanmaku(command);
+    }
+    else if (cmd == u"SUPER_CHAT_MESSAGE")
+    {
+        const auto user = data["user_info"_L1].toObject();
+        this->addUserMessage(
+            data["uid"_L1].toVariant().toLongLong(),
+            user["uname"_L1].toString(),
+            u"Super Chat ¥%1"_s.arg(data["price"_L1].toVariant().toString()),
+            data["message"_L1].toString(), {}, SUPER_CHAT_COLOR, true);
+    }
+    else if (cmd == u"SEND_GIFT")
+    {
+        // Free gifts would flood chat; show paid ones
+        if (data["coin_type"_L1].toString() != u"gold")
+        {
+            return;
+        }
+        const auto count = data["num"_L1].toInt(1);
+        const auto gift = data["giftName"_L1].toString();
+        this->addUserMessage(
+            data["uid"_L1].toVariant().toLongLong(), data["uname"_L1].toString(),
+            count > 1 ? u"sent %1 × %2"_s.arg(gift).arg(count)
+                      : u"sent %1"_s.arg(gift),
+            {}, {}, GIFT_COLOR, true);
+    }
+    else if (cmd == u"GUARD_BUY")
+    {
+        const auto level = data["guard_level"_L1].toInt();
+        auto name = guardName(level);
+        if (name.isEmpty())
+        {
+            name = data["gift_name"_L1].toString();
+        }
+        this->addUserMessage(data["uid"_L1].toVariant().toLongLong(),
+                             data["username"_L1].toString(),
+                             u"became a %1"_s.arg(name), {}, {}, GIFT_COLOR,
+                             true);
+    }
+    else if (cmd == u"LIVE")
+    {
+        if (!this->live_)
+        {
+            this->live_ = true;
+            this->liveStatusChanged.invoke();
+            this->addSystemMessage(u"%1 is live."_s.arg(this->displayName_));
+        }
+    }
+    else if (cmd == u"PREPARING")
+    {
+        if (this->live_)
+        {
+            this->live_ = false;
+            this->liveStatusChanged.invoke();
+            this->addSystemMessage(
+                u"%1 is now offline."_s.arg(this->displayName_));
+        }
+    }
+    else if (cmd == u"ROOM_CHANGE")
+    {
+        const auto title = data["title"_L1].toString();
+        if (!title.isEmpty())
+        {
+            this->addSystemMessage(u"Title: %1"_s.arg(title));
+        }
+    }
+    else if (cmd == u"WARNING" || cmd == u"CUT_OFF")
+    {
+        const auto message = command["msg"_L1].toString();
+        this->addSystemMessage(u"Bilibili: %1"_s.arg(
+            message.isEmpty() ? u"the stream was cut off"_s : message));
+    }
+}
+
+void BilibiliChannel::addDanmaku(const QJsonObject &command)
+{
+    const auto info = command["info"_L1].toArray();
+    if (info.size() < 3)
+    {
+        return;
+    }
+    const auto meta = info.at(0).toArray();
+    const auto text = info.at(1).toString();
+    const auto user = info.at(2).toArray();
+    qint64 uid = user.at(0).toVariant().toLongLong();
+    QString name = user.at(1).toString();
+    const bool isMod = user.at(2).toInt() == 1;
+
+    // Newer servers put the full user here
+    const auto extraUser = meta.at(15).toObject()["user"_L1].toObject();
+    if (!extraUser.isEmpty())
+    {
+        const auto fullName =
+            extraUser["base"_L1].toObject()["name"_L1].toString();
+        if (!fullName.isEmpty())
+        {
+            name = fullName;
+        }
+        if (uid == 0)
+        {
+            uid = extraUser["uid"_L1].toVariant().toLongLong();
+        }
+    }
+
+    QStringList badges;
+    if (uid != 0 && uid == this->anchorUid_)
+    {
+        badges.push_back(u"Streamer"_s);
+    }
+    if (isMod)
+    {
+        badges.push_back(u"Mod"_s);
+    }
+    const auto guard = guardName(info.at(7).toInt());
+    if (!guard.isEmpty())
+    {
+        badges.push_back(guard);
+    }
+    const auto medal = info.at(3).toArray();
+    if (medal.size() >= 2 && !medal.at(1).toString().isEmpty())
+    {
+        badges.push_back(u"%1 %2"_s.arg(medal.at(1).toString())
+                             .arg(medal.at(0).toInt()));
+    }
+
+    // Emotes: stickers replace the whole message, emots are inline
+    QHash<QString, EmotePtr> emotes;
+    const auto sticker = meta.at(13).toObject();
+    if (meta.at(12).toInt() == 1 && !sticker.isEmpty())
+    {
+        if (auto emote = bilibiliEmote(text, sticker["url"_L1].toString(), 48))
+        {
+            emotes.insert(text, emote);
+        }
+    }
+    const auto extra =
+        QJsonDocument::fromJson(meta.at(15).toObject()["extra"_L1]
+                                    .toString()
+                                    .toUtf8())
+            .object();
+    const auto emots = extra["emots"_L1].toObject();
+    for (auto it = emots.begin(); it != emots.end(); ++it)
+    {
+        const auto emote = it.value().toObject();
+        if (auto found =
+                bilibiliEmote(it.key(), emote["url"_L1].toString(), 24))
+        {
+            emotes.insert(it.key(), found);
+        }
+    }
+
+    this->addUserMessage(uid, name, badges.join(u" · "_s), text, emotes, {},
+                         false);
+}
+
+void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
+                                     const QString &label, const QString &text,
+                                     const QHash<QString, EmotePtr> &emotes,
+                                     const std::shared_ptr<QColor> &highlight,
+                                     bool event)
+{
+    const auto name = rawName.isEmpty() ? u"Bilibili user"_s : rawName;
+    const auto uidText = QString::number(uid);
+
+    MessageBuilder builder;
+    builder->platform = MessagePlatform::Bilibili;
+    builder->channelName = this->getName();
+    builder->id = QString::number(QDateTime::currentMSecsSinceEpoch()) + u'-' +
+                  uidText + u'-' +
+                  QString::number(QRandomGenerator::global()->generate());
+    builder->userID = uidText;
+    builder->displayName = name;
+    builder->loginName = name;
+    builder->usernameColor = getRandomColor(uidText);
+    builder->serverReceivedTime = QDateTime::currentDateTime();
+    builder->parseTime = QTime::currentTime();
+    builder->messageText = text;
+    builder->searchText = name + u' ' + uidText + u": "_s + label + u' ' + text;
+    builder->flags.set(MessageFlag::InvalidReplyTarget);
+
+    builder.emplace<TimestampElement>(builder->serverReceivedTime.time());
+    if (!event && !label.isEmpty())
+    {
+        builder.emplace<TextElement>(u'[' + label + u']',
+                                     MessageElementFlag::BadgeVanity,
+                                     MessageColor::System,
+                                     FontStyle::ChatMediumSmall);
+    }
+    auto *username = builder.emplace<TextElement>(
+        event ? name : name + u':',
+        MessageElementFlags{MessageElementFlag::Username},
+        MessageColor(builder->usernameColor), FontStyle::ChatMediumBold);
+    if (uid != 0)
+    {
+        username->setLink(
+            {Link::Url, u"https://space.bilibili.com/"_s + uidText});
+    }
+    if (event)
+    {
+        builder.emplace<TextElement>(label, MessageElementFlag::Text,
+                                     MessageColor::Text,
+                                     FontStyle::ChatMediumBold);
+        if (!text.isEmpty())
+        {
+            builder.emplace<TextElement>(u"—"_s, MessageElementFlag::Text,
+                                         MessageColor::System);
+        }
+    }
+
+    // Text with [emote] codes swapped for images
+    const QStringView view(text);
+    qsizetype position = 0;
+    auto flushText = [&](qsizetype end) {
+        if (end > position)
+        {
+            for (const auto word :
+                 view.sliced(position, end - position)
+                     .tokenize(u' ', Qt::SkipEmptyParts))
+            {
+                builder.addWordFromUserMessage(word);
+            }
+        }
+    };
+    if (auto whole = emotes.constFind(text);
+        whole != emotes.cend() && !text.isEmpty())
+    {
+        builder.emplace<EmoteElement>(*whole, MessageElementFlag::Emote);
+        position = text.size();
+    }
+    else
+    {
+        for (qsizetype open = view.indexOf(u'['); open >= 0;)
+        {
+            const auto close = view.indexOf(u']', open + 1);
+            if (close < 0)
+            {
+                break;
+            }
+            const auto code = view.sliced(open, close - open + 1).toString();
+            if (auto found = emotes.constFind(code); found != emotes.cend())
+            {
+                flushText(open);
+                builder.emplace<EmoteElement>(*found,
+                                              MessageElementFlag::Emote);
+                position = close + 1;
+                open = view.indexOf(u'[', position);
+            }
+            else
+            {
+                open = view.indexOf(u'[', open + 1);
+            }
+        }
+    }
+    flushText(text.size());
+
+    HighlightAlert alert;
+    if (!getSettings()->isBlacklistedUser(name))
+    {
+        MessageParseArgs args;
+        auto [highlighted, result] = getApp()->getHighlights()->check(
+            args, {}, name, text, builder->flags, MessagePlatform::Bilibili,
+            uidText, this->getName());
+        if (highlighted)
+        {
+            builder->flags.set(MessageFlag::Highlighted);
+            builder->highlightColor = result.color;
+            if (!result.matches.empty())
+            {
+                builder->highlightMatches =
+                    std::make_shared<const std::vector<HighlightMatch>>(
+                        std::move(result.matches));
+            }
+            if (result.showInMentions)
+            {
+                builder->flags.set(MessageFlag::ShowInMentions);
+            }
+            alert = {result.customSoundUrl.value_or(QUrl{}), result.playSound,
+                     result.alert};
+        }
+    }
+    if (highlight && !builder->flags.has(MessageFlag::Highlighted))
+    {
+        builder->flags.set(MessageFlag::Highlighted);
+        builder->highlightColor = highlight;
+    }
+
+    MessagePtr message = builder.release();
+    this->addMessage(message, MessageContext::Original);
+    if (message->flags.has(MessageFlag::ShowInMentions))
+    {
+        getApp()->getTwitch()->getMentionsChannel()->addMessage(
+            message, MessageContext::Repost);
+    }
+    MessageBuilder::triggerHighlights(this, message, alert);
+}
+
+void BilibiliChannel::sendMessage(const QString &rawMessage)
+{
+    const auto message = rawMessage.trimmed();
+    if (message.isEmpty())
+    {
+        return;
+    }
+    if (!BilibiliChannel::isLoggedIn())
+    {
+        this->addSystemMessage(
+            u"To chat on Bilibili, paste your Bilibili login cookie under "
+            "Settings > Chillerino > Bilibili."_s);
+        return;
+    }
+    if (this->roomID_ == 0)
+    {
+        this->addSystemMessage(u"Still connecting to Bilibili, try again in "
+                               "a moment."_s);
+        return;
+    }
+    if (this->lastSend_.isValid() && this->lastSend_.elapsed() < 1000)
+    {
+        this->addSystemMessage(
+            u"Bilibili allows about one message a second. Slow down a bit."_s);
+        return;
+    }
+    this->lastSend_.start();
+
+    QUrlQuery form;
+    form.addQueryItem(u"bubble"_s, u"0"_s);
+    form.addQueryItem(u"msg"_s, message);
+    form.addQueryItem(u"color"_s, u"16777215"_s);
+    form.addQueryItem(u"mode"_s, u"1"_s);
+    form.addQueryItem(u"fontsize"_s, u"25"_s);
+    form.addQueryItem(u"rnd"_s,
+                      QString::number(QDateTime::currentSecsSinceEpoch()));
+    form.addQueryItem(u"roomid"_s, QString::number(this->roomID_));
+    form.addQueryItem(u"csrf"_s, login().csrf);
+    form.addQueryItem(u"csrf_token"_s, login().csrf);
+    auto body = form.query(QUrl::FullyEncoded).toUtf8();
+    // QUrlQuery leaves '+' alone, which form decoding would read as a space
+    body.replace("+", "%2B");
+
+    auto weak = this->weakSelf();
+    bilibiliRequest(QUrl(u"https://api.live.bilibili.com/msg/send"_s),
+                    NetworkRequestType::Post)
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .payload(body)
+        .onSuccess([weak](const NetworkResult &result) {
+            auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+            const auto json = result.parseJson();
+            const auto code = json["code"_L1].toInt();
+            if (code == 0)
+            {
+                // The chat server echoes it back. Bilibili sometimes
+                // swallows a message silently; it says so in "msg".
+                const auto note = json["msg"_L1].toString();
+                if (note == u"f" || note == u"k")
+                {
+                    self->addSystemMessage(
+                        u"Bilibili blocked that message (filtered words)."_s);
+                }
+                return;
+            }
+            auto reason = json["message"_L1].toString();
+            if (reason.isEmpty())
+            {
+                reason = json["msg"_L1].toString();
+            }
+            if (code == -101)
+            {
+                reason = u"your login expired. Paste a new cookie under "
+                         "Settings > Chillerino > Bilibili"_s;
+            }
+            self->addSystemMessage(u"Bilibili didn't send that: %1 (%2)"_s.arg(
+                reason.isEmpty() ? u"unknown error"_s : reason)
+                                       .arg(code));
+        })
+        .onError([weak](const NetworkResult &result) {
+            if (auto self = weak.lock())
+            {
+                self->addSystemMessage(
+                    u"Couldn't send to Bilibili: %1"_s.arg(result.formatError()));
+            }
+        })
+        .execute();
+}
+
+}  // namespace chatterino

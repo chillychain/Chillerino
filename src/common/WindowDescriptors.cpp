@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "common/QLogging.hpp"
 #include "debug/AssertInGuiThread.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
@@ -257,6 +258,8 @@ IndirectChannel SplitDescriptor::decodeChannel() const
         case Channel::Type::TikTok:
             return getApp()->getTikTokChatServer()->getOrCreate(
                 this->channelName_);
+        case Channel::Type::Bilibili:
+            return BilibiliChannel::getOrCreate(this->channelName_);
         case Channel::Type::Multi: {
             QVarLengthArray<MultiChannel::Spec, 4> specs;
             for (const auto &child : this->children)

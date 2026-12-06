@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
 #include "providers/tiktok/TikTokTypes.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
@@ -416,6 +417,32 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.notebook->addPage(ui.tiktokPage, "TikTok");
     }
 
+    // Bilibili
+    {
+        ui.bilibiliPage = new QWidget;
+        auto *bilibiliLayout = new QVBoxLayout(ui.bilibiliPage);
+        auto *description = new QLabel(
+            "Read Bilibili live chat. Bilibili hides chatters' names unless "
+            "you're logged in. Paste your Bilibili login cookie in Settings > "
+            "Chillerino > Bilibili to see full names and send messages.");
+        description->setWordWrap(true);
+        bilibiliLayout->addWidget(description);
+        auto *label = new QLabel("Room:");
+        ui.bilibiliSource = new QLineEdit;
+        ui.bilibiliSource->setObjectName("bilibiliSource");
+        ui.bilibiliSource->setPlaceholderText(
+            "Room number or live.bilibili.com link");
+        label->setBuddy(ui.bilibiliSource);
+        bilibiliLayout->addWidget(label);
+        bilibiliLayout->addWidget(ui.bilibiliSource);
+        ui.bilibiliError = new QLabel;
+        ui.bilibiliError->setWordWrap(true);
+        ui.bilibiliError->hide();
+        bilibiliLayout->addWidget(ui.bilibiliError);
+        bilibiliLayout->addStretch(1);
+        ui.notebook->addPage(ui.bilibiliPage, "Bilibili");
+    }
+
     // Multi
     {
         ui.multiPage = new QWidget;
@@ -564,6 +591,17 @@ void SelectChannelDialog::ok()
         this->ui_.tiktokSource->setFocus();
         return;
     }
+    if (this->ui_.notebook->isSelected(this->ui_.bilibiliPage) &&
+        BilibiliChannel::normalizeRoom(this->ui_.bilibiliSource->text())
+            .isEmpty())
+    {
+        this->ui_.bilibiliError->setText(
+            "Enter a room number, like 21452505, or a live.bilibili.com "
+            "link.");
+        this->ui_.bilibiliError->show();
+        this->ui_.bilibiliSource->setFocus();
+        return;
+    }
     if (this->ui_.notebook->isSelected(this->ui_.activityPage) &&
         !this->ui_.activityPage->validate())
     {
@@ -668,6 +706,13 @@ void SelectChannelDialog::setSelectedChannel(
             this->ui_.notebook->select(this->ui_.tiktokPage);
         }
         break;
+        case Channel::Type::Bilibili: {
+            this->ui_.channelAnonymous->setChecked(false);
+            this->ui_.bilibiliSource->setText(channel->getName());
+            this->ui_.bilibiliSource->selectAll();
+            this->ui_.notebook->select(this->ui_.bilibiliPage);
+        }
+        break;
         case Channel::Type::Multi: {
             this->ui_.channelAnonymous->setChecked(false);
             const auto *mc = dynamic_cast<const MultiChannel *>(channel.get());
@@ -735,6 +780,12 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
     {
         return getApp()->getTikTokChatServer()->getOrCreate(
             this->ui_.tiktokSource->text());
+    }
+
+    if (this->ui_.notebook->isSelected(this->ui_.bilibiliPage))
+    {
+        return BilibiliChannel::getOrCreate(
+            this->ui_.bilibiliSource->text());
     }
 
     if (this->ui_.notebook->isSelected(this->ui_.multiPage))
@@ -970,6 +1021,7 @@ void SelectChannelDialog::scaleChangedEvent(float newScale)
     ui.kickName->setFont(uiFont);
     ui.youtubeSource->setFont(uiFont);
     ui.tiktokSource->setFont(uiFont);
+    ui.bilibiliSource->setFont(uiFont);
     ui.multiView->setMinimumHeight(qRound(120 * newScale));
 }
 

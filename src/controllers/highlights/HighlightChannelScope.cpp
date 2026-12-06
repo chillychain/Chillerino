@@ -22,6 +22,8 @@ QString platformKey(MessagePlatform platform)
             return QStringLiteral("tiktok");
         case MessagePlatform::Kick:
             return QStringLiteral("kick");
+        case MessagePlatform::Bilibili:
+            return QStringLiteral("bilibili");
         case MessagePlatform::AnyOrTwitch:
         default:
             return QStringLiteral("twitch");

@@ -567,6 +567,8 @@ set(SOURCE_FILES
         providers/tiktok/TikTokApi.hpp
         providers/tiktok/TikTokBadge.cpp
         providers/tiktok/TikTokBadge.hpp
+        providers/bilibili/BilibiliChannel.cpp
+        providers/bilibili/BilibiliChannel.hpp
         providers/tiktok/TikTokChannel.cpp
         providers/tiktok/TikTokChannel.hpp
         providers/tiktok/TikTokChatServer.cpp

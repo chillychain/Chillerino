@@ -1,0 +1,93 @@
+#pragma once
+
+#include "common/Channel.hpp"
+#include "common/websockets/WebSocketPool.hpp"
+#include "messages/Emote.hpp"
+
+#include <QElapsedTimer>
+#include <QHash>
+#include <QJsonObject>
+#include <QColor>
+#include <QTimer>
+
+#include <functional>
+#include <memory>
+
+namespace chatterino {
+
+/// Chillerino: a Bilibili live room's danmaku (chat).
+///
+/// The channel's name is the room number, like "21452505". Chat is read from
+/// Bilibili's live chat server. Bilibili hides chatters' names unless you're
+/// logged in, so a login cookie (Settings > Chillerino > Bilibili) shows real
+/// names and lets you send messages.
+class BilibiliChannel : public Channel
+{
+public:
+    /// Takes a room number or a live.bilibili.com link
+    static ChannelPtr getOrCreate(const QString &source);
+    /// The room number in a room number or live.bilibili.com link, or empty
+    static QString normalizeRoom(const QString &source);
+
+    /// The saved login cookie, loaded from the system's credential store
+    static void loadLogin();
+    /// Runs once the saved login has been read
+    static void onLoginLoaded(std::function<void()> action);
+    static void setLoginCookie(const QString &cookie);
+    static bool isLoggedIn();
+    /// The logged in user's Bilibili ID, or 0
+    static qint64 loggedInUid();
+
+    explicit BilibiliChannel(const QString &room);
+    ~BilibiliChannel() override;
+
+    const QString &getDisplayName() const override;
+    bool isLive() const override;
+    bool isWritable() const override;
+    bool canSendMessage() const override;
+    void sendMessage(const QString &message) override;
+    bool canReconnect() const override;
+    void reconnect() override;
+
+    // Called from the chat connection
+    void socketOpened(quint64 generation);
+    void socketClosed(quint64 generation);
+    void receiveFrame(quint64 generation, const QByteArray &data);
+
+    pajlada::Signals::NoArgSignal liveStatusChanged;
+
+private:
+    void start();
+    void connectChat(qint64 roomID, const QString &token,
+                     const QString &host, int port);
+    void retry(const QString &error);
+    void handlePackets(const QByteArray &data, int depth);
+    void handleCommand(const QJsonObject &command);
+    void addDanmaku(const QJsonObject &command);
+    void addUserMessage(qint64 uid, const QString &name, const QString &label,
+                        const QString &text,
+                        const QHash<QString, EmotePtr> &emotes,
+                        const std::shared_ptr<QColor> &highlight, bool event);
+    void notice(const QString &text);
+
+    std::weak_ptr<BilibiliChannel> weakSelf() const;
+
+    QString displayName_;
+    qint64 roomID_ = 0;
+    qint64 anchorUid_ = 0;
+    bool live_ = false;
+    bool connected_ = false;
+    bool everConnected_ = false;
+    quint64 generation_ = 0;
+    int failures_ = 0;
+    QString lastNotice_;
+    QString pendingToken_;
+
+    WebSocketHandle socket_;
+    QTimer heartbeat_;
+    QTimer retryTimer_;
+    QElapsedTimer lastSend_;
+    QObject lifetime_;
+};
+
+}  // namespace chatterino

@@ -907,7 +907,8 @@ bool isAutoTranslatableChannel(const ChannelPtr &channel)
 
     const auto type = channel->getType();
     return type == Channel::Type::Twitch || type == Channel::Type::Kick ||
-           type == Channel::Type::YouTube || type == Channel::Type::TikTok;
+           type == Channel::Type::YouTube || type == Channel::Type::TikTok ||
+           type == Channel::Type::Bilibili;
 }
 
 bool isAutoTranslatableMessage(const MessagePtr &message)
@@ -952,6 +953,8 @@ bool isAutoTranslatableMessage(const MessagePtr &message)
             }
         }
         break;
+        case MessagePlatform::Bilibili:
+            return false;
     }
 
     if (!currentUser.isEmpty() &&

@@ -32,6 +32,7 @@ enum class MessagePlatform : uint8_t {
     Kick,
     YouTube,
     TikTok,
+    Bilibili,
 };
 
 struct Message;

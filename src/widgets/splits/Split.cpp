@@ -15,6 +15,7 @@
 #include "controllers/notifications/NotificationController.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
 #include "messages/Message.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
@@ -418,6 +419,12 @@ Split::Split(QWidget *parent)
                 }
                 break;
                 case MessagePlatform::TikTok:
+                    break;
+                case MessagePlatform::Bilibili:
+                    isSelf = BilibiliChannel::loggedInUid() != 0 &&
+                             message->userID ==
+                                 QString::number(
+                                     BilibiliChannel::loggedInUid());
                     break;
             }
 

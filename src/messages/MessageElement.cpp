@@ -1760,6 +1760,8 @@ void TextElement::addWordsToContainer(const QStringList &words,
                 case MessagePlatform::TikTok:
                     emote = getTikTokBadge();
                     break;
+                case MessagePlatform::Bilibili:
+                    break;
             }
         }
 
