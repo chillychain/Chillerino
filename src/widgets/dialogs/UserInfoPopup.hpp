@@ -171,6 +171,10 @@ private:
     void setFollowage(const QDateTime &followedAt);
     void updateUsercardColor();
     void loadIvrBanner(const QString &bannerUrl);
+    /// Chillerino: hovering the profile picture of someone who's live shows
+    /// their stream's thumbnail. An empty URL clears it.
+    void setAvatarLivePreview(const QString &thumbnailUrl,
+                              const QString &caption);
     /// Chillerino: finds a YouTube channel's banner on its page, then shows it
     void loadYouTubeBanner(const QString &channelID);
     void applyIvrUserProfile(const IvrUserProfile &profile);

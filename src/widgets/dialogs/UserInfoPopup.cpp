@@ -2783,6 +2783,13 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     this->ui_.rolesView = new UserRolesView(activityStack);
     this->ui_.rolesView->setRoleManagementCallback(
         [this](QWidget *anchor) { this->showRoleManagementMenu(anchor); });
+    this->ui_.rolesView->setOpenUserCallback([this](const QString &login) {
+        auto *popup = new UserInfoPopup(getSettings()->autoCloseUserPopup,
+                                        this->split_);
+        popup->setData(login, this->underlyingChannel_);
+        popup->show();
+        popup->move(this->pos() + QPoint(24, 24));
+    });
     this->ui_.rolesView->refreshStyle(this->scale());
     activityStack->addWidget(this->ui_.rolesView);
     this->ui_.badgesView = new UserBadgesView(activityStack);
@@ -5125,10 +5132,20 @@ void UserInfoPopup::updateUserData()
                 {
                     this->ui_.liveIndicator->setViewers(stream.viewerCount);
                     this->ui_.liveIndicator->show();
+                    auto thumbnail = stream.thumbnailUrl;
+                    thumbnail.replace(u"{width}"_s, u"320"_s)
+                        .replace(u"{height}"_s, u"180"_s);
+                    this->setAvatarLivePreview(
+                        thumbnail,
+                        stream.title.toHtmlEscaped() + u"<br>"_s +
+                            stream.gameName.toHtmlEscaped() + u" · "_s +
+                            localizeNumbers(stream.viewerCount) +
+                            u" viewers"_s);
                 }
                 else
                 {
                     this->ui_.liveIndicator->hide();
+                    this->setAvatarLivePreview({}, {});
                 }
             },
             [id{user.id}]() {
@@ -5673,6 +5690,41 @@ void UserInfoPopup::updateNotes()
     this->ui_.notesPreview->setVisible(true);
 }
 
+void UserInfoPopup::setAvatarLivePreview(const QString &thumbnailUrl,
+                                         const QString &caption)
+{
+    auto *avatar = this->ui_.avatarButton;
+    if (avatar == nullptr)
+    {
+        return;
+    }
+    if (thumbnailUrl.isEmpty())
+    {
+        avatar->setToolTip({});
+        return;
+    }
+    avatar->setToolTip(u"<p style=\"text-align: center;\">Live<br>"_s +
+                       caption + u"</p>"_s);
+    NetworkRequest(thumbnailUrl)
+        .caller(this)
+        .timeout(10000)
+        .maximumResponseSize(5 * 1024 * 1024)
+        .followRedirects(true)
+        .onSuccess([self = QPointer(this), caption](const auto &result) {
+            if (!self || self->ui_.avatarButton == nullptr ||
+                result.status() != 200)
+            {
+                return;
+            }
+            self->ui_.avatarButton->setToolTip(
+                u"<p style=\"text-align: center;\"><img width=\"320\" "
+                u"height=\"180\" src=\"data:image/jpg;base64,"_s +
+                QString::fromLatin1(result.getData().toBase64()) +
+                u"\"><br>"_s + caption + u"</p>"_s);
+        })
+        .execute();
+}
+
 void UserInfoPopup::updateKickUserData()
 {
     assert(this->isKick_);
@@ -5735,6 +5787,15 @@ void UserInfoPopup::updateKickUserData()
         self->updateAvatarUrl();
         // Chillerino: Kick profile banners too
         self->loadIvrBanner(channel.bannerUrl);
+        if (channel.isLive.value_or(false) && channel.channelID != 0)
+        {
+            self->setAvatarLivePreview(
+                u"https://web.kick.com/api/v1/channels/%1/thumbnail.jpeg"
+                u"?height=180"_s.arg(channel.channelID),
+                channel.streamTitle.toHtmlEscaped() + u"<br>"_s +
+                    channel.categoryName.toHtmlEscaped() + u" · "_s +
+                    localizeNumbers(channel.viewerCount) + u" viewers"_s);
+        }
         self->updateNotes();
 
         self->ui_.nameLabel->setText(channel.user.username);

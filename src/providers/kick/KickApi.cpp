@@ -256,6 +256,16 @@ KickPrivateChannelInfo::KickPrivateChannelInfo(BoostJsonObject obj)
         const auto stream = obj["livestream"].toObject();
         this->isLive = stream["is_live"].toBool();
         this->streamTitle = stream["session_title"].toQString();
+        this->viewerCount = stream["viewer_count"].toUint64();
+        auto start = QDateTime::fromString(stream["start_time"].toQString(),
+                                           u"yyyy-MM-dd HH:mm:ss"_s);
+        this->startTime =
+            QDateTime(start.date(), start.time(), QTimeZone::utc());
+        for (auto category : stream["categories"].toArray())
+        {
+            this->categoryName = category.toObject()["name"].toQString();
+            break;
+        }
     }
     else if (obj["livestream"].isNull())
     {

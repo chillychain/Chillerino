@@ -1361,6 +1361,11 @@ public:
     QStringSetting streamPlayerQuality{"/chillerino/player/quality",
                                        "source"};
     IntSetting streamPlayerVolume{"/chillerino/player/volume", 80};
+    /// Show captions in the player when the stream has them
+    BoolSetting streamPlayerCaptions{"/chillerino/player/captions", false};
+    /// Show the stream's chat beside the video
+    BoolSetting streamPlayerShowChat{"/chillerino/player/showChat", false};
+    IntSetting streamPlayerChatWidth{"/chillerino/player/chatWidth", 340};
     /// How many firehose messages to show a second
     IntSetting firehoseMessagesPerSecond{"/chillerino/firehose/perSecond",
                                          10};

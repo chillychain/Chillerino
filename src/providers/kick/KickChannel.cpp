@@ -449,6 +449,53 @@ void KickChannel::updateStreamData(const KickChannelInfo &info)
     }
 }
 
+void KickChannel::refreshPublicStreamData()
+{
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (now - this->lastPublicRefresh_ < 60'000)
+    {
+        return;
+    }
+    this->lastPublicRefresh_ = now;
+    auto weak = this->weakFromThis();
+    KickApi::privateChannelInfo(
+        this->slug_.isEmpty() ? this->getName() : this->slug_,
+        [weak](const ExpectedStr<KickPrivateChannelInfo> &res) {
+            auto self = std::static_pointer_cast<KickChannel>(weak.lock());
+            if (!self || !res)
+            {
+                return;
+            }
+            self->updateLiveStatus(res->isLive.value_or(false),
+                                   res->streamTitle);
+            if (!self->streamData_.isLive)
+            {
+                return;
+            }
+            if (res->channelID != 0)
+            {
+                self->streamData_.thumbnailUrl =
+                    u"https://web.kick.com/api/v1/channels/%1/thumbnail.jpeg"
+                    u"?height=360"_s.arg(res->channelID);
+            }
+            self->streamData_.viewerCount = res->viewerCount;
+            if (!res->categoryName.isEmpty())
+            {
+                self->streamData_.category = res->categoryName;
+            }
+            if (res->startTime.isValid())
+            {
+                const auto minutes =
+                    res->startTime.secsTo(QDateTime::currentDateTimeUtc()) / 60;
+                self->streamData_.uptime = QString::number(minutes / 60) +
+                                           u"h "_s +
+                                           QString::number(minutes % 60) +
+                                           u"m"_s;
+            }
+            self->streamDataChanged.invoke();
+        });
+}
+
 const KickChannel::StreamData &KickChannel::streamData() const
 {
     return this->streamData_;

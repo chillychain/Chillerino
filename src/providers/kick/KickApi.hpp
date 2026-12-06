@@ -3,6 +3,7 @@
 #include "util/Expected.hpp"
 
 #include <QDateTime>
+#include <QTimeZone>
 #include <QString>
 
 #include <chrono>
@@ -55,6 +56,10 @@ struct KickPrivateChannelInfo {
     QString bannerUrl;
     /// Chillerino: the live video's HLS link, for the stream player
     QString playbackUrl;
+    /// Chillerino: live details for signed-out viewers
+    uint64_t viewerCount = 0;
+    QDateTime startTime;
+    QString categoryName;
 };
 
 struct KickPrivateUserInChannelInfo {

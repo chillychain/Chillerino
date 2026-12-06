@@ -16,6 +16,7 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 class QSlider;
+class QSplitter;
 
 namespace chatterino {
 
@@ -52,6 +53,8 @@ private:
         QString name;  // like "1080p60 (source)" or "audio_only"
         QString group;
         QString url;
+        /// Played through yt-dlp with this format when set
+        QString ytdlFormat;
     };
 
     StreamPlayerWindow(StreamPlatform platform, QString login);
@@ -61,6 +64,8 @@ private:
     void loadPlaylist(const QString &token, const QString &signature);
     void resolveKick();
     void resolveYouTube();
+    /// Falls back to yt-dlp (if it's installed) for a YouTube video
+    void playYouTubeWithYtdlp(const QString &videoID, const QString &why);
     void resolveTikTok();
     void resolveBilibili();
     /// Reads a master playlist's qualities (or plays it as-is if it's not one)
@@ -73,6 +78,10 @@ private:
     void handleEvents();
     void reduceLatency(double buffered);
     void setStatus(const QString &text);
+    void checkCaptions();
+    void applyCaptions();
+    void setChatVisible(bool visible);
+    std::shared_ptr<Channel> chatChannel();
     void applyAlwaysOnTop();
     void command(const QStringList &args);
     void setFlag(const char *name, bool value);
@@ -109,6 +118,13 @@ private:
     QPushButton *live_{};
     QCheckBox *onTop_{};
     QPushButton *fullscreen_{};
+    QPushButton *captions_{};
+    QPushButton *chat_{};
+    QSplitter *splitter_{};
+    QWidget *chatView_{};
+    std::shared_ptr<Channel> chatChannel_;
+    int captionTrack_ = -1;
+    int captionCheckTicks_ = 0;
 };
 
 namespace commands {

@@ -3,11 +3,13 @@
 #include "common/Channel.hpp"
 #include "common/websockets/WebSocketPool.hpp"
 #include "messages/Emote.hpp"
+#include "messages/MessageElement.hpp"
 
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QColor>
+#include <QDateTime>
 #include <QTimer>
 
 #include <functional>
@@ -56,6 +58,19 @@ public:
     void receiveFrame(quint64 generation, const QByteArray &data);
 
     pajlada::Signals::NoArgSignal liveStatusChanged;
+    pajlada::Signals::NoArgSignal streamDataChanged;
+
+    struct StreamInfo {
+        QString title;
+        QString area;
+        /// A recent frame of the stream (or the room's cover)
+        QString thumbnailUrl;
+        qint64 viewers = -1;
+        QDateTime liveSince;
+    };
+    const StreamInfo &streamInfo() const;
+    /// Refreshes the title, viewers and thumbnail (at most every 30 seconds)
+    void refreshStreamInfo();
 
 private:
     void start();
@@ -83,10 +98,15 @@ private:
     int failures_ = 0;
     QString lastNotice_;
     QString pendingToken_;
+    /// Badges for the danmaku being built (set by addDanmaku)
+    std::vector<std::pair<EmotePtr, MessageElementFlag>> pendingBadges_;
 
     WebSocketHandle socket_;
     QTimer heartbeat_;
     QTimer retryTimer_;
+    QTimer infoTimer_;
+    StreamInfo streamInfo_;
+    qint64 lastInfoRefresh_ = 0;
     QElapsedTimer lastSend_;
     QObject lifetime_;
 };

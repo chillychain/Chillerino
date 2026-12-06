@@ -27,6 +27,7 @@
 #include <QRegularExpression>
 #include <QUrlQuery>
 #include <QtEndian>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <functional>
@@ -400,6 +401,66 @@ EmotePtr bilibiliEmote(const QString &name, const QString &url, int height)
     return emote;
 }
 
+/// Bilibili's own badge pictures. Guard icons are the ones the live site
+/// uses; the streamer and room-mod tags are copies of the site's icons.
+EmotePtr localBadge(const QString &key, const QString &tooltip, int width18)
+{
+    static QHash<QString, EmotePtr> cache;
+    if (auto found = cache.constFind(key); found != cache.cend())
+    {
+        return *found;
+    }
+    auto emote = std::make_shared<const Emote>(Emote{
+        .name = EmoteName{tooltip},
+        .images =
+            ImageSet{
+                Image::fromUrl({u":/badges/bilibili-"_s + key + u"-18.webp"_s},
+                               1.0, {width18, 18}),
+                Image::fromUrl({u":/badges/bilibili-"_s + key + u"-36.webp"_s},
+                               .5, {width18 * 2, 36}),
+            },
+        .tooltip = Tooltip{tooltip},
+    });
+    cache.insert(key, emote);
+    return emote;
+}
+
+EmotePtr guardBadge(int level, const QString &iconUrl)
+{
+    static const QHash<int, QString> official{
+        {1, u"https://i0.hdslb.com/bfs/live/0d2b29717af2e7b1bbdc21a4fba8619636f82517.png"_s},
+        {2, u"https://i0.hdslb.com/bfs/live/405bffdfd78bb562e0394dd828f8bf69ea01f400.png"_s},
+        {3, u"https://i0.hdslb.com/bfs/live/00749d246e2b49b2328cb981de02142fb6aeceba.png"_s},
+    };
+    static const QHash<int, QString> names{
+        {1, u"Governor (总督)"_s},
+        {2, u"Admiral (提督)"_s},
+        {3, u"Captain (舰长)"_s},
+    };
+    const auto url = iconUrl.isEmpty() ? official.value(level) : iconUrl;
+    if (url.isEmpty())
+    {
+        return {};
+    }
+    static QHash<QString, EmotePtr> cache;
+    if (auto found = cache.constFind(url); found != cache.cend())
+    {
+        return *found;
+    }
+    auto https = url;
+    if (https.startsWith(u"http://"_s))
+    {
+        https = u"https://"_s + https.sliced(7);
+    }
+    auto emote = std::make_shared<const Emote>(Emote{
+        .name = EmoteName{names.value(level, u"Guard"_s)},
+        .images = ImageSet{Image::fromAutoscaledUrl(Url{https}, 18)},
+        .tooltip = Tooltip{names.value(level, u"Guard"_s)},
+    });
+    cache.insert(url, emote);
+    return emote;
+}
+
 QString guardName(int level)
 {
     switch (level)
@@ -513,6 +574,11 @@ BilibiliChannel::BilibiliChannel(const QString &room)
                          this->socket_.sendBinary(
                              packet(OP_HEARTBEAT, "[object Object]"));
                      });
+    this->infoTimer_.setInterval(60000);
+    QObject::connect(&this->infoTimer_, &QTimer::timeout, &this->lifetime_,
+                     [this] {
+                         this->refreshStreamInfo();
+                     });
     this->retryTimer_.setSingleShot(true);
     QObject::connect(&this->retryTimer_, &QTimer::timeout, &this->lifetime_,
                      [this] {
@@ -547,6 +613,74 @@ const QString &BilibiliChannel::getDisplayName() const
 const QString &BilibiliChannel::getLocalizedName() const
 {
     return this->displayName_;
+}
+
+const BilibiliChannel::StreamInfo &BilibiliChannel::streamInfo() const
+{
+    return this->streamInfo_;
+}
+
+void BilibiliChannel::refreshStreamInfo()
+{
+    if (this->roomID_ == 0)
+    {
+        return;
+    }
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (now - this->lastInfoRefresh_ < 30000)
+    {
+        return;
+    }
+    this->lastInfoRefresh_ = now;
+    if (!this->infoTimer_.isActive())
+    {
+        this->infoTimer_.start();
+    }
+    auto weak = this->weakSelf();
+    bilibiliRequest(
+        QUrl(u"https://api.live.bilibili.com/room/v1/Room/get_info?room_id="_s +
+             QString::number(this->roomID_)))
+        .onSuccess([weak](const NetworkResult &result) {
+            auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+            const auto data = result.parseJson()["data"_L1].toObject();
+            if (data.isEmpty())
+            {
+                return;
+            }
+            auto &info = self->streamInfo_;
+            info.title = data["title"_L1].toString();
+            info.area = data["area_name"_L1].toString();
+            info.viewers = data["online"_L1].toVariant().toLongLong();
+            info.thumbnailUrl = data["keyframe"_L1].toString();
+            if (info.thumbnailUrl.isEmpty())
+            {
+                info.thumbnailUrl = data["user_cover"_L1].toString();
+            }
+            if (info.thumbnailUrl.startsWith(u"http://"_s))
+            {
+                info.thumbnailUrl = u"https://"_s + info.thumbnailUrl.sliced(7);
+            }
+            // Bilibili gives times in China's time zone
+            auto since = QDateTime::fromString(data["live_time"_L1].toString(),
+                                               u"yyyy-MM-dd HH:mm:ss"_s);
+            info.liveSince =
+                since.isValid()
+                    ? QDateTime(since.date(), since.time(),
+                                QTimeZone(8 * 3600))
+                    : QDateTime{};
+            const bool live = data["live_status"_L1].toInt() == 1;
+            if (live != self->live_)
+            {
+                self->live_ = live;
+                self->liveStatusChanged.invoke();
+            }
+            self->streamDataChanged.invoke();
+        })
+        .execute();
 }
 
 bool BilibiliChannel::isLive() const
@@ -645,6 +779,9 @@ void BilibiliChannel::start()
                     self->live_ = live;
                     self->liveStatusChanged.invoke();
                 }
+
+                self->lastInfoRefresh_ = 0;
+                self->refreshStreamInfo();
 
                 // The streamer's name for the tab
                 bilibiliRequest(
@@ -993,24 +1130,44 @@ void BilibiliChannel::addDanmaku(const QJsonObject &command)
     }
 
     QStringList badges;
+    this->pendingBadges_.clear();
     if (uid != 0 && uid == this->anchorUid_)
     {
-        badges.push_back(u"Streamer"_s);
+        this->pendingBadges_.emplace_back(
+            localBadge(u"anchor"_s, u"Streamer (主播)"_s, 34),
+            MessageElementFlag::BadgeChannelAuthority);
     }
-    if (isMod)
+    else if (isMod)
     {
-        badges.push_back(u"Mod"_s);
+        this->pendingBadges_.emplace_back(
+            localBadge(u"admin"_s, u"Room moderator (房管)"_s, 18),
+            MessageElementFlag::BadgeChannelAuthority);
     }
-    const auto guard = guardName(info.at(7).toInt());
-    if (!guard.isEmpty())
+    const auto userMedal = extraUser["medal"_L1].toObject();
+    auto guardLevel = info.at(7).toInt();
+    if (guardLevel == 0)
     {
-        badges.push_back(guard);
+        guardLevel = userMedal["guard_level"_L1].toInt();
+    }
+    if (guardLevel >= 1 && guardLevel <= 3)
+    {
+        if (auto badge =
+                guardBadge(guardLevel, userMedal["guard_icon"_L1].toString()))
+        {
+            this->pendingBadges_.emplace_back(
+                badge, MessageElementFlag::BadgeSubscription);
+        }
     }
     const auto medal = info.at(3).toArray();
     if (medal.size() >= 2 && !medal.at(1).toString().isEmpty())
     {
         badges.push_back(u"%1 %2"_s.arg(medal.at(1).toString())
                              .arg(medal.at(0).toInt()));
+    }
+    else if (!userMedal["name"_L1].toString().isEmpty())
+    {
+        badges.push_back(u"%1 %2"_s.arg(userMedal["name"_L1].toString())
+                             .arg(userMedal["level"_L1].toInt()));
     }
 
     // Emotes: stickers replace the whole message, emots are inline
@@ -1072,6 +1229,11 @@ void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
         .emplace<ChannelNameElement>(u'#' + this->displayName_)
         ->setLink({Link::JumpToChannel, u":bilibili:"_s + this->getName()});
     builder.emplace<TimestampElement>(builder->serverReceivedTime.time());
+    for (const auto &[badge, flag] : this->pendingBadges_)
+    {
+        builder.emplace<BadgeElement>(badge, flag);
+    }
+    this->pendingBadges_.clear();
     if (!event && !label.isEmpty())
     {
         builder.emplace<TextElement>(u'[' + label + u']',

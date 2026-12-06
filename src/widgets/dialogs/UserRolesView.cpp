@@ -425,8 +425,21 @@ UserRolesView::UserRolesView(QWidget *parent)
                      [this] { this->loadMore(); });
     QObject::connect(this->list_, &QListView::activated, this,
                      [this](const QModelIndex &index) {
-                         this->openEntry(index.row());
+                         // With a usercard callback, a single click opens it
+                         if (!this->openUserCallback_)
+                         {
+                             this->openEntry(index.row());
+                         }
                      });
+    // Chillerino: one click opens their usercard
+    QObject::connect(this->list_, &QListView::clicked, this,
+                     [this](const QModelIndex &index) {
+                         if (this->openUserCallback_)
+                         {
+                             this->openEntry(index.row());
+                         }
+                     });
+    this->list_->setCursor(Qt::PointingHandCursor);
     QObject::connect(this->list_, &QListView::customContextMenuRequested, this,
                      [this](const QPoint &position) {
                          this->showEntryMenu(position);
@@ -887,10 +900,21 @@ void UserRolesView::openOnWeb() const
         twitch_roles::detail::websiteUrl(this->perspective_, this->login_));
 }
 
+void UserRolesView::setOpenUserCallback(
+    std::function<void(const QString &)> callback)
+{
+    this->openUserCallback_ = std::move(callback);
+}
+
 void UserRolesView::openEntry(int row) const
 {
     if (row < 0 || row >= this->entries_.size())
     {
+        return;
+    }
+    if (this->openUserCallback_)
+    {
+        this->openUserCallback_(this->entries_.at(row).login);
         return;
     }
     openExternalUrl(twitchUserUrl(this->entries_.at(row).login));
@@ -906,6 +930,13 @@ void UserRolesView::showEntryMenu(const QPoint &position)
     this->list_->setCurrentIndex(index);
     const auto &entry = this->entries_.at(index.row());
     auto *menu = new QMenu(this);
+    if (this->openUserCallback_)
+    {
+        menu->addAction("Open usercard", this,
+                        [this, login = entry.login] {
+                            this->openUserCallback_(login);
+                        });
+    }
     menu->addAction(this->perspective_ == twitch_roles::Perspective::User
                        ? "Open channel on Twitch"
                        : "Open user on Twitch",

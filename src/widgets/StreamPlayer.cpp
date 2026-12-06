@@ -7,6 +7,9 @@
 #include "Application.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickApi.hpp"
+#include "providers/kick/KickChatServer.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
+#include "widgets/helper/ChannelView.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
@@ -22,6 +25,8 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -35,6 +40,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSlider>
+#include <QSplitter>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -58,7 +64,9 @@ using namespace Qt::Literals::StringLiterals;
 // DLL is missing.
 
 enum MpvFormat : int {
+    MPV_FORMAT_STRING = 1,
     MPV_FORMAT_FLAG = 3,
+    MPV_FORMAT_INT64 = 4,
     MPV_FORMAT_DOUBLE = 5,
 };
 
@@ -100,6 +108,7 @@ struct MpvApi {
     int (*setProperty)(void *, const char *, int, void *) = nullptr;
     int (*getProperty)(void *, const char *, int, void *) = nullptr;
     MpvEvent *(*waitEvent)(void *, double) = nullptr;
+    void (*freeFn)(void *) = nullptr;
 };
 
 MpvApi &mpv()
@@ -143,6 +152,7 @@ MpvApi &mpv()
             resolve("mpv_get_property"));
         a.waitEvent =
             reinterpret_cast<decltype(a.waitEvent)>(resolve("mpv_wait_event"));
+        a.freeFn = reinterpret_cast<decltype(a.freeFn)>(resolve("mpv_free"));
         a.loaded = a.create && a.initialize && a.terminateDestroy &&
                    a.setOptionString && a.commandFn && a.setProperty &&
                    a.getProperty && a.waitEvent;
@@ -165,6 +175,18 @@ QHash<QString, QPointer<chatterino::StreamPlayerWindow>> &openPlayers()
 {
     static QHash<QString, QPointer<chatterino::StreamPlayerWindow>> players;
     return players;
+}
+
+/// yt-dlp next to Chillerino.exe, or on the PATH
+QString ytdlpPath()
+{
+    const auto local = QDir(QCoreApplication::applicationDirPath())
+                           .filePath(u"yt-dlp.exe"_s);
+    if (QFileInfo::exists(local))
+    {
+        return local;
+    }
+    return QStandardPaths::findExecutable(u"yt-dlp"_s);
 }
 
 double settingNumber(const QString &value, double fallback)
@@ -267,7 +289,12 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login)
     this->video_->setAttribute(Qt::WA_OpaquePaintEvent);
     this->video_->setStyleSheet(u"background: black;"_s);
     this->video_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    layout->addWidget(this->video_, 1);
+    // Video, with the chat beside it when that's turned on
+    this->splitter_ = new QSplitter(Qt::Horizontal, this);
+    this->splitter_->setChildrenCollapsible(false);
+    this->splitter_->addWidget(this->video_);
+    this->splitter_->setStretchFactor(0, 1);
+    layout->addWidget(this->splitter_, 1);
 
     this->status_ = new QLabel(this);
     this->status_->setAlignment(Qt::AlignCenter);
@@ -308,8 +335,34 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login)
     bar->addWidget(this->quality_);
     bar->addWidget(this->live_);
     bar->addWidget(this->stats_, 1);
+    this->captions_ = new QPushButton(u"CC"_s, this);
+    this->captions_->setCheckable(true);
+    this->captions_->setChecked(getSettings()->streamPlayerCaptions);
+    this->captions_->setEnabled(false);
+    this->captions_->setToolTip(u"Captions (only when the stream has them)"_s);
+    this->chat_ = new QPushButton(u"Chat"_s, this);
+    this->chat_->setCheckable(true);
+    this->chat_->setToolTip(u"Show the stream's chat beside the video"_s);
+    bar->addWidget(this->captions_);
+    bar->addWidget(this->chat_);
     bar->addWidget(this->onTop_);
     bar->addWidget(this->fullscreen_);
+    QObject::connect(this->captions_, &QPushButton::toggled, this,
+                     [this](bool on) {
+                         getSettings()->streamPlayerCaptions = on;
+                         this->applyCaptions();
+                     });
+    QObject::connect(this->chat_, &QPushButton::toggled, this,
+                     [this](bool on) {
+                         getSettings()->streamPlayerShowChat = on;
+                         this->setChatVisible(on);
+                     });
+    QObject::connect(this->splitter_, &QSplitter::splitterMoved, this, [this] {
+        if (this->chatView_ && this->chatView_->isVisible())
+        {
+            getSettings()->streamPlayerChatWidth = this->chatView_->width();
+        }
+    });
     layout->addLayout(bar);
 
     QObject::connect(this->pause_, &QPushButton::clicked, this, [this] {
@@ -428,7 +481,15 @@ void StreamPlayerWindow::createPlayer()
     set("wid", QString::number(static_cast<qint64>(this->video_->winId())));
     set("terminal", u"no"_s);
     set("msg-level", u"all=no"_s);
-    set("ytdl", u"no"_s);
+    if (const auto ytdlp = ytdlpPath(); !ytdlp.isEmpty())
+    {
+        set("ytdl", u"yes"_s);
+        set("script-opts", u"ytdl_hook-ytdl_path="_s + ytdlp);
+    }
+    else
+    {
+        set("ytdl", u"no"_s);
+    }
     set("idle", u"yes"_s);
     set("input-default-bindings", u"no"_s);
     set("input-vo-keyboard", u"no"_s);
@@ -440,6 +501,10 @@ void StreamPlayerWindow::createPlayer()
     set("cache", u"yes"_s);
     set("demuxer-max-bytes", u"64MiB"_s);
     set("audio-pitch-correction", u"yes"_s);
+    // Twitch and others carry captions inside the video (CEA-608)
+    set("sub-create-cc-track", u"yes"_s);
+    set("sub-visibility",
+        getSettings()->streamPlayerCaptions ? u"yes"_s : u"no"_s);
     set("user-agent", u"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                       u"AppleWebKit/537.36 (KHTML, like Gecko) "
                       u"Chrome/126.0.0.0 Safari/537.36"_s);
@@ -459,6 +524,10 @@ void StreamPlayerWindow::createPlayer()
     }
 
     this->ticker_.start();
+    if (getSettings()->streamPlayerShowChat)
+    {
+        this->chat_->setChecked(true);
+    }
     this->startStream();
 }
 
@@ -874,11 +943,11 @@ void StreamPlayerWindow::resolveYouTube()
              {"client",
               QJsonObject{
                   {"clientName", "IOS"},
-                  {"clientVersion", "19.45.4"},
+                  {"clientVersion", "20.10.4"},
                   {"deviceMake", "Apple"},
                   {"deviceModel", "iPhone16,2"},
                   {"osName", "iPhone"},
-                  {"osVersion", "18.1.0.22B83"},
+                  {"osVersion", "18.3.2.22D82"},
                   {"hl", "en"},
               }},
          }},
@@ -888,12 +957,12 @@ void StreamPlayerWindow::resolveYouTube()
         NetworkRequestType::Post)
         .caller(this)
         .timeout(15000)
-        .header("User-Agent", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; "
-                              "CPU iOS 18_1_0 like Mac OS X;)")
+        .header("User-Agent", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; "
+                              "CPU iOS 18_3_2 like Mac OS X;)")
         .header("X-Youtube-Client-Name", "5")
-        .header("X-Youtube-Client-Version", "19.45.4")
+        .header("X-Youtube-Client-Version", "20.10.4")
         .json(payload)
-        .onSuccess([this, generation](const NetworkResult &result) {
+        .onSuccess([this, generation, videoID](const NetworkResult &result) {
             if (generation != this->generation_)
             {
                 return;
@@ -905,24 +974,57 @@ void StreamPlayerWindow::resolveYouTube()
             {
                 const auto reason =
                     json["playabilityStatus"_L1]["reason"_L1].toString();
-                this->retryLater(
-                    reason.isEmpty()
-                        ? u"YouTube didn't give a live stream for this video. "
-                          u"Trying again soon."_s
-                        : u"YouTube: "_s + reason);
+                this->playYouTubeWithYtdlp(
+                    videoID, reason.isEmpty()
+                                 ? u"YouTube didn't give a live stream link."_s
+                                 : u"YouTube: "_s + reason);
                 return;
             }
             this->loadVariants(QUrl(hls));
         })
-        .onError([this, generation](const NetworkResult &result) {
+        .onError([this, generation, videoID](const NetworkResult &result) {
             if (generation == this->generation_)
             {
-                this->retryLater(u"Couldn't reach YouTube ("_s +
-                                 result.formatError() +
-                                 u"). Trying again soon."_s);
+                this->playYouTubeWithYtdlp(
+                    videoID, u"Couldn't get the stream from YouTube ("_s +
+                                 result.formatError() + u")."_s);
             }
         })
         .execute();
+}
+
+void StreamPlayerWindow::playYouTubeWithYtdlp(const QString &videoID,
+                                              const QString &why)
+{
+    if (ytdlpPath().isEmpty())
+    {
+        this->retryLater(
+            why +
+            u" Put yt-dlp.exe (from github.com/yt-dlp/yt-dlp/releases) next "
+            u"to Chillerino.exe and reopen the player to use it instead. "
+            u"Trying again soon."_s);
+        return;
+    }
+    const auto url = u"ytdl://https://www.youtube.com/watch?v="_s + videoID;
+    QVector<Variant> variants;
+    const QList<std::pair<QString, QString>> formats{
+        {u"Best"_s, u"bestvideo+bestaudio/best"_s},
+        {u"1080p"_s, u"bestvideo[height<=?1080]+bestaudio/best[height<=?1080]"_s},
+        {u"720p"_s, u"bestvideo[height<=?720]+bestaudio/best[height<=?720]"_s},
+        {u"480p"_s, u"bestvideo[height<=?480]+bestaudio/best[height<=?480]"_s},
+        {u"360p"_s, u"bestvideo[height<=?360]+bestaudio/best[height<=?360]"_s},
+        {u"Audio only"_s, u"bestaudio/worst"_s},
+    };
+    for (const auto &[name, format] : formats)
+    {
+        variants.push_back({
+            .name = name,
+            .group = name == u"Audio only"_s ? u"audio_only"_s : name,
+            .url = url,
+            .ytdlFormat = format,
+        });
+    }
+    this->setVariants(std::move(variants));
 }
 
 void StreamPlayerWindow::resolveTikTok()
@@ -1078,11 +1180,12 @@ void StreamPlayerWindow::resolveBilibili()
                 qualityNames.insert(item["qn"_L1].toInt(),
                                     item["desc"_L1].toString());
             }
-            // Prefer HLS (smoother to keep live), then FLV
+            // FLV first: Bilibili's HLS lists for anonymous viewers often
+            // stop after a segment, which ends playback
             QString link;
             QString name;
             for (const auto &protocol :
-                 {u"http_hls"_s, u"http_stream"_s})
+                 {u"http_stream"_s, u"http_hls"_s})
             {
                 for (const auto &stream : playurl["stream"_L1].toArray())
                 {
@@ -1138,6 +1241,12 @@ void StreamPlayerWindow::playVariant(int index)
     }
     this->currentVariant_ = index;
     this->quality_->setCurrentIndex(index);
+    if (const auto &format = this->variants_.at(index).ytdlFormat;
+        !format.isEmpty())
+    {
+        mpv().setOptionString(this->mpv_, "ytdl-format",
+                              format.toUtf8().constData());
+    }
     this->catchingUp_ = false;
     this->currentSpeed_ = 1.0;
     this->setDouble("speed", 1.0);
@@ -1167,6 +1276,13 @@ void StreamPlayerWindow::tick()
         this->reduceLatency(buffered);
     }
 
+    // Look for captions every couple of seconds
+    if (++this->captionCheckTicks_ >= 8)
+    {
+        this->captionCheckTicks_ = 0;
+        this->checkCaptions();
+    }
+
     if (getSettings()->streamPlayerShowStats && buffered >= 0)
     {
         this->stats_->setText(
@@ -1180,6 +1296,135 @@ void StreamPlayerWindow::tick()
     else
     {
         this->stats_->clear();
+    }
+}
+
+void StreamPlayerWindow::checkCaptions()
+{
+    auto &api = mpv();
+    if (this->mpv_ == nullptr || api.freeFn == nullptr)
+    {
+        return;
+    }
+    std::int64_t count = 0;
+    if (api.getProperty(this->mpv_, "track-list/count", MPV_FORMAT_INT64,
+                        &count) < 0)
+    {
+        return;
+    }
+    int found = -1;
+    for (std::int64_t i = 0; i < count && found < 0; ++i)
+    {
+        const auto prefix = u"track-list/%1/"_s.arg(i).toUtf8();
+        char *type = nullptr;
+        if (api.getProperty(this->mpv_, (prefix + "type").constData(),
+                            MPV_FORMAT_STRING, &type) < 0 ||
+            type == nullptr)
+        {
+            continue;
+        }
+        const bool isSub = qstrcmp(type, "sub") == 0;
+        api.freeFn(type);
+        std::int64_t id = -1;
+        if (isSub &&
+            api.getProperty(this->mpv_, (prefix + "id").constData(),
+                            MPV_FORMAT_INT64, &id) >= 0)
+        {
+            found = static_cast<int>(id);
+        }
+    }
+    const bool changed = found != this->captionTrack_;
+    this->captionTrack_ = found;
+    this->captions_->setEnabled(found >= 0);
+    this->captions_->setToolTip(found >= 0
+                                    ? u"Captions"_s
+                                    : u"This stream has no captions"_s);
+    if (changed)
+    {
+        this->applyCaptions();
+    }
+}
+
+void StreamPlayerWindow::applyCaptions()
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    const bool on = this->captions_->isChecked() && this->captionTrack_ >= 0;
+    if (on)
+    {
+        mpv().setOptionString(
+            this->mpv_, "sid",
+            QByteArray::number(this->captionTrack_).constData());
+    }
+    this->setFlag("sub-visibility", on);
+}
+
+std::shared_ptr<Channel> StreamPlayerWindow::chatChannel()
+{
+    if (this->chatChannel_)
+    {
+        return this->chatChannel_;
+    }
+    switch (this->platform_)
+    {
+        case StreamPlatform::Twitch:
+            this->chatChannel_ =
+                getApp()->getTwitch()->getOrAddChannel(this->login_);
+            break;
+        case StreamPlatform::Kick:
+            this->chatChannel_ =
+                getApp()->getKickChatServer()->getOrCreate(this->login_);
+            break;
+        case StreamPlatform::YouTube:
+            this->chatChannel_ =
+                this->source_ ? this->source_
+                              : getApp()->getYouTubeChatServer()->getOrCreate(
+                                    this->login_);
+            break;
+        case StreamPlatform::TikTok:
+            this->chatChannel_ =
+                this->source_ ? this->source_
+                              : getApp()->getTikTokChatServer()->getOrCreate(
+                                    this->login_);
+            break;
+        case StreamPlatform::Bilibili:
+            this->chatChannel_ = BilibiliChannel::getOrCreate(this->login_);
+            break;
+    }
+    return this->chatChannel_;
+}
+
+void StreamPlayerWindow::setChatVisible(bool visible)
+{
+    if (visible && this->chatView_ == nullptr)
+    {
+        auto *view = new ChannelView(this->splitter_);
+        view->setChannel(this->chatChannel());
+        this->chatView_ = view;
+        this->splitter_->addWidget(view);
+        this->splitter_->setStretchFactor(1, 0);
+    }
+    if (this->chatView_ == nullptr)
+    {
+        return;
+    }
+    this->chatView_->setVisible(visible);
+    if (visible)
+    {
+        const auto chatWidth =
+            std::clamp(getSettings()->streamPlayerChatWidth.getValue(), 200,
+                       800);
+        const auto total = this->splitter_->width();
+        if (total > chatWidth + 200)
+        {
+            this->splitter_->setSizes({total - chatWidth, chatWidth});
+        }
+        else
+        {
+            this->resize(this->width() + chatWidth, this->height());
+        }
     }
 }
 

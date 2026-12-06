@@ -20,6 +20,7 @@
 #include "controllers/recording/ChatRecordingController.hpp"
 #include "messages/Image.hpp"
 #include "messages/Message.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
@@ -1584,6 +1585,18 @@ void SplitHeader::handleChannelChanged()
                     this->updateChannelText();
                 });
         }
+        else if (auto *bilibiliChannel =
+                     dynamic_cast<BilibiliChannel *>(selected.get()))
+        {
+            this->channelConnections_.managedConnect(
+                bilibiliChannel->streamDataChanged, [this] {
+                    this->updateChannelText();
+                });
+            this->channelConnections_.managedConnect(
+                bilibiliChannel->liveStatusChanged, [this] {
+                    this->updateChannelText();
+                });
+        }
         else if (auto *tiktokChannel =
                      dynamic_cast<TikTokChannel *>(selected.get()))
         {
@@ -2198,6 +2211,8 @@ void SplitHeader::updateChannelText()
     else if (auto *kickChannel =
                  dynamic_cast<KickChannel *>(selectedChannel.get()))
     {
+        // Signed out, Kick's official API gives no viewers or thumbnail
+        kickChannel->refreshPublicStreamData();
         const auto &stream = kickChannel->streamData();
         auto twitch = toTwitchStreamStatus(stream);
         if (stream.isLive)
@@ -2316,6 +2331,89 @@ void SplitHeader::updateChannelText()
         }
     }
 
+    else if (auto *bilibili =
+                 dynamic_cast<BilibiliChannel *>(selectedChannel.get()))
+    {
+        using namespace Qt::Literals::StringLiterals;
+        bilibili->refreshStreamInfo();
+        const auto &info = bilibili->streamInfo();
+        if (bilibili->isLive())
+        {
+            this->isLive_ = true;
+            const auto thumbnailUrl = streamThumbnailHeight() == 0
+                                          ? QString{}
+                                          : info.thumbnailUrl;
+            if (this->thumbnailSource_ != thumbnailUrl)
+            {
+                this->resetThumbnail();
+                this->thumbnailSource_ = thumbnailUrl;
+            }
+            if (!thumbnailUrl.isEmpty() &&
+                (!this->lastThumbnail_.isValid() ||
+                 this->lastThumbnail_.elapsed() > THUMBNAIL_MAX_AGE_MS))
+            {
+                NetworkRequest(thumbnailUrl, NetworkRequestType::Get)
+                    .caller(this)
+                    .timeout(10000)
+                    .maximumResponseSize(5 * 1024 * 1024)
+                    .followRedirects(true)
+                    .header("Referer", "https://live.bilibili.com/")
+                    .onSuccess([this, thumbnailUrl](const auto &result) {
+                        if (this->thumbnailSource_ != thumbnailUrl)
+                        {
+                            return;
+                        }
+                        this->thumbnail_ =
+                            QString::fromLatin1(result.getData().toBase64());
+                        this->updateChannelText();
+                    })
+                    .onError([this, thumbnailUrl](const auto &) {
+                        if (this->thumbnailSource_ == thumbnailUrl)
+                        {
+                            this->lastThumbnail_.invalidate();
+                        }
+                    })
+                    .execute();
+                this->lastThumbnail_.restart();
+            }
+            QString details = u"Live on Bilibili"_s;
+            if (!info.area.isEmpty())
+            {
+                details += u" · "_s + info.area.toHtmlEscaped();
+            }
+            if (info.liveSince.isValid())
+            {
+                const auto minutes =
+                    info.liveSince.secsTo(QDateTime::currentDateTimeUtc()) / 60;
+                details += u" · %1h %2m"_s.arg(minutes / 60).arg(minutes % 60);
+            }
+            if (info.viewers >= 0)
+            {
+                details +=
+                    u"<br>"_s + localizeNumbers(info.viewers) + u" popularity"_s;
+            }
+            this->tooltipText_ =
+                u"<p style=\"text-align: center;\">"_s +
+                info.title.toHtmlEscaped() + u"<br><br>"_s +
+                formatStreamThumbnail(this->thumbnail_, true) + details +
+                u"</p>"_s;
+            title += u" (live)"_s;
+            if (getSettings()->headerViewerCount && info.viewers >= 0)
+            {
+                title += u" - "_s + localizeNumbers(info.viewers);
+            }
+            if (getSettings()->headerStreamTitle && !info.title.isEmpty())
+            {
+                title += u" - "_s + info.title.simplified();
+            }
+        }
+        else
+        {
+            this->tooltipText_ =
+                u"<p style=\"text-align: center;\">Offline<br>%1</p>"_s.arg(
+                    info.title.toHtmlEscaped());
+        }
+    }
     else if (auto *tiktok =
                  dynamic_cast<TikTokChannel *>(selectedChannel.get()))
     {

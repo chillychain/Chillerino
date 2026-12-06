@@ -135,6 +135,9 @@ public:
     };
     bool updateLiveStatus(bool live, const QString &title);
     void updateStreamData(const KickChannelInfo &info);
+    /// Chillerino: viewers, thumbnail and uptime from Kick's site API, which
+    /// works without a Kick login. At most once a minute.
+    void refreshPublicStreamData();
     const StreamData &streamData() const;
     pajlada::Signals::NoArgSignal streamDataChanged;
     pajlada::Signals::NoArgSignal liveStatusChanged;
@@ -219,6 +222,7 @@ private:
     bool isVip_ = false;
 
     StreamData streamData_;
+    qint64 lastPublicRefresh_ = 0;
     std::map<unsigned, ImagePtr> subBadgeImages_;
     std::unordered_map<unsigned, EmotePtr> subBadges_;
 };

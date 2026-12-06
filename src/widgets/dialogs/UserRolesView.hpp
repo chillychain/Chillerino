@@ -27,6 +27,8 @@ public:
                     bool userLookupFinished);
     void setRoleManagementAvailable(bool available);
     void setRoleManagementCallback(std::function<void(QWidget *)> callback);
+    /// Chillerino: clicking a name opens their usercard through this
+    void setOpenUserCallback(std::function<void(const QString &)> callback);
     void activate();
     void deactivate();
     void refreshStyle(float scale);
@@ -73,6 +75,7 @@ private:
     QPushButton *retryButton_{};
     QPushButton *loadMoreButton_{};
     std::function<void(QWidget *)> roleManagementCallback_;
+    std::function<void(const QString &)> openUserCallback_;
 };
 
 }
