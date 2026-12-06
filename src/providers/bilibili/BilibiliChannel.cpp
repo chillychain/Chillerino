@@ -1,7 +1,7 @@
 #include "providers/bilibili/BilibiliChannel.hpp"
 
 #include "Application.hpp"
-#include "common/Credentials.hpp"
+#include "common/SecureCredentials.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "controllers/highlights/HighlightController.hpp"
@@ -164,8 +164,9 @@ void whenLoginLoaded(std::function<void()> action)
     {
         return;
     }
-    Credentials::instance().get(
-        u"bilibili"_s, u"cookie"_s, appObject(), [](const QString &cookie) {
+    SecureCredentials::read(
+        u"chillerino.bilibili.cookie"_s, [](ExpectedStr<QString> stored) {
+            const auto cookie = stored ? *stored : QString{};
             QMetaObject::invokeMethod(
                 appObject(),
                 [cookie] {
@@ -473,12 +474,12 @@ void BilibiliChannel::setLoginCookie(const QString &cookie)
     login().loaded = true;
     if (login().cookie.isEmpty())
     {
-        Credentials::instance().erase(u"bilibili"_s, u"cookie"_s);
+        SecureCredentials::remove(u"chillerino.bilibili.cookie"_s, {});
     }
     else
     {
-        Credentials::instance().set(u"bilibili"_s, u"cookie"_s,
-                                    login().cookie);
+        SecureCredentials::write(u"chillerino.bilibili.cookie"_s,
+                                 login().cookie, {});
     }
     // Reconnect open rooms so they pick up the new login
     for (const auto &weak : rooms())
