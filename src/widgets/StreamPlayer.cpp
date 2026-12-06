@@ -169,7 +169,7 @@ double settingNumber(const QString &value, double fallback)
 QString attribute(const QString &line, const QString &name)
 {
     const QRegularExpression pattern(
-        QRegularExpression::escape(name) + uR"(=(?:"([^"]*)"|([^,]*)))"_s);
+        QRegularExpression::escape(name) + uR"re(=(?:"([^"]*)"|([^,]*)))re"_s);
     const auto match = pattern.match(line);
     if (!match.hasMatch())
     {
