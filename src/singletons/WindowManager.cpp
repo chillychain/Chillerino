@@ -302,6 +302,8 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
         settings.clientDetectionAbnormalColor);
     this->repaintVisibleChatWidgetsListener.add(
         this->themes.repaintVisibleChatWidgets_);
+    this->repaintVisibleChatWidgetsListener.add(
+        settings.showLiveDotOnUsernames);
 
     this->saveTimer = new QTimer(this);
 

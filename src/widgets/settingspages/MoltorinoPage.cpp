@@ -2043,7 +2043,8 @@ MoltorinoPage::MoltorinoPage()
 
     const auto nukeMessageTooltip = QStringLiteral(
         "Message Twitch sends for /nuke timeouts and bans. Leave this blank "
-        "to send no message.");
+        "to send no message. A reason typed at the end of the command, like "
+        "/nuke bots 10m 30s spam bots, is used instead.");
     auto *nukeMessageRow = new QWidget;
     nukeMessageRow->setMinimumWidth(0);
     auto *nukeMessageLayout = new QHBoxLayout(nukeMessageRow);

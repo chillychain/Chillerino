@@ -75,6 +75,10 @@ private:
     QTimer debounce_;
     QTimer cooldownTimer_;
     QTimer viewportUpdate_;
+    /// Chillerino: repaints while visible thumbnails are still downloading,
+    /// so they appear without having to hover or search again
+    QTimer thumbnailRepaint_;
+    int thumbnailRepaintTicks_ = 0;
     QHash<int, ImagePtr> thumbnails_;
     QSet<int> retriedThumbnails_;
     ImagePtr hoverImage_;

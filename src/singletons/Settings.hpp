@@ -1505,6 +1505,9 @@ public:
         "/moltorino/showSharedChatChannelSelector", true};
     /// Chillerino: during Shared Chat, also mark messages sent in the chat
     /// you're in with its channel picture, not just the other channels'
+    /// Chillerino: small red dot by the names of chatters who are live
+    BoolSetting showLiveDotOnUsernames{"/chillerino/chat/liveDotOnUsernames",
+                                       true};
     BoolSetting showSharedChatBadgeForOwnChannel{
         "/chillerino/sharedChat/badgeForOwnChannel", true};
     BoolSetting showFollowButtonInUsercard{

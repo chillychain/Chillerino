@@ -12,6 +12,7 @@
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/Selection.hpp"
+#include "providers/twitch/LiveUserCache.hpp"
 #include "providers/colors/ColorProvider.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
@@ -451,6 +452,34 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
         ctx.hoverAnimateOnly);
     result.animatedRegion += animatedRegions.periodic;
     result.selfTimedAnimatedRegion += animatedRegions.selfTimed;
+
+    // Chillerino: a small live dot above and left of the author's name when
+    // they're live on Twitch. Drawn on top (not into the cached picture) so it
+    // appears as soon as their live status is known.
+    if (getSettings()->showLiveDotOnUsernames && !ctx.isCollapsed &&
+        this->message_->platform == MessagePlatform::AnyOrTwitch &&
+        !this->message_->loginName.isEmpty() &&
+        !this->message_->flags.hasAny({MessageFlag::System,
+                                       MessageFlag::Whisper}) &&
+        LiveUserCache::instance().isLive(this->message_->loginName))
+    {
+        if (const auto name =
+                container.authorNameRect(this->message_->loginName))
+        {
+            const auto radius = 2.5 * this->scale_;
+            const QPointF center(name->left() - radius * 0.3,
+                                 ctx.y + name->top() + radius * 1.2);
+            ctx.painter.save();
+            ctx.painter.setRenderHint(QPainter::Antialiasing);
+            ctx.painter.setPen(QPen(ctx.messageColors.regularBg.isValid()
+                                        ? ctx.messageColors.regularBg
+                                        : QColor(Qt::black),
+                                    this->scale_));
+            ctx.painter.setBrush(QColor(235, 4, 0));
+            ctx.painter.drawEllipse(center, radius, radius);
+            ctx.painter.restore();
+        }
+    }
 
     if (this->message_->flags.has(MessageFlag::Disabled))
     {

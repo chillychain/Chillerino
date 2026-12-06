@@ -219,6 +219,20 @@ GifPicker::GifPicker(TwitchChannel *channel, QWidget *parent)
     this->viewportUpdate_.setSingleShot(true);
     QObject::connect(&this->viewportUpdate_, &QTimer::timeout, this,
                      &GifPicker::updateViewport);
+    this->thumbnailRepaint_.setInterval(150);
+    QObject::connect(&this->thumbnailRepaint_, &QTimer::timeout, this, [this] {
+        const bool waiting =
+            this->isVisible() &&
+            std::ranges::any_of(this->thumbnails_, [](const auto &image) {
+                return image && !image->loaded() && !image->isEmpty();
+            });
+        this->grid_->viewport()->update();
+        // Give up after about 20 seconds (slow or failed downloads)
+        if (!waiting || ++this->thumbnailRepaintTicks_ > 130)
+        {
+            this->thumbnailRepaint_.stop();
+        }
+    });
     QObject::connect(this->grid_->verticalScrollBar(),
                      &QScrollBar::valueChanged, this, [this] {
                          this->viewportUpdate_.start(0);
@@ -589,6 +603,11 @@ void GifPicker::updateViewport()
                           ? this->grid_->indexAt(position).row()
                           : -1);
     this->grid_->viewport()->update();
+    if (!this->thumbnails_.isEmpty() && !this->thumbnailRepaint_.isActive())
+    {
+        this->thumbnailRepaintTicks_ = 0;
+        this->thumbnailRepaint_.start();
+    }
 
     if (this->retry_->isHidden() &&
         scroll->maximum() - scroll->value() <= qRound(160 * this->scale()))

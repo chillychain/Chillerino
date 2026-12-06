@@ -68,6 +68,8 @@ struct ParseResult {
     NukeAction action = NukeAction::Timeout;
     int timeoutSeconds = 0;
     int rangeSeconds = 0;
+    /// Chillerino: optional reason after the range, for timeouts and bans
+    QString reason;
 };
 
 struct NukeTarget {
@@ -159,7 +161,7 @@ QHash<QString, std::shared_ptr<SpamJob>> &activeSpams()
 QString usage()
 {
     return QStringLiteral(
-        "Usage: /nuke <text> <timeout|ban|delete> <range>, for example /nuke bots 10m 30s. Use /nuke stop to cancel active nukes.");
+        "Usage: /nuke <text> <timeout|ban|delete> <range> [reason], for example /nuke bots 10m 30s spam bots. Use /nuke stop to cancel active nukes.");
 }
 
 QString spamUsage()
@@ -649,7 +651,22 @@ ParseResult parseNukeInput(const QString &input, bool allowPartialPreview)
 
     result.isNuke = true;
 
-    const auto words = QProcess::splitCommand(trimmed);
+    auto words = QProcess::splitCommand(trimmed);
+
+    // Chillerino: anything after "<action> <range>" is the reason. Look for
+    // the last action and range pair, so the text itself can be anything.
+    for (auto i = words.size() - 3; i >= 2; --i)
+    {
+        ParseResult probe;
+        const auto range = parseDurationToSeconds(words.at(i + 1).toLower());
+        if (parseActionText(words.at(i).toLower(), probe) && range > 0 &&
+            range <= MAX_NUKE_RANGE_SECONDS)
+        {
+            result.reason = words.mid(i + 2).join(QLatin1Char(' ')).trimmed();
+            words = words.mid(0, i + 2);
+            break;
+        }
+    }
     if (words.size() == 2 &&
         words.at(1).compare(QStringLiteral("stop"), Qt::CaseInsensitive) == 0)
     {
@@ -982,7 +999,9 @@ void performNukeAction(const std::shared_ptr<NukeJob> &job,
             getHelix()->banUser(
                 twitchChannel->roomId(), job->moderatorID, target.userID,
                 duration,
-                getSettings()->nukeModerationMessage.getValue().trimmed(),
+                job->plan.reason.isEmpty()
+                    ? getSettings()->nukeModerationMessage.getValue().trimmed()
+                    : job->plan.reason,
                 [job] {
                     onNukeActionFinished(job, true, false, false);
                 },

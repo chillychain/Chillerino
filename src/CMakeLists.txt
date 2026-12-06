@@ -641,6 +641,8 @@ set(SOURCE_FILES
         providers/twitch/ChannelPointReward.hpp
         providers/twitch/IrcMessageHandler.cpp
         providers/twitch/IrcMessageHandler.hpp
+        providers/twitch/LiveUserCache.cpp
+        providers/twitch/LiveUserCache.hpp
         providers/twitch/ModerationActionLogs.cpp
         providers/twitch/ModerationActionLogs.hpp
         providers/twitch/PubSubClient.cpp

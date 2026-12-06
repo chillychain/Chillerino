@@ -489,6 +489,26 @@ AnimatedElementRegions MessageLayoutContainer::paintAnimatedElements(
     return paintedRegions;
 }
 
+std::optional<QRectF> MessageLayoutContainer::authorNameRect(
+    const QString &login) const
+{
+    for (const auto &element : this->elements_)
+    {
+        const auto &creator = element->getCreator();
+        if (!creator.getFlags().has(MessageElementFlag::Username))
+        {
+            continue;
+        }
+        const auto link = creator.getLink();
+        if (link.type == Link::UserInfo &&
+            link.value.compare(login, Qt::CaseInsensitive) == 0)
+        {
+            return element->getRect();
+        }
+    }
+    return std::nullopt;
+}
+
 void MessageLayoutContainer::paintSelection(QPainter &painter,
                                             const size_t messageIndex,
                                             const Selection &selection,

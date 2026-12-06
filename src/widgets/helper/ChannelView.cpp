@@ -6813,10 +6813,8 @@ void ChannelView::mouseMoveEvent(QMouseEvent *event)
                 (showThumbnailSetting == ThumbnailPreviewMode::ShowOnShift &&
                  event->modifiers() == Qt::ShiftModifier);
 
-            if (this->hoverAnimateOnly_)
-            {
-                showThumbnail = false;
-            }
+            // Chillerino: the emote menu shows the big preview too, following
+            // the "Show emote preview in tooltip" setting like chat does
 
             if (emoteElement)
             {

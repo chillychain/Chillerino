@@ -71,6 +71,9 @@ struct MessageLayoutContainer {
     void paintSelection(QPainter &painter, size_t messageIndex,
                         const Selection &selection, qreal yOffset) const;
 
+    /// Chillerino: where the message author's name is drawn, if it's shown
+    std::optional<QRectF> authorNameRect(const QString &login) const;
+
     void addSelectionText(QString &str, uint32_t from, uint32_t to,
                           CopyMode copymode) const;
 

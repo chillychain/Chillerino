@@ -5,16 +5,13 @@
 #include "controllers/filters/lang/Filter.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageFlag.hpp"
-#include "providers/twitch/api/Helix.hpp"
+#include "providers/twitch/LiveUserCache.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 
-#include <QDateTime>
 #include <QHash>
-#include <QSet>
 #include <QString>
-#include <QTimer>
 #include <QStringBuilder>
 
 #include <algorithm>
@@ -104,113 +101,6 @@ private:
     Accessor accessor;
 };
 
-/// Chillerino: whether Twitch users are live, for the author.live filter.
-///
-/// Filters have to answer straight away, so this answers from what it
-/// knows and looks up users it doesn't know (or hasn't checked for a few
-/// minutes) in the background, 20 at a time. A user is "not live" until the
-/// first check comes back, so a streamer's very first message after opening
-/// a channel can be missed.
-class AuthorLiveCache
-{
-public:
-    static AuthorLiveCache &instance()
-    {
-        static AuthorLiveCache cache;
-        return cache;
-    }
-
-    bool isLive(const QString &userID)
-    {
-        if (userID.isEmpty())
-        {
-            return false;
-        }
-        const auto now = QDateTime::currentMSecsSinceEpoch();
-        const auto it = this->known_.constFind(userID);
-        if (it == this->known_.cend() || now - it->checkedAt > RECHECK_MS)
-        {
-            this->queue(userID);
-        }
-        return it != this->known_.cend() && it->live;
-    }
-
-private:
-    static constexpr qint64 RECHECK_MS = 3 * 60 * 1000;
-    static constexpr int BATCH_SIZE = 20;  // Helix returns 20 streams per page
-
-    struct Status {
-        bool live = false;
-        qint64 checkedAt = 0;
-    };
-
-    void queue(const QString &userID)
-    {
-        if (this->pending_.contains(userID) || this->asking_.contains(userID))
-        {
-            return;
-        }
-        this->pending_.append(userID);
-        if (!this->scheduled_)
-        {
-            this->scheduled_ = true;
-            QTimer::singleShot(1500, [this] {
-                this->scheduled_ = false;
-                this->fetch();
-            });
-        }
-    }
-
-    void fetch()
-    {
-        while (!this->pending_.isEmpty())
-        {
-            const auto batch = this->pending_.mid(0, BATCH_SIZE);
-            this->pending_.remove(0, batch.size());
-            for (const auto &id : batch)
-            {
-                this->asking_.insert(id);
-            }
-            getHelix()->fetchStreams(
-                batch, {},
-                [this, batch](const std::vector<HelixStream> &streams) {
-                    const auto now = QDateTime::currentMSecsSinceEpoch();
-                    for (const auto &id : batch)
-                    {
-                        this->known_[id] = {false, now};
-                    }
-                    for (const auto &stream : streams)
-                    {
-                        if (stream.type.isEmpty() || stream.type == u"live")
-                        {
-                            this->known_[stream.userId] = {true, now};
-                        }
-                    }
-                },
-                [this, batch] {
-                    // Try again later rather than straight away
-                    const auto now = QDateTime::currentMSecsSinceEpoch();
-                    for (const auto &id : batch)
-                    {
-                        auto &status = this->known_[id];
-                        status.checkedAt = now;
-                    }
-                },
-                [this, batch] {
-                    for (const auto &id : batch)
-                    {
-                        this->asking_.remove(id);
-                    }
-                });
-        }
-    }
-
-    QHash<QString, Status> known_;
-    QStringList pending_;
-    QSet<QString> asking_;
-    bool scheduled_ = false;
-};
-
 template <auto Ptr>
 auto memberAccessor(RunContext ctx)
 {
@@ -287,14 +177,13 @@ const AccessorMap &accessorMap()
             {
                 Type::Bool,
                 [](RunContext ctx) {
-                    // Twitch only: other platforms' user IDs aren't Twitch IDs
-                    if (ctx.message->platform != MessagePlatform::AnyOrTwitch ||
-                        ctx.message->userID.isEmpty())
+                    // Twitch only: other platforms' names aren't Twitch names
+                    if (ctx.message->platform != MessagePlatform::AnyOrTwitch)
                     {
                         return false;
                     }
-                    return AuthorLiveCache::instance().isLive(
-                        ctx.message->userID);
+                    return LiveUserCache::instance().isLive(
+                        ctx.message->loginName);
                 },
             },
         },

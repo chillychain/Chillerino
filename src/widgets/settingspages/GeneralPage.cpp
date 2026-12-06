@@ -1619,6 +1619,14 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "from TreuKS was deleted: abc")
         ->addTo(layout);
 
+    SettingWidget::checkbox("Show a live dot on names of chatters who are live",
+                            s.showLiveDotOnUsernames)
+        ->setTooltip("Show a small red dot at the top left of a Twitch "
+                     "chatter's name while they're streaming. Live status is "
+                     "checked in the background and refreshed every few "
+                     "minutes.")
+        ->addTo(layout);
+
     SettingWidget::checkbox("Colorize users without color set (gray names)",
                             s.colorizeNicknames)
         ->setTooltip("Grant a random color to users who never set a color for "
