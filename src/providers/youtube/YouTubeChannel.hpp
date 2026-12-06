@@ -145,6 +145,11 @@ private:
     bool liveStatusKnown_ = false;
     bool connected_ = false;
     bool everConnected_ = false;
+    /// Chillerino: YouTube's chat session expires about once an hour and is
+    /// renewed within seconds. The "disconnected" notice waits a bit so
+    /// these quick renewals don't show up in chat.
+    bool disconnectNoticePending_ = false;
+    std::uint64_t disconnectNoticeGeneration_ = 0;
     bool observedMod_ = false;
     bool observedOwner_ = false;
     bool selfRoleKnown_ = false;

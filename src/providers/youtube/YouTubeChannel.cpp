@@ -1362,17 +1362,40 @@ void YouTubeChannel::setConnectionState(bool connected, const QString &detail)
     {
         this->resolutionErrorShown_ = false;
         this->offlineNoticeShown_ = false;
-        this->addSystemMessage(this->everConnected_
-                                   ? u"reconnected to YouTube"_s
-                                   : u"connected to YouTube"_s,
-                               MessageFlag::ConnectionNotice);
+        if (this->disconnectNoticePending_)
+        {
+            // Back before anyone needed to know it was gone
+            this->disconnectNoticePending_ = false;
+            ++this->disconnectNoticeGeneration_;
+        }
+        else
+        {
+            this->addSystemMessage(this->everConnected_
+                                       ? u"reconnected to YouTube"_s
+                                       : u"connected to YouTube"_s,
+                                   MessageFlag::ConnectionNotice);
+        }
         this->everConnected_ = true;
     }
     else if (wasConnected)
     {
         (void)detail;
-        this->addSystemMessage(u"disconnected from YouTube, reconnecting"_s,
-                               MessageFlag::ConnectionNotice);
+        constexpr auto NOTICE_DELAY = std::chrono::seconds(20);
+        this->disconnectNoticePending_ = true;
+        const auto generation = ++this->disconnectNoticeGeneration_;
+        QTimer::singleShot(
+            NOTICE_DELAY, [weak = this->weakFromThis(), generation] {
+                auto self = weak.lock();
+                if (!self || !self->disconnectNoticePending_ ||
+                    self->disconnectNoticeGeneration_ != generation)
+                {
+                    return;
+                }
+                self->disconnectNoticePending_ = false;
+                self->addSystemMessage(
+                    u"disconnected from YouTube, reconnecting"_s,
+                    MessageFlag::ConnectionNotice);
+            });
     }
 }
 
@@ -1404,6 +1427,8 @@ QString YouTubeChannel::displayNameForUser(const QString &channelID) const
 
 void YouTubeChannel::markChatEnded()
 {
+    // The stream ended: "reconnecting" would be misleading
+    this->disconnectNoticePending_ = false;
     const bool wasLive = this->live_;
     this->failAllPendingMessages(
         u"YouTube chat ended before the message was confirmed."_s);
