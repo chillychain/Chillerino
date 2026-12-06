@@ -242,6 +242,19 @@ jobs:
           } catch {
             Write-Warning "Couldn't add libmpv: $_"
           }
+          # Chillerino: yt-dlp, which the player uses for YouTube streams.
+          # The download is checked against yt-dlp's published checksums.
+          try {
+            $base = "https://github.com/yt-dlp/yt-dlp/releases/latest/download"
+            Invoke-WebRequest "$base/yt-dlp.exe" -OutFile yt-dlp.exe
+            Invoke-WebRequest "$base/SHA2-256SUMS" -OutFile yt-dlp-sums.txt
+            $expected = (Select-String -Path yt-dlp-sums.txt -Pattern '\syt-dlp\.exe$').Line.Split(' ')[0]
+            $actual = (Get-FileHash yt-dlp.exe -Algorithm SHA256).Hash
+            if (-not $expected -or $actual -ne $expected.ToUpper()) { throw "checksum mismatch" }
+            Move-Item yt-dlp.exe Chatterino2/yt-dlp.exe -Force
+          } catch {
+            Write-Warning "Couldn't add yt-dlp: $_"
+          }
           ..\.CI\deploy-crt.ps1 Chatterino2 -Architecture ${{ env.C2_ARCH == 'arm' && 'arm64' || 'x64' }}
           7z a bin/chatterino-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.pdb.7z bin/Chillerino.pdb
 
