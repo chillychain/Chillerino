@@ -604,8 +604,7 @@ void BilibiliChannel::start()
     const auto room = this->getName();
     if (normalizeRoom(room).isEmpty())
     {
-        this->notice(u"\"%1\" isn't a Bilibili room. Use the room number "
-                     "from a live.bilibili.com link."_s.arg(room));
+        this->notice(u"\"%1\" isn't a Bilibili room. Use the room number from a live.bilibili.com link."_s.arg(room));
         return;
     }
 
@@ -839,8 +838,7 @@ void BilibiliChannel::handlePackets(const QByteArray &data, int depth)
             }
             else
             {
-                text = u"Connected to Bilibili room %1. Log in under "
-                       "Settings > Chillerino to see full names and chat."_s
+                text = u"Connected to Bilibili room %1. Log in under Settings > Chillerino to see full names and chat."_s
                            .arg(this->getName());
             }
             if (!this->everConnected_ || this->lastNotice_ != text)
@@ -1190,14 +1188,12 @@ void BilibiliChannel::sendMessage(const QString &rawMessage)
     if (!BilibiliChannel::isLoggedIn())
     {
         this->addSystemMessage(
-            u"To chat on Bilibili, paste your Bilibili login cookie under "
-            "Settings > Chillerino > Bilibili."_s);
+            u"To chat on Bilibili, paste your Bilibili login cookie under Settings > Chillerino > Bilibili."_s);
         return;
     }
     if (this->roomID_ == 0)
     {
-        this->addSystemMessage(u"Still connecting to Bilibili, try again in "
-                               "a moment."_s);
+        this->addSystemMessage(u"Still connecting to Bilibili, try again in a moment."_s);
         return;
     }
     if (this->lastSend_.isValid() && this->lastSend_.elapsed() < 1000)
@@ -1255,8 +1251,7 @@ void BilibiliChannel::sendMessage(const QString &rawMessage)
             }
             if (code == -101)
             {
-                reason = u"your login expired. Paste a new cookie under "
-                         "Settings > Chillerino > Bilibili"_s;
+                reason = u"your login expired. Paste a new cookie under Settings > Chillerino > Bilibili"_s;
             }
             self->addSystemMessage(u"Bilibili didn't send that: %1 (%2)"_s.arg(
                 reason.isEmpty() ? u"unknown error"_s : reason)
