@@ -8,6 +8,7 @@
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
+#include "controllers/commands/CommandController.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -46,12 +47,29 @@ QString targetName(const CommandContext &ctx)
     return name;
 }
 
-void addSuspiciousTreatment(const CommandContext &ctx, const QString &command,
-                            const QString &usage, bool restrict)
+/// The usage message, plus why the name may be missing: a custom command
+/// with the same name runs first and can drop what's typed after it
+QString usageWithHint(const QString &usage, const QString &command)
+{
+    for (const auto &custom : getApp()->getCommands()->items)
+    {
+        if (custom.name.compare(command, Qt::CaseInsensitive) == 0 ||
+            custom.name.compare(command.mid(1), Qt::CaseInsensitive) == 0)
+        {
+            return usage % u" (You have a custom command called "_s %
+                   custom.name %
+                   u" in Settings > Commands, which runs instead of this "
+                   u"one. Rename or remove it to use the built-in command.)"_s;
+        }
+    }
+    return usage;
+}
+
+void runCommand(const CommandContext &ctx, const QString &command,
+                const QString &usage, LowTrustAction action)
 {
     if (ctx.twitchChannel == nullptr)
     {
-
         const QString error =
             "The " % command % " command only works in Twitch channels";
         if (ctx.channel != nullptr)
@@ -65,101 +83,89 @@ void addSuspiciousTreatment(const CommandContext &ctx, const QString &command,
         return;
     }
 
-    const auto target = targetName(ctx);
+    auto target = targetName(ctx);
+    if (target.isEmpty() && ctx.words.size() >= 2)
+    {
+        target = ctx.words.at(1);
+        stripChannelName(target);
+    }
     if (target.isEmpty())
     {
-        ctx.channel->addSystemMessage(usage);
+        ctx.channel->addSystemMessage(usageWithHint(usage, command));
         return;
     }
 
+    setLowTrust(ctx.channel, ctx.twitchChannel, target, action);
+}
+
+}  // namespace
+
+namespace chatterino {
+
+void setLowTrust(const std::shared_ptr<Channel> &channel,
+                 TwitchChannel *twitchChannel, const QString &login,
+                 LowTrustAction action)
+{
+    if (channel == nullptr || twitchChannel == nullptr)
+    {
+        return;
+    }
     auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
     if (currentUser->isAnon())
     {
-        ctx.channel->addSystemMessage("You must be logged in to " % command %
-                                      " someone!");
+        channel->addSystemMessage(
+            u"You must be logged in to change someone's low trust status."_s);
         return;
     }
+    const auto roomId = twitchChannel->roomId();
+    const auto modId = currentUser->getUserId();
+    std::weak_ptr<Channel> weak = channel;
 
-    auto roomId = ctx.twitchChannel->roomId();
-    auto modId = currentUser->getUserId();
     getHelix()->getUserByName(
-        target,
-        [chan{ctx.channel}, roomId, modId, command, restrict](const auto &u) {
+        login,
+        [weak, roomId, modId, action](const HelixUser &user) {
+            const auto report = [weak](const QString &text) {
+                if (auto chan = weak.lock())
+                {
+                    chan->addSystemMessage(text);
+                }
+            };
+            const auto failed = [report](const QString &error) {
+                report(u"Couldn't change low trust status: "_s % error);
+            };
+            if (action == LowTrustAction::Remove)
+            {
+                getHelix()->removeSuspiciousUser(
+                    roomId, modId, user.id,
+                    [report, name = user.displayName] {
+                        report(u"Removed low trust from "_s % name % u"."_s);
+                    },
+                    failed);
+                return;
+            }
+            const bool restrict = action == LowTrustAction::Restrict;
             getHelix()->addSuspiciousUser(
-                roomId, modId, u.id, restrict,
-                [chan, restrict, name = u.displayName] {
-                    chan->addSystemMessage(
-                        (restrict ? u"Restricted "_s : u"Monitored "_s) %
-                        name %
-                        (restrict ? u". Only mods can see their messages."_s
-                                  : u". Their messages show a \"Monitored\" label to mods."_s));
+                roomId, modId, user.id, restrict,
+                [report, restrict, name = user.displayName] {
+                    report(restrict
+                               ? u"Restricted "_s % name %
+                                     u". Only mods can see their messages."_s
+                               : u"Monitored "_s % name %
+                                     u". Their messages show a \"Monitored\" "
+                                     u"label to mods."_s);
                 },
-                [chan, command](const auto &err) {
-                    chan->addSystemMessage("Failed to " % command % " user - " %
-                                           err);
-                });
+                failed);
         },
-        [chan = ctx.channel, command] {
-            chan->addSystemMessage("Failed to query user to " % command);
+        [weak, login] {
+            if (auto chan = weak.lock())
+            {
+                chan->addSystemMessage(u"Couldn't find the Twitch user "_s %
+                                       login % u"."_s);
+            }
         });
 }
 
-void removeSuspiciousTreatment(const CommandContext &ctx,
-                               const QString &command, const QString &usage)
-{
-    if (ctx.twitchChannel == nullptr)
-    {
-
-        const QString error =
-            "The " % command % " command only works in Twitch channels";
-        if (ctx.channel != nullptr)
-        {
-            ctx.channel->addSystemMessage(error);
-        }
-        else
-        {
-            qCWarning(chatterinoCommands) << "Error parsing command:" << error;
-        }
-        return;
-    }
-
-    const auto target = targetName(ctx);
-    if (target.isEmpty())
-    {
-        ctx.channel->addSystemMessage(usage);
-        return;
-    }
-
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
-    {
-        ctx.channel->addSystemMessage("You must be logged in to " % command %
-                                      " someone!");
-        return;
-    }
-
-    auto roomId = ctx.twitchChannel->roomId();
-    auto modId = currentUser->getUserId();
-    getHelix()->getUserByName(
-        target,
-        [chan{ctx.channel}, roomId, modId, command](const auto &user) {
-            getHelix()->removeSuspiciousUser(
-                roomId, modId, user.id,
-                [chan, name = user.displayName] {
-                    chan->addSystemMessage(u"Removed low trust from "_s %
-                                           name % u"."_s);
-                },
-                [chan, command](const auto &err) {
-                    chan->addSystemMessage("Failed to " % command % " user - " %
-                                           err);
-                });
-        },
-        [chan = ctx.channel, command] {
-            chan->addSystemMessage("Failed to query user to " % command);
-        });
-}
-
-}
+}  // namespace chatterino
 
 namespace chatterino::commands {
 
@@ -169,7 +175,7 @@ QString monitorUser(const CommandContext &ctx)
     const auto usage = QStringLiteral(
         R"(Usage: "/monitor <username>" - Mark a user as monitored.)");
 
-    addSuspiciousTreatment(ctx, command, usage, false);
+    runCommand(ctx, command, usage, LowTrustAction::Monitor);
 
     return "";
 }
@@ -180,7 +186,7 @@ QString restrictUser(const CommandContext &ctx)
     const auto usage = QStringLiteral(
         R"(Usage: "/restrict <username>" - Mark a user as restricted.)");
 
-    addSuspiciousTreatment(ctx, command, usage, true);
+    runCommand(ctx, command, usage, LowTrustAction::Restrict);
 
     return "";
 }
@@ -191,7 +197,7 @@ QString unmonitorUser(const CommandContext &ctx)
     const auto usage = QStringLiteral(
         R"(Usage: "/unmonitor <username>" - Remove a user from suspicious treatment.)");
 
-    removeSuspiciousTreatment(ctx, command, usage);
+    runCommand(ctx, command, usage, LowTrustAction::Remove);
 
     return "";
 }
@@ -202,7 +208,7 @@ QString unrestrictUser(const CommandContext &ctx)
     const auto usage = QStringLiteral(
         R"(Usage: "/unrestrict <username>" - Remove a user from suspicious treatment.)");
 
-    removeSuspiciousTreatment(ctx, command, usage);
+    runCommand(ctx, command, usage, LowTrustAction::Remove);
 
     return "";
 }

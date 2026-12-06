@@ -5,6 +5,7 @@
 #include "widgets/dialogs/UserInfoPopup.hpp"
 
 #include "Application.hpp"
+#include "controllers/commands/builtin/twitch/LowTrust.hpp"
 #include "common/Channel.hpp"
 #include "common/Literals.hpp"
 #include "common/network/NetworkRequest.hpp"
@@ -3866,28 +3867,25 @@ void UserInfoPopup::showLowTrustMenu()
         return;
     }
 
-    // Uses the /monitor, /restrict and /unmonitor commands, which report
-    // success or errors (like missing permissions) in chat
-    auto run = [this](const QString &command) {
-        auto value = getApp()->getCommands()->execCommand(
-            command + ' ' + this->userName_, this->underlyingChannel_, false);
-        if (!value.isEmpty())
-        {
-            this->underlyingChannel_->sendMessage(value);
-        }
+    // Talks to Twitch directly (not through the commands, which a custom
+    // command of the same name could replace). The result shows in chat.
+    auto run = [channel = this->underlyingChannel_,
+                login = this->userName_](LowTrustAction action) {
+        setLowTrust(channel, dynamic_cast<TwitchChannel *>(channel.get()),
+                    login, action);
     };
 
     auto *menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction("Monitor", this, [run] {
-        run(QStringLiteral("/monitor"));
+        run(LowTrustAction::Monitor);
     })->setToolTip("Their messages show to mods with a \"Monitored\" label");
     menu->addAction("Restrict", this, [run] {
-        run(QStringLiteral("/restrict"));
+        run(LowTrustAction::Restrict);
     })->setToolTip("Only mods can see their messages");
     menu->addSeparator();
     menu->addAction("Remove low trust", this, [run] {
-        run(QStringLiteral("/unmonitor"));
+        run(LowTrustAction::Remove);
     });
     menu->setToolTipsVisible(true);
 
@@ -6509,73 +6507,140 @@ void UserInfoPopup::loadIvrBanner(const QString &bannerUrl)
         .execute();
 }
 
+namespace {
+
+/// The biggest picture in a list of {"url": ..., "width": ...} entries
+QString biggestImage(const QJsonArray &images)
+{
+    QString best;
+    int bestWidth = -1;
+    for (const auto &value : images)
+    {
+        const auto image = value.toObject();
+        const int width = image.value("width").toInt();
+        const auto url = image.value("url").toString();
+        if (!url.isEmpty() && width >= bestWidth)
+        {
+            best = url;
+            bestWidth = width;
+        }
+    }
+    return best;
+}
+
+/// Looks through YouTube's channel data for the banner picture, wherever
+/// the current page layout keeps it
+QString findYouTubeBanner(const QJsonValue &value, int depth = 0)
+{
+    if (depth > 40)
+    {
+        return {};
+    }
+    if (value.isObject())
+    {
+        const auto object = value.toObject();
+        // Current layout
+        const auto viewModel = object.value("imageBannerViewModel").toObject();
+        if (!viewModel.isEmpty())
+        {
+            const auto url = biggestImage(viewModel.value("image")
+                                              .toObject()
+                                              .value("sources")
+                                              .toArray());
+            if (!url.isEmpty())
+            {
+                return url;
+            }
+        }
+        // Older layout
+        const auto banner = object.value("banner").toObject();
+        if (banner.contains("thumbnails"))
+        {
+            const auto url =
+                biggestImage(banner.value("thumbnails").toArray());
+            if (!url.isEmpty())
+            {
+                return url;
+            }
+        }
+        for (auto it = object.begin(); it != object.end(); ++it)
+        {
+            const auto found = findYouTubeBanner(it.value(), depth + 1);
+            if (!found.isEmpty())
+            {
+                return found;
+            }
+        }
+    }
+    else if (value.isArray())
+    {
+        for (const auto &item : value.toArray())
+        {
+            const auto found = findYouTubeBanner(item, depth + 1);
+            if (!found.isEmpty())
+            {
+                return found;
+            }
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
 void UserInfoPopup::loadYouTubeBanner(const QString &channelID)
 {
-    if (this->ui_.ivrBanner == nullptr || channelID.isEmpty() ||
-        !channelID.startsWith(QStringLiteral("UC")))
+    if (this->ui_.ivrBanner == nullptr || channelID.isEmpty())
     {
         return;
     }
     const auto generation = ++this->ivrBannerRequestGeneration_;
-    NetworkRequest(QStringLiteral("https://www.youtube.com/channel/") +
-                   channelID)
+
+    // YouTube's own website API for a channel's page
+    const QJsonObject payload{
+        {"context",
+         QJsonObject{
+             {"client",
+              QJsonObject{
+                  {"clientName", "WEB"},
+                  {"clientVersion", "2.20261201.01.00"},
+                  {"hl", "en"},
+              }},
+         }},
+        {"browseId", channelID},
+    };
+    NetworkRequest(
+        QUrl(QStringLiteral(
+            "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")),
+        NetworkRequestType::Post)
         .caller(this)
         .timeout(15000)
         .maximumResponseSize(16 * 1024 * 1024)
-        .followRedirects(true)
-        .header("Accept-Language", "en-US,en;q=0.9")
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                               "AppleWebKit/537.36 (KHTML, like Gecko) "
                               "Chrome/126.0.0.0 Safari/537.36")
+        .header("Origin", "https://www.youtube.com")
+        .json(payload)
         .onSuccess([this, generation](const NetworkResult &result) {
             if (generation != this->ivrBannerRequestGeneration_)
             {
                 return;
             }
-            const auto page = QString::fromUtf8(result.getData());
-            // Newer page layout: a list of sizes, smallest first
-            static const QRegularExpression modern(QStringLiteral(
-                R"re("imageBannerViewModel":\{"image":\{"sources":\[(.*?)\])re"));
-            // Older layout
-            static const QRegularExpression older(QStringLiteral(
-                R"re("banner":\{"thumbnails":\[(.*?)\])re"));
-            static const QRegularExpression urlPattern(
-                QStringLiteral(R"re("url":"((?:[^"\\]|\\.)*)")re"));
-            QString encoded;
-            for (const auto *pattern : {&modern, &older})
+            const auto root = result.parseJson();
+            // The banner is in the page header, not in the videos
+            auto url = findYouTubeBanner(root.value("header"));
+            if (url.isEmpty())
             {
-                const auto match = pattern->match(page);
-                if (!match.hasMatch())
-                {
-                    continue;
-                }
-                auto urls = urlPattern.globalMatch(match.captured(1));
-                while (urls.hasNext())
-                {
-                    // The last one is the biggest
-                    encoded = urls.next().captured(1);
-                }
-                if (!encoded.isEmpty())
-                {
-                    break;
-                }
+                url = findYouTubeBanner(root);
             }
-            if (encoded.isEmpty())
+            if (url.startsWith(QStringLiteral("//")))
             {
-                return;
+                url.prepend(QStringLiteral("https:"));
             }
-            // Undo the JSON escaping (like \u0026)
-            const auto decoded =
-                QJsonDocument::fromJson(
-                    (QStringLiteral("[\"") + encoded + QStringLiteral("\"]"))
-                        .toUtf8())
-                    .array()
-                    .at(0)
-                    .toString();
-            auto url = decoded.startsWith(QStringLiteral("//"))
-                           ? QStringLiteral("https:") + decoded
-                           : decoded;
-            this->loadIvrBanner(url);
+            if (!url.isEmpty())
+            {
+                this->loadIvrBanner(url);
+            }
         })
         .execute();
 }
