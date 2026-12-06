@@ -44,6 +44,7 @@
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/ChannelEventsPopup.hpp"
 #include "widgets/dialogs/ClipBrowser.hpp"
+#include "widgets/StreamPlayer.hpp"
 #include "widgets/dialogs/ChannelManagementDialog.hpp"
 #include "widgets/dialogs/ChatAutomationDialog.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -1010,6 +1011,13 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                                         selected, parent);
                                 });
             }
+
+            menu->addAction("Watch in Chillerino player", this->split_,
+                            [login = selected->getName()] {
+                                StreamPlayerWindow::showFor(login);
+                            })
+                ->setToolTip("Play the stream in a separate window, with the "
+                             "latency reducer from Settings > Chillerino.");
 
             menu->addAction(
                 "Browse clips...", this->split_,

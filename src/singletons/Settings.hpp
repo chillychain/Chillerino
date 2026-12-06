@@ -1355,6 +1355,30 @@ public:
     /// Ping card colour: highlight (the colour of the highlight that made the
     /// ping), ember, ocean, violet, lime, gold or rose
     QStringSetting solrinoPingColor{"/chillerino/ping/color", "highlight"};
+
+    /// Chillerino stream player (libmpv)
+    /// Quality: source, 1080p, 720p, 480p, 360p, 160p or audio
+    QStringSetting streamPlayerQuality{"/chillerino/player/quality",
+                                       "source"};
+    IntSetting streamPlayerVolume{"/chillerino/player/volume", 80};
+    BoolSetting streamPlayerAlwaysOnTop{"/chillerino/player/alwaysOnTop",
+                                        false};
+    BoolSetting streamPlayerShowStats{"/chillerino/player/showStats", true};
+    /// Start at the newest part of the stream instead of a few seconds back
+    BoolSetting streamPlayerLowLatencyStart{
+        "/chillerino/player/lowLatencyStart", true};
+    /// Latency reducer: speeds playback up a little while it's behind
+    BoolSetting streamPlayerLatencyReducer{
+        "/chillerino/player/latencyReducer", true};
+    /// Seconds of video to keep buffered (lower = closer to live)
+    QStringSetting streamPlayerTargetBuffer{
+        "/chillerino/player/targetBuffer", "1.5"};
+    /// Fastest catch-up speed, like "1.10"
+    QStringSetting streamPlayerMaxSpeed{"/chillerino/player/maxSpeed",
+                                        "1.10"};
+    /// Skip ahead when this many seconds behind ("0" = never)
+    QStringSetting streamPlayerJumpBehind{"/chillerino/player/jumpBehind",
+                                          "10"};
     BoolSetting solrinoPingHideWhileStreaming{
         "/chillerino/ping/hideWhileStreaming", false};
     BoolSetting solrinoPingInChat{"/chillerino/ping/inChat", true};

@@ -1008,6 +1008,8 @@ set(SOURCE_FILES
         widgets/dialogs/ChannelEventsPopup.hpp
         widgets/dialogs/ClipBrowser.cpp
         widgets/dialogs/ClipBrowser.hpp
+        widgets/StreamPlayer.cpp
+        widgets/StreamPlayer.hpp
         widgets/dialogs/SolrinoEmoteBrowser.cpp
         widgets/dialogs/SolrinoEmoteBrowser.hpp
         widgets/dialogs/SolrinoTools.cpp

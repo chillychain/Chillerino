@@ -221,10 +221,27 @@ jobs:
       - name: Prepare build dir (windows)
         if: startsWith(matrix.os, 'windows')
         working-directory: build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           windeployqt bin/Chillerino.exe --release --no-compiler-runtime --no-translations --no-opengl-sw --dir Chatterino2/ --force-openssl
           cp bin/Chillerino.exe Chatterino2/
           cp -r bin/licenses Chatterino2/
+          # Chillerino: libmpv for the stream player, from the latest
+          # shinchiro/mpv-winbuild-cmake build (the plain x86_64 one, which
+          # runs on any 64-bit CPU). If it can't be fetched, the build still
+          # finishes; the player then explains that it's missing.
+          try {
+            $release = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" } `
+              https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest
+            $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d' } | Select-Object -First 1
+            Write-Host "Using $($asset.name)"
+            Invoke-WebRequest $asset.browser_download_url -OutFile mpv-dev.7z
+            7z e mpv-dev.7z libmpv-2.dll -oChatterino2 -y -r
+            if (!(Test-Path Chatterino2/libmpv-2.dll)) { throw "libmpv-2.dll not found in $($asset.name)" }
+          } catch {
+            Write-Warning "Couldn't add libmpv: $_"
+          }
           ..\.CI\deploy-crt.ps1 Chatterino2 -Architecture ${{ env.C2_ARCH == 'arm' && 'arm64' || 'x64' }}
           7z a bin/chatterino-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.pdb.7z bin/Chillerino.pdb
 

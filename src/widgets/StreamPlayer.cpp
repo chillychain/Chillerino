@@ -1,0 +1,865 @@
+#include "widgets/StreamPlayer.hpp"
+
+#include "common/Channel.hpp"
+#include "common/network/NetworkRequest.hpp"
+#include "common/network/NetworkResult.hpp"
+#include "controllers/commands/CommandContext.hpp"
+#include "providers/moltorino/MoltorinoAuth.hpp"
+#include "providers/twitch/TwitchChannel.hpp"
+#include "singletons/Settings.hpp"
+#include "util/Twitch.hpp"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDir>
+#include <QHash>
+#include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLibrary>
+#include <QPointer>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSlider>
+#include <QUrl>
+#include <QUrlQuery>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#ifdef Q_OS_WIN
+#    include <Windows.h>
+#endif
+
+namespace {
+
+using namespace Qt::Literals::StringLiterals;
+
+// ---------------------------------------------------------------------------
+// The parts of libmpv's C API the player uses. libmpv is loaded when the
+// first player opens, so Chillerino still starts (without a player) if the
+// DLL is missing.
+
+enum MpvFormat : int {
+    MPV_FORMAT_FLAG = 3,
+    MPV_FORMAT_DOUBLE = 5,
+};
+
+enum MpvEventId : int {
+    MPV_EVENT_NONE = 0,
+    MPV_EVENT_SHUTDOWN = 1,
+    MPV_EVENT_END_FILE = 7,
+    MPV_EVENT_FILE_LOADED = 8,
+};
+
+enum MpvEndFileReason : int {
+    MPV_END_FILE_REASON_EOF = 0,
+    MPV_END_FILE_REASON_STOP = 2,
+    MPV_END_FILE_REASON_QUIT = 3,
+    MPV_END_FILE_REASON_ERROR = 4,
+};
+
+struct MpvEvent {
+    int eventId;
+    int error;
+    std::uint64_t replyUserdata;
+    void *data;
+};
+
+struct MpvEventEndFile {
+    int reason;
+    int error;
+};
+
+struct MpvApi {
+    bool loaded = false;
+    QString error;
+
+    void *(*create)() = nullptr;
+    int (*initialize)(void *) = nullptr;
+    void (*terminateDestroy)(void *) = nullptr;
+    int (*setOptionString)(void *, const char *, const char *) = nullptr;
+    int (*commandFn)(void *, const char **) = nullptr;
+    int (*setProperty)(void *, const char *, int, void *) = nullptr;
+    int (*getProperty)(void *, const char *, int, void *) = nullptr;
+    MpvEvent *(*waitEvent)(void *, double) = nullptr;
+};
+
+MpvApi &mpv()
+{
+    static MpvApi api = [] {
+        MpvApi a;
+        const auto dir = QCoreApplication::applicationDirPath();
+        QLibrary *library = nullptr;
+        for (const auto &name : {u"libmpv-2"_s, u"mpv-2"_s, u"mpv-1"_s})
+        {
+            auto *candidate = new QLibrary(QDir(dir).filePath(name));
+            if (candidate->load())
+            {
+                library = candidate;
+                break;
+            }
+            delete candidate;
+        }
+        if (library == nullptr)
+        {
+            a.error = u"The stream player needs libmpv-2.dll next to "
+                      u"Chillerino.exe. It comes with the builds on your "
+                      u"release page."_s;
+            return a;
+        }
+        const auto resolve = [library](const char *symbol) {
+            return library->resolve(symbol);
+        };
+        a.create = reinterpret_cast<decltype(a.create)>(resolve("mpv_create"));
+        a.initialize =
+            reinterpret_cast<decltype(a.initialize)>(resolve("mpv_initialize"));
+        a.terminateDestroy = reinterpret_cast<decltype(a.terminateDestroy)>(
+            resolve("mpv_terminate_destroy"));
+        a.setOptionString = reinterpret_cast<decltype(a.setOptionString)>(
+            resolve("mpv_set_option_string"));
+        a.commandFn =
+            reinterpret_cast<decltype(a.commandFn)>(resolve("mpv_command"));
+        a.setProperty = reinterpret_cast<decltype(a.setProperty)>(
+            resolve("mpv_set_property"));
+        a.getProperty = reinterpret_cast<decltype(a.getProperty)>(
+            resolve("mpv_get_property"));
+        a.waitEvent =
+            reinterpret_cast<decltype(a.waitEvent)>(resolve("mpv_wait_event"));
+        a.loaded = a.create && a.initialize && a.terminateDestroy &&
+                   a.setOptionString && a.commandFn && a.setProperty &&
+                   a.getProperty && a.waitEvent;
+        if (!a.loaded)
+        {
+            a.error = u"libmpv-2.dll is too old or damaged."_s;
+        }
+        return a;
+    }();
+    return api;
+}
+
+// ---------------------------------------------------------------------------
+
+constexpr auto WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
+constexpr int TICK_MS = 250;
+constexpr int RETRY_MS = 20000;
+
+QHash<QString, QPointer<chatterino::StreamPlayerWindow>> &openPlayers()
+{
+    static QHash<QString, QPointer<chatterino::StreamPlayerWindow>> players;
+    return players;
+}
+
+double settingNumber(const QString &value, double fallback)
+{
+    bool ok = false;
+    const auto number = value.toDouble(&ok);
+    return ok ? number : fallback;
+}
+
+QString attribute(const QString &line, const QString &name)
+{
+    const QRegularExpression pattern(
+        QRegularExpression::escape(name) + uR"(=(?:"([^"]*)"|([^,]*)))"_s);
+    const auto match = pattern.match(line);
+    if (!match.hasMatch())
+    {
+        return {};
+    }
+    return match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
+}
+
+}  // namespace
+
+namespace chatterino {
+
+void StreamPlayerWindow::showFor(const QString &login)
+{
+    const auto key = login.toLower();
+    if (auto existing = openPlayers().value(key))
+    {
+        existing->showNormal();
+        existing->raise();
+        existing->activateWindow();
+        return;
+    }
+    auto *player = new StreamPlayerWindow(key);
+    openPlayers().insert(key, player);
+    player->show();
+    player->applyAlwaysOnTop();
+    player->createPlayer();
+}
+
+StreamPlayerWindow::StreamPlayerWindow(QString login)
+    : QWidget(nullptr, Qt::Window)
+    , login_(std::move(login))
+{
+    this->setAttribute(Qt::WA_DeleteOnClose);
+    this->setWindowTitle(this->login_ + u" - Chillerino player"_s);
+    this->resize(854, 520);
+    this->setMinimumSize(320, 220);
+
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    this->video_ = new QWidget(this);
+    this->video_->setAttribute(Qt::WA_NativeWindow);
+    this->video_->setAttribute(Qt::WA_DontCreateNativeAncestors);
+    this->video_->setAttribute(Qt::WA_OpaquePaintEvent);
+    this->video_->setStyleSheet(u"background: black;"_s);
+    this->video_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    layout->addWidget(this->video_, 1);
+
+    this->status_ = new QLabel(this);
+    this->status_->setAlignment(Qt::AlignCenter);
+    this->status_->setWordWrap(true);
+    this->status_->setContentsMargins(8, 4, 8, 4);
+    layout->addWidget(this->status_);
+
+    auto *bar = new QHBoxLayout;
+    bar->setContentsMargins(6, 4, 6, 4);
+    this->pause_ = new QPushButton(u"Pause"_s, this);
+    this->mute_ = new QPushButton(u"Mute"_s, this);
+    this->mute_->setCheckable(true);
+    this->volume_ = new QSlider(Qt::Horizontal, this);
+    this->volume_->setRange(0, 100);
+    this->volume_->setValue(getSettings()->streamPlayerVolume);
+    this->volume_->setMaximumWidth(110);
+    this->quality_ = new QComboBox(this);
+    this->quality_->setToolTip(u"Quality"_s);
+    this->live_ = new QPushButton(u"Go live"_s, this);
+    this->live_->setToolTip(u"Skip ahead to the newest part of the stream"_s);
+    this->stats_ = new QLabel(this);
+    this->onTop_ = new QCheckBox(u"On top"_s, this);
+    this->onTop_->setChecked(getSettings()->streamPlayerAlwaysOnTop);
+    this->onTop_->setToolTip(u"Keep this window above other windows"_s);
+    this->fullscreen_ = new QPushButton(u"Fullscreen"_s, this);
+    this->fullscreen_->setToolTip(u"Fullscreen (F, Esc to leave)"_s);
+    bar->addWidget(this->pause_);
+    bar->addWidget(this->mute_);
+    bar->addWidget(this->volume_);
+    bar->addWidget(this->quality_);
+    bar->addWidget(this->live_);
+    bar->addWidget(this->stats_, 1);
+    bar->addWidget(this->onTop_);
+    bar->addWidget(this->fullscreen_);
+    layout->addLayout(bar);
+
+    QObject::connect(this->pause_, &QPushButton::clicked, this, [this] {
+        const bool paused = this->pause_->text() == u"Pause"_s;
+        this->setFlag("pause", paused);
+        this->pause_->setText(paused ? u"Play"_s : u"Pause"_s);
+    });
+    QObject::connect(this->mute_, &QPushButton::toggled, this,
+                     [this](bool muted) {
+                         this->setFlag("mute", muted);
+                         this->mute_->setText(muted ? u"Unmute"_s : u"Mute"_s);
+                     });
+    QObject::connect(this->volume_, &QSlider::valueChanged, this,
+                     [this](int value) {
+                         this->setDouble("volume", value);
+                         getSettings()->streamPlayerVolume = value;
+                     });
+    QObject::connect(this->quality_, &QComboBox::activated, this,
+                     [this](int index) {
+                         this->playVariant(index);
+                     });
+    QObject::connect(this->live_, &QPushButton::clicked, this, [this] {
+        const auto buffered = this->getDouble("demuxer-cache-duration", 0);
+        const auto target =
+            settingNumber(getSettings()->streamPlayerTargetBuffer, 1.5);
+        if (buffered > target)
+        {
+            this->command(
+                {u"seek"_s, QString::number(buffered - target), u"relative"_s});
+        }
+        this->setFlag("pause", false);
+        this->pause_->setText(u"Pause"_s);
+    });
+    QObject::connect(this->onTop_, &QCheckBox::toggled, this, [this](bool on) {
+        getSettings()->streamPlayerAlwaysOnTop = on;
+        this->applyAlwaysOnTop();
+    });
+    QObject::connect(this->fullscreen_, &QPushButton::clicked, this, [this] {
+        this->isFullScreen() ? this->showNormal() : this->showFullScreen();
+    });
+
+    this->ticker_.setInterval(TICK_MS);
+    QObject::connect(&this->ticker_, &QTimer::timeout, this, [this] {
+        this->tick();
+    });
+    this->retry_.setSingleShot(true);
+    QObject::connect(&this->retry_, &QTimer::timeout, this, [this] {
+        this->startStream();
+    });
+}
+
+StreamPlayerWindow::~StreamPlayerWindow()
+{
+    openPlayers().remove(this->login_);
+    if (this->mpv_ != nullptr)
+    {
+        mpv().terminateDestroy(this->mpv_);
+        this->mpv_ = nullptr;
+    }
+}
+
+void StreamPlayerWindow::closeEvent(QCloseEvent *event)
+{
+    this->ticker_.stop();
+    this->retry_.stop();
+    QWidget::closeEvent(event);
+}
+
+void StreamPlayerWindow::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_F)
+    {
+        this->isFullScreen() ? this->showNormal() : this->showFullScreen();
+        return;
+    }
+    if (event->key() == Qt::Key_Escape && this->isFullScreen())
+    {
+        this->showNormal();
+        return;
+    }
+    if (event->key() == Qt::Key_Space)
+    {
+        this->pause_->click();
+        return;
+    }
+    if (event->key() == Qt::Key_M)
+    {
+        this->mute_->toggle();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+void StreamPlayerWindow::createPlayer()
+{
+    auto &api = mpv();
+    if (!api.loaded)
+    {
+        this->setStatus(api.error);
+        return;
+    }
+
+    this->mpv_ = api.create();
+    if (this->mpv_ == nullptr)
+    {
+        this->setStatus(u"The video player couldn't start."_s);
+        return;
+    }
+
+    const auto set = [this, &api](const char *name, const QString &value) {
+        api.setOptionString(this->mpv_, name, value.toUtf8().constData());
+    };
+    // Draw into our window
+    set("wid", QString::number(static_cast<qint64>(this->video_->winId())));
+    set("terminal", u"no"_s);
+    set("msg-level", u"all=no"_s);
+    set("ytdl", u"no"_s);
+    set("idle", u"yes"_s);
+    set("input-default-bindings", u"no"_s);
+    set("input-vo-keyboard", u"no"_s);
+    set("input-cursor", u"no"_s);
+    set("cursor-autohide", u"no"_s);
+    set("osc", u"no"_s);
+    set("hwdec", u"auto-safe"_s);
+    set("keep-open", u"no"_s);
+    set("cache", u"yes"_s);
+    set("demuxer-max-bytes", u"64MiB"_s);
+    set("audio-pitch-correction", u"yes"_s);
+    set("user-agent", u"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                      u"AppleWebKit/537.36 (KHTML, like Gecko) "
+                      u"Chrome/126.0.0.0 Safari/537.36"_s);
+    set("volume", QString::number(getSettings()->streamPlayerVolume.getValue()));
+    if (getSettings()->streamPlayerLowLatencyStart)
+    {
+        // Start at the newest part of the stream, not a few segments back
+        set("demuxer-lavf-o", u"live_start_index=-1"_s);
+    }
+
+    if (api.initialize(this->mpv_) < 0)
+    {
+        api.terminateDestroy(this->mpv_);
+        this->mpv_ = nullptr;
+        this->setStatus(u"The video player couldn't start."_s);
+        return;
+    }
+
+    this->ticker_.start();
+    this->startStream();
+}
+
+void StreamPlayerWindow::startStream()
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    const auto generation = ++this->generation_;
+    this->setStatus(u"Connecting to "_s + this->login_ + u"..."_s);
+
+    QJsonObject variables{
+        {"login", this->login_},
+        {"isLive", true},
+        {"isVod", false},
+        {"vodID", ""},
+        {"playerType", "site"},
+    };
+    const QJsonObject payload{
+        {"operationName", "PlaybackAccessToken_Template"},
+        {"query",
+         "query PlaybackAccessToken_Template($login: String!, $isLive: "
+         "Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) { "
+         "streamPlaybackAccessToken(channelName: $login, params: {platform: "
+         "\"web\", playerBackend: \"mediaplayer\", playerType: $playerType}) "
+         "@include(if: $isLive) { value signature __typename } "
+         "videoPlaybackAccessToken(id: $vodID, params: {platform: \"web\", "
+         "playerBackend: \"mediaplayer\", playerType: $playerType}) "
+         "@include(if: $isVod) { value signature __typename } }"},
+        {"variables", variables},
+    };
+
+    // With a Twitch device login (Settings > Chillerino), Turbo and
+    // subscriptions apply as they would on the site
+    const auto auth = MoltorinoAuth::resolveSelectedUserToken(nullptr);
+    auto request = NetworkRequest(u"https://gql.twitch.tv/gql"_s,
+                                  NetworkRequestType::Post)
+                       .caller(this)
+                       .timeout(15000)
+                       .json(payload);
+    if (auth.hasToken() && !auth.clientId.isEmpty())
+    {
+        request = std::move(request)
+                      .header("Client-Id", auth.clientId)
+                      .header("Authorization", u"OAuth "_s + auth.token);
+    }
+    else
+    {
+        request = std::move(request).header("Client-Id", WEB_CLIENT_ID);
+    }
+
+    std::move(request)
+        .onSuccess([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            const auto token = result.parseJson()
+                                   .value("data")
+                                   .toObject()
+                                   .value("streamPlaybackAccessToken")
+                                   .toObject();
+            const auto value = token.value("value").toString();
+            const auto signature = token.value("signature").toString();
+            if (value.isEmpty() || signature.isEmpty())
+            {
+                this->retryLater(u"Twitch didn't allow playing "_s +
+                                 this->login_ + u". Trying again soon."_s);
+                return;
+            }
+            this->loadPlaylist(value, signature);
+        })
+        .onError([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            this->retryLater(u"Couldn't reach Twitch ("_s +
+                             result.formatError() +
+                             u"). Trying again soon."_s);
+        })
+        .execute();
+}
+
+void StreamPlayerWindow::loadPlaylist(const QString &token,
+                                      const QString &signature)
+{
+    QUrl url(u"https://usher.ttvnw.net/api/channel/hls/"_s + this->login_ +
+             u".m3u8"_s);
+    url.setQuery(QUrlQuery{
+        {u"player"_s, u"twitchweb"_s},
+        {u"p"_s, QString::number(QRandomGenerator::global()->bounded(999999))},
+        {u"type"_s, u"any"_s},
+        {u"allow_source"_s, u"true"_s},
+        {u"allow_audio_only"_s, u"true"_s},
+        {u"allow_spectre"_s, u"false"_s},
+        {u"fast_bread"_s, u"true"_s},
+        {u"playlist_include_framerate"_s, u"true"_s},
+        {u"supported_codecs"_s, u"h264"_s},
+        {u"sig"_s, signature},
+        {u"token"_s, token},
+    });
+
+    const auto generation = this->generation_;
+    NetworkRequest(url)
+        .caller(this)
+        .timeout(15000)
+        .onSuccess([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            // Read the list of qualities
+            const auto lines = QString::fromUtf8(result.getData())
+                                   .split(u'\n', Qt::SkipEmptyParts);
+            QHash<QString, QString> groupNames;
+            QVector<Variant> variants;
+            QString pendingGroup;
+            for (const auto &raw : lines)
+            {
+                const auto line = raw.trimmed();
+                if (line.startsWith(u"#EXT-X-MEDIA:"_s))
+                {
+                    groupNames.insert(attribute(line, u"GROUP-ID"_s),
+                                      attribute(line, u"NAME"_s));
+                }
+                else if (line.startsWith(u"#EXT-X-STREAM-INF:"_s))
+                {
+                    pendingGroup = attribute(line, u"VIDEO"_s);
+                }
+                else if (!line.startsWith(u'#') && !pendingGroup.isNull())
+                {
+                    const auto name = groupNames.value(pendingGroup,
+                                                       pendingGroup);
+                    variants.push_back({
+                        .name = name == u"audio_only"_s ? u"Audio only"_s
+                                                        : name,
+                        .group = pendingGroup,
+                        .url = line,
+                    });
+                    pendingGroup = QString();
+                }
+            }
+            if (variants.isEmpty())
+            {
+                this->retryLater(this->login_ +
+                                 u" isn't live right now. Checking again "
+                                 u"every 20 seconds."_s);
+                return;
+            }
+            this->variants_ = variants;
+            this->quality_->clear();
+            for (const auto &variant : std::as_const(this->variants_))
+            {
+                this->quality_->addItem(variant.name);
+            }
+
+            // Pick the saved quality, or the closest one below it
+            const auto wanted = getSettings()->streamPlayerQuality.getValue();
+            int chosen = 0;
+            if (wanted == u"audio"_s)
+            {
+                for (int i = 0; i < this->variants_.size(); ++i)
+                {
+                    if (this->variants_.at(i).group == u"audio_only"_s)
+                    {
+                        chosen = i;
+                    }
+                }
+            }
+            else if (wanted != u"source"_s)
+            {
+                const int wantedHeight = wanted.left(wanted.indexOf(u'p'))
+                                             .toInt();
+                int bestHeight = -1;
+                for (int i = 0; i < this->variants_.size(); ++i)
+                {
+                    const auto &name = this->variants_.at(i).name;
+                    const int height = name.left(name.indexOf(u'p')).toInt();
+                    if (height > 0 && height <= wantedHeight &&
+                        height > bestHeight)
+                    {
+                        bestHeight = height;
+                        chosen = i;
+                    }
+                }
+            }
+            this->playVariant(chosen);
+        })
+        .onError([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            if (result.status().value_or(0) == 404)
+            {
+                this->retryLater(this->login_ +
+                                 u" isn't live right now. Checking again "
+                                 u"every 20 seconds."_s);
+                return;
+            }
+            this->retryLater(u"Couldn't load the stream ("_s +
+                             result.formatError() +
+                             u"). Trying again soon."_s);
+        })
+        .execute();
+}
+
+void StreamPlayerWindow::playVariant(int index)
+{
+    if (this->mpv_ == nullptr || index < 0 || index >= this->variants_.size())
+    {
+        return;
+    }
+    this->currentVariant_ = index;
+    this->quality_->setCurrentIndex(index);
+    this->catchingUp_ = false;
+    this->currentSpeed_ = 1.0;
+    this->setDouble("speed", 1.0);
+    this->command({u"loadfile"_s, this->variants_.at(index).url});
+    this->setFlag("pause", false);
+    this->pause_->setText(u"Pause"_s);
+    this->setStatus(u"Loading "_s + this->variants_.at(index).name + u"..."_s);
+}
+
+void StreamPlayerWindow::retryLater(const QString &status)
+{
+    this->setStatus(status);
+    this->retry_.start(RETRY_MS);
+}
+
+void StreamPlayerWindow::tick()
+{
+    this->handleEvents();
+    if (this->mpv_ == nullptr || this->currentVariant_ < 0)
+    {
+        return;
+    }
+
+    const auto buffered = this->getDouble("demuxer-cache-duration", -1);
+    if (buffered >= 0)
+    {
+        this->reduceLatency(buffered);
+    }
+
+    if (getSettings()->streamPlayerShowStats && buffered >= 0)
+    {
+        this->stats_->setText(
+            u"Buffer %1s · %2x"_s.arg(buffered, 0, 'f', 1)
+                .arg(this->currentSpeed_, 0, 'f', 2));
+        this->stats_->setToolTip(
+            u"How many seconds of video are waiting to be played, and the "
+            u"current playback speed. The latency reducer speeds playback up "
+            u"a little while the buffer is above your target."_s);
+    }
+    else
+    {
+        this->stats_->clear();
+    }
+}
+
+void StreamPlayerWindow::handleEvents()
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    auto &api = mpv();
+    while (true)
+    {
+        auto *event = api.waitEvent(this->mpv_, 0);
+        if (event == nullptr || event->eventId == MPV_EVENT_NONE)
+        {
+            return;
+        }
+        switch (event->eventId)
+        {
+            case MPV_EVENT_FILE_LOADED:
+                this->setStatus({});
+                break;
+            case MPV_EVENT_END_FILE: {
+                const auto *endFile =
+                    static_cast<const MpvEventEndFile *>(event->data);
+                if (endFile != nullptr &&
+                    (endFile->reason == MPV_END_FILE_REASON_EOF ||
+                     endFile->reason == MPV_END_FILE_REASON_ERROR))
+                {
+                    // The stream ended, dropped or the link expired
+                    this->currentVariant_ = -1;
+                    this->retryLater(u"The stream stopped. Reconnecting..."_s);
+                    this->retry_.start(3000);
+                }
+                break;
+            }
+            case MPV_EVENT_SHUTDOWN:
+                return;
+            default:
+                break;
+        }
+    }
+}
+
+void StreamPlayerWindow::reduceLatency(double buffered)
+{
+    auto *settings = getSettings();
+    if (!settings->streamPlayerLatencyReducer ||
+        this->pause_->text() != u"Pause"_s)
+    {
+        if (this->currentSpeed_ != 1.0)
+        {
+            this->currentSpeed_ = 1.0;
+            this->setDouble("speed", 1.0);
+        }
+        this->catchingUp_ = false;
+        return;
+    }
+
+    const auto target = settingNumber(settings->streamPlayerTargetBuffer, 1.5);
+    const auto maxSpeed = std::clamp(
+        settingNumber(settings->streamPlayerMaxSpeed, 1.10), 1.01, 2.0);
+    const auto jumpBehind = settingNumber(settings->streamPlayerJumpBehind, 10);
+
+    // Far behind: skip ahead instead of speeding up for ages
+    if (jumpBehind > 0 && buffered > jumpBehind &&
+        (!this->lastJump_.isValid() || this->lastJump_.elapsed() > 5000))
+    {
+        this->command(
+            {u"seek"_s, QString::number(buffered - target), u"relative"_s});
+        this->lastJump_.start();
+        return;
+    }
+
+    // Start catching up a little above the target, stop once it's reached,
+    // so the speed doesn't flick on and off
+    if (!this->catchingUp_ && buffered > target + 0.5)
+    {
+        this->catchingUp_ = true;
+    }
+    else if (this->catchingUp_ && buffered <= target)
+    {
+        this->catchingUp_ = false;
+    }
+
+    double speed = 1.0;
+    if (this->catchingUp_)
+    {
+        // A little faster the further behind it is
+        speed = std::clamp(1.03 + (buffered - target) * 0.03, 1.02, maxSpeed);
+    }
+    if (std::abs(speed - this->currentSpeed_) >= 0.005)
+    {
+        this->currentSpeed_ = speed;
+        this->setDouble("speed", speed);
+    }
+}
+
+void StreamPlayerWindow::setStatus(const QString &text)
+{
+    this->status_->setText(text);
+    this->status_->setVisible(!text.isEmpty());
+}
+
+void StreamPlayerWindow::applyAlwaysOnTop()
+{
+#ifdef Q_OS_WIN
+    // Changed through Windows directly: changing Qt's window flags would
+    // rebuild the window and cut off the video
+    ::SetWindowPos(reinterpret_cast<HWND>(this->winId()),
+                   this->onTop_->isChecked() ? HWND_TOPMOST : HWND_NOTOPMOST,
+                   0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
+}
+
+void StreamPlayerWindow::command(const QStringList &args)
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    std::vector<QByteArray> storage;
+    storage.reserve(args.size());
+    std::vector<const char *> pointers;
+    for (const auto &arg : args)
+    {
+        storage.push_back(arg.toUtf8());
+        pointers.push_back(storage.back().constData());
+    }
+    pointers.push_back(nullptr);
+    mpv().commandFn(this->mpv_, pointers.data());
+}
+
+void StreamPlayerWindow::setFlag(const char *name, bool value)
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    int flag = value ? 1 : 0;
+    mpv().setProperty(this->mpv_, name, MPV_FORMAT_FLAG, &flag);
+}
+
+void StreamPlayerWindow::setDouble(const char *name, double value)
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    mpv().setProperty(this->mpv_, name, MPV_FORMAT_DOUBLE, &value);
+}
+
+double StreamPlayerWindow::getDouble(const char *name, double fallback) const
+{
+    if (this->mpv_ == nullptr)
+    {
+        return fallback;
+    }
+    double value = 0;
+    if (mpv().getProperty(this->mpv_, name, MPV_FORMAT_DOUBLE, &value) < 0)
+    {
+        return fallback;
+    }
+    return value;
+}
+
+namespace commands {
+
+QString openStreamPlayer(const CommandContext &ctx)
+{
+    QString login;
+    if (ctx.words.size() >= 2)
+    {
+        login = ctx.words.at(1);
+        stripChannelName(login);
+        while (login.startsWith(u'@'))
+        {
+            login.remove(0, 1);
+        }
+    }
+    else if (ctx.twitchChannel != nullptr)
+    {
+        login = ctx.twitchChannel->getName();
+    }
+
+    static const QRegularExpression valid(u"^[a-zA-Z0-9_]{1,25}$"_s);
+    if (!valid.match(login).hasMatch())
+    {
+        if (ctx.channel)
+        {
+            ctx.channel->addSystemMessage(
+                u"Usage: /player [channel] - Watch a Twitch stream in "
+                u"Chillerino's player. Without a name, plays this chat's "
+                u"channel."_s);
+        }
+        return {};
+    }
+    StreamPlayerWindow::showFor(login);
+    return {};
+}
+
+}  // namespace commands
+
+}  // namespace chatterino

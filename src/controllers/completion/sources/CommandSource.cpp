@@ -97,6 +97,7 @@ QString commandUsage(const QString &command)
         {"/nuke", "<text> <timeout duration|ban|delete> <range> [reason]"},
         {"/openurl", "<url> [--incognito|--no-incognito]"},
         {"/pin", "<messageid/message/username>"},
+        {"/player", "[channel]"},
         {"/poll", ""},
         {"/popout", "[channel]"},
         {"/popup", "[channel]"},
