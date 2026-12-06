@@ -16,6 +16,7 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -26,6 +27,9 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <utility>
 
 namespace chatterino {
 
@@ -51,6 +55,56 @@ bool &checkedOnce()
 {
     static bool checked = false;
     return checked;
+}
+
+/// How many checks in a row a channel has been offline since it was live.
+/// A tab only closes after two, so a stream that drops for a moment doesn't
+/// lose its tab.
+QHash<QString, int> &offlineChecks()
+{
+    static QHash<QString, int> checks;
+    return checks;
+}
+
+bool closesWhenOffline(const QString &login)
+{
+    for (const auto &name : getSettings()->solrinoAutoCloseChannels.getValue())
+    {
+        if (name.trimmed().compare(login, Qt::CaseInsensitive) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Closes tabs in the main window that only show this channel. Tabs that
+/// also show other channels are left alone.
+void closeTabs(const QString &login)
+{
+    auto &notebook = getApp()->getWindows()->getMainWindow().getNotebook();
+    for (int i = notebook.getPageCount() - 1; i >= 0; --i)
+    {
+        auto *page = dynamic_cast<SplitContainer *>(notebook.getPageAt(i));
+        if (page == nullptr)
+        {
+            continue;
+        }
+        const auto splits = page->getSplits();
+        const bool onlyThisChannel =
+            !splits.empty() &&
+            std::ranges::all_of(splits, [&login](Split *split) {
+                const auto channel = split->getChannel();
+                return channel != nullptr &&
+                       channel->getType() == Channel::Type::Twitch &&
+                       channel->getName().compare(login,
+                                                  Qt::CaseInsensitive) == 0;
+            });
+        if (onlyThisChannel && notebook.getPageCount() > 1)
+        {
+            notebook.removePage(page);
+        }
+    }
 }
 
 QStringList chosenChannels()
@@ -129,6 +183,29 @@ void check()
                         QUrl(QStringLiteral("https://www.twitch.tv/") + login));
                 }
             }
+            for (const auto &login : std::as_const(live))
+            {
+                offlineChecks().remove(login);
+            }
+            // Went offline: close its tab if asked to, after two checks
+            for (const auto &login : wasLive())
+            {
+                if (live.contains(login))
+                {
+                    continue;
+                }
+                if (++offlineChecks()[login] >= 2)
+                {
+                    offlineChecks().remove(login);
+                    if (closesWhenOffline(login))
+                    {
+                        closeTabs(login);
+                    }
+                    continue;
+                }
+                // Still counts as live until the second check
+                live.insert(login);
+            }
             wasLive() = live;
             checkedOnce() = true;
         },
@@ -163,7 +240,8 @@ void showSolrinoAutoOpenDialog(QWidget *parent)
     auto *intro = new QLabel(QStringLiteral(
         "When one of these Twitch channels goes live, Chillerino opens a tab for "
         "it, so you never miss a stream. If the tab is already open, nothing "
-        "changes. Checked every minute while Chillerino is open."));
+        "changes. Checked every minute while Chillerino is open.\n\n"
+        "Tick a channel to also close its tab when the stream ends."));
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -177,9 +255,16 @@ void showSolrinoAutoOpenDialog(QWidget *parent)
 
     auto *list = new QListWidget();
     list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    const auto addItem = [list](const QString &login, bool closeWhenOffline) {
+        auto *item = new QListWidgetItem(login, list);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(closeWhenOffline ? Qt::Checked : Qt::Unchecked);
+        item->setToolTip(QStringLiteral(
+            "Ticked: close this channel's tab when it goes offline"));
+    };
     for (const auto &login : chosenChannels())
     {
-        list->addItem(login);
+        addItem(login, closesWhenOffline(login));
     }
     layout->addWidget(list, 1);
 
@@ -199,7 +284,7 @@ void showSolrinoAutoOpenDialog(QWidget *parent)
         new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout->addWidget(buttons);
 
-    const auto addName = [input, list] {
+    const auto addName = [input, list, addItem] {
         // Takes "name", "@name" or a twitch.tv link
         auto name = input->text().trimmed().toLower();
         name.remove(QRegularExpression(
@@ -214,7 +299,7 @@ void showSolrinoAutoOpenDialog(QWidget *parent)
         {
             return;
         }
-        list->addItem(name);
+        addItem(name, false);
         input->clear();
     };
     QObject::connect(add, &QPushButton::clicked, dialog, addName);
@@ -227,11 +312,18 @@ void showSolrinoAutoOpenDialog(QWidget *parent)
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog,
                      [dialog, list, jump, browser] {
                          QStringList channels;
+                         QStringList closing;
                          for (int i = 0; i < list->count(); ++i)
                          {
-                             channels.push_back(list->item(i)->text());
+                             const auto *item = list->item(i);
+                             channels.push_back(item->text());
+                             if (item->checkState() == Qt::Checked)
+                             {
+                                 closing.push_back(item->text());
+                             }
                          }
                          getSettings()->solrinoAutoOpenChannels = channels;
+                         getSettings()->solrinoAutoCloseChannels = closing;
                          getSettings()->solrinoAutoOpenSwitch =
                              jump->isChecked();
                          getSettings()->solrinoAutoOpenBrowser =

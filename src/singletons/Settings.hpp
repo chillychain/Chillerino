@@ -1328,6 +1328,9 @@ public:
     /// Twitch channels to open a tab for when they go live
     ChatterinoSetting<QStringList> solrinoAutoOpenChannels = {"/chillerino/autoOpen/channels", {}};
     BoolSetting solrinoAutoOpenSwitch{"/chillerino/autoOpen/switch", false};
+    /// Channels from the list above whose tab closes when they go offline
+    ChatterinoSetting<QStringList> solrinoAutoCloseChannels = {
+        "/chillerino/autoOpen/closeWhenOffline", {}};
     /// Sends a shoutout command when someone raids a channel you moderate
     BoolSetting solrinoAutoShoutoutRaids{"/chillerino/raids/autoShoutout", false};
     ChatterinoSetting<QStringList> solrinoChannelSounds = {

@@ -13,9 +13,38 @@
 #include "providers/twitch/TwitchChannel.hpp"
 #include "util/Twitch.hpp"
 
+#include <QRegularExpression>
+#include <QStringBuilder>
+
 namespace {
 
 using namespace chatterino;
+using namespace Qt::Literals::StringLiterals;
+
+/// Chillerino: the username after the command. Copes with names pasted with
+/// odd spaces or invisible characters, and with a leading @.
+QString targetName(const CommandContext &ctx)
+{
+    auto text = ctx.rawText;
+    // Twitch's "send the same message again" marker and other invisible bits
+    text.remove(QString::fromUtf16(u"\U000E0000"));
+    static const QRegularExpression invisible(
+        QStringLiteral("[\\x{200B}-\\x{200D}\\x{2060}\\x{FEFF}]"));
+    text.remove(invisible);
+    static const QRegularExpression spaces(QStringLiteral("[\\s\\x{00A0}]+"));
+    const auto parts = text.split(spaces, Qt::SkipEmptyParts);
+    if (parts.size() < 2)
+    {
+        return {};
+    }
+    auto name = parts.at(1);
+    stripChannelName(name);
+    while (name.startsWith(u'@'))
+    {
+        name.remove(0, 1);
+    }
+    return name;
+}
 
 void addSuspiciousTreatment(const CommandContext &ctx, const QString &command,
                             const QString &usage, bool restrict)
@@ -36,7 +65,8 @@ void addSuspiciousTreatment(const CommandContext &ctx, const QString &command,
         return;
     }
 
-    if (ctx.words.size() < 2)
+    const auto target = targetName(ctx);
+    if (target.isEmpty())
     {
         ctx.channel->addSystemMessage(usage);
         return;
@@ -52,15 +82,17 @@ void addSuspiciousTreatment(const CommandContext &ctx, const QString &command,
 
     auto roomId = ctx.twitchChannel->roomId();
     auto modId = currentUser->getUserId();
-    auto target = ctx.words.at(1);
-    stripChannelName(target);
     getHelix()->getUserByName(
         target,
         [chan{ctx.channel}, roomId, modId, command, restrict](const auto &u) {
             getHelix()->addSuspiciousUser(
                 roomId, modId, u.id, restrict,
-                [] {
-
+                [chan, restrict, name = u.displayName] {
+                    chan->addSystemMessage(
+                        (restrict ? u"Restricted "_s : u"Monitored "_s) %
+                        name %
+                        (restrict ? u". Only mods can see their messages."_s
+                                  : u". Their messages show a \"Monitored\" label to mods."_s));
                 },
                 [chan, command](const auto &err) {
                     chan->addSystemMessage("Failed to " % command % " user - " %
@@ -91,7 +123,8 @@ void removeSuspiciousTreatment(const CommandContext &ctx,
         return;
     }
 
-    if (ctx.words.size() < 2)
+    const auto target = targetName(ctx);
+    if (target.isEmpty())
     {
         ctx.channel->addSystemMessage(usage);
         return;
@@ -107,15 +140,14 @@ void removeSuspiciousTreatment(const CommandContext &ctx,
 
     auto roomId = ctx.twitchChannel->roomId();
     auto modId = currentUser->getUserId();
-    auto target = ctx.words.at(1);
-    stripChannelName(target);
     getHelix()->getUserByName(
         target,
         [chan{ctx.channel}, roomId, modId, command](const auto &user) {
             getHelix()->removeSuspiciousUser(
                 roomId, modId, user.id,
-                [] {
-
+                [chan, name = user.displayName] {
+                    chan->addSystemMessage(u"Removed low trust from "_s %
+                                           name % u"."_s);
                 },
                 [chan, command](const auto &err) {
                     chan->addSystemMessage("Failed to " % command % " user - " %

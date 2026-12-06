@@ -24,6 +24,7 @@
 #include "controllers/commands/builtin/twitch/GetFounders.hpp"
 #include "controllers/commands/builtin/twitch/GetVIPs.hpp"
 #include "controllers/commands/builtin/twitch/LowTrust.hpp"
+#include "widgets/dialogs/ClipBrowser.hpp"
 #include "controllers/commands/builtin/twitch/ModVipActions.hpp"
 #include "controllers/commands/builtin/twitch/Nuke.hpp"
 #include "controllers/commands/builtin/twitch/Pin.hpp"
@@ -701,6 +702,7 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/spam", &commands::sendSpam);
     this->registerCommand("/pyramid", &commands::sendPyramid);
     this->registerCommand("/nuke", &commands::sendNuke);
+    this->registerCommand("/clips", &commands::openClipBrowser);
 
     this->registerCommand("/poll", &commands::createPoll);
     this->registerCommand("/redeem", &commands::openChannelPointRewards);

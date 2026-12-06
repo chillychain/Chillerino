@@ -51,6 +51,8 @@ struct KickPrivateChannelInfo {
     std::vector<KickPrivateChannelSubBadge> subBadges;
     std::optional<bool> isLive;
     QString streamTitle;
+    /// Chillerino: the profile banner, for usercards (may be empty)
+    QString bannerUrl;
 };
 
 struct KickPrivateUserInChannelInfo {

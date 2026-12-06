@@ -1006,6 +1006,8 @@ set(SOURCE_FILES
         widgets/dialogs/PredictionDialog.hpp
         widgets/dialogs/ChannelEventsPopup.cpp
         widgets/dialogs/ChannelEventsPopup.hpp
+        widgets/dialogs/ClipBrowser.cpp
+        widgets/dialogs/ClipBrowser.hpp
         widgets/dialogs/SolrinoEmoteBrowser.cpp
         widgets/dialogs/SolrinoEmoteBrowser.hpp
         widgets/dialogs/SolrinoTools.cpp

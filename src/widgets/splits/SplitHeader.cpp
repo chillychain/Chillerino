@@ -43,6 +43,7 @@
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/ChannelEventsPopup.hpp"
+#include "widgets/dialogs/ClipBrowser.hpp"
 #include "widgets/dialogs/ChannelManagementDialog.hpp"
 #include "widgets/dialogs/ChatAutomationDialog.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -1009,6 +1010,19 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                                         selected, parent);
                                 });
             }
+
+            menu->addAction(
+                "Browse clips...", this->split_,
+                [twitchChannel = std::dynamic_pointer_cast<TwitchChannel>(
+                     selected),
+                 parent = this->split_] {
+                    if (twitchChannel && !twitchChannel->roomId().isEmpty())
+                    {
+                        ClipBrowser::showFor(twitchChannel->getName(),
+                                             twitchChannel->roomId(),
+                                             twitchChannel, parent);
+                    }
+                });
 
             menu->addAction(
                     "Create a clip",

@@ -110,6 +110,8 @@
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QRegularExpression>
 #include <QLabel>
 #include <QGridLayout>
 #include <QGuiApplication>
@@ -5733,6 +5735,8 @@ void UserInfoPopup::updateKickUserData()
         self->helixAvatarUrl_ = channel.user.profilePictureURL.value_or(
             u"https://kick.com/img/default-profile-pictures/default-avatar-2.webp"_s);
         self->updateAvatarUrl();
+        // Chillerino: Kick profile banners too
+        self->loadIvrBanner(channel.bannerUrl);
         self->updateNotes();
 
         self->ui_.nameLabel->setText(channel.user.username);
@@ -6501,6 +6505,77 @@ void UserInfoPopup::loadIvrBanner(const QString &bannerUrl)
 
             this->ui_.ivrBanner->setPixmap(pixmap);
             this->ui_.ivrBanner->show();
+        })
+        .execute();
+}
+
+void UserInfoPopup::loadYouTubeBanner(const QString &channelID)
+{
+    if (this->ui_.ivrBanner == nullptr || channelID.isEmpty() ||
+        !channelID.startsWith(QStringLiteral("UC")))
+    {
+        return;
+    }
+    const auto generation = ++this->ivrBannerRequestGeneration_;
+    NetworkRequest(QStringLiteral("https://www.youtube.com/channel/") +
+                   channelID)
+        .caller(this)
+        .timeout(15000)
+        .maximumResponseSize(16 * 1024 * 1024)
+        .followRedirects(true)
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/126.0.0.0 Safari/537.36")
+        .onSuccess([this, generation](const NetworkResult &result) {
+            if (generation != this->ivrBannerRequestGeneration_)
+            {
+                return;
+            }
+            const auto page = QString::fromUtf8(result.getData());
+            // Newer page layout: a list of sizes, smallest first
+            static const QRegularExpression modern(QStringLiteral(
+                R"re("imageBannerViewModel":\{"image":\{"sources":\[(.*?)\])re"));
+            // Older layout
+            static const QRegularExpression older(QStringLiteral(
+                R"re("banner":\{"thumbnails":\[(.*?)\])re"));
+            static const QRegularExpression urlPattern(
+                QStringLiteral(R"re("url":"((?:[^"\\]|\\.)*)")re"));
+            QString encoded;
+            for (const auto *pattern : {&modern, &older})
+            {
+                const auto match = pattern->match(page);
+                if (!match.hasMatch())
+                {
+                    continue;
+                }
+                auto urls = urlPattern.globalMatch(match.captured(1));
+                while (urls.hasNext())
+                {
+                    // The last one is the biggest
+                    encoded = urls.next().captured(1);
+                }
+                if (!encoded.isEmpty())
+                {
+                    break;
+                }
+            }
+            if (encoded.isEmpty())
+            {
+                return;
+            }
+            // Undo the JSON escaping (like \u0026)
+            const auto decoded =
+                QJsonDocument::fromJson(
+                    (QStringLiteral("[\"") + encoded + QStringLiteral("\"]"))
+                        .toUtf8())
+                    .array()
+                    .at(0)
+                    .toString();
+            auto url = decoded.startsWith(QStringLiteral("//"))
+                           ? QStringLiteral("https:") + decoded
+                           : decoded;
+            this->loadIvrBanner(url);
         })
         .execute();
 }
@@ -7950,6 +8025,7 @@ void UserInfoPopup::setYouTubeData(const MessagePtr &message,
     this->isYouTube_ = true;
     this->isTikTok_ = false;
     this->isKick_ = false;
+    this->loadYouTubeBanner(selectedAuthor.channelId);
     this->identityUserColor_ = {};
     this->messageUserColor_ = {};
     this->apiUserColor_ = {};

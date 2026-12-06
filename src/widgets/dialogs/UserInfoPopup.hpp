@@ -171,6 +171,8 @@ private:
     void setFollowage(const QDateTime &followedAt);
     void updateUsercardColor();
     void loadIvrBanner(const QString &bannerUrl);
+    /// Chillerino: finds a YouTube channel's banner on its page, then shows it
+    void loadYouTubeBanner(const QString &channelID);
     void applyIvrUserProfile(const IvrUserProfile &profile);
     void updateIdentityStripVisibility();
     void refreshIdentityBadges();
