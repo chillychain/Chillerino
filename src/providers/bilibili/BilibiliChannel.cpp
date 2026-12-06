@@ -544,6 +544,11 @@ const QString &BilibiliChannel::getDisplayName() const
     return this->displayName_;
 }
 
+const QString &BilibiliChannel::getLocalizedName() const
+{
+    return this->displayName_;
+}
+
 bool BilibiliChannel::isLive() const
 {
     return this->live_;
@@ -1063,6 +1068,9 @@ void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
     builder->searchText = name + u' ' + uidText + u": "_s + label + u' ' + text;
     builder->flags.set(MessageFlag::InvalidReplyTarget);
 
+    builder
+        .emplace<ChannelNameElement>(u'#' + this->displayName_)
+        ->setLink({Link::JumpToChannel, u":bilibili:"_s + this->getName()});
     builder.emplace<TimestampElement>(builder->serverReceivedTime.time());
     if (!event && !label.isEmpty())
     {

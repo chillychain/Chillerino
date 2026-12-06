@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "controllers/highlights/BadgeHighlightModel.hpp"
 #include "controllers/highlights/ChattyHighlightImport.hpp"
+#include "controllers/highlights/FilterHighlights.hpp"
 #include "controllers/highlights/HighlightBadge.hpp"
 #include "controllers/highlights/HighlightBlacklistModel.hpp"
 #include "controllers/highlights/HighlightBlacklistUser.hpp"
@@ -15,6 +16,7 @@
 #include "controllers/highlights/HighlightPhrase.hpp"
 #include "controllers/highlights/HighlightWordList.hpp"
 #include "controllers/highlights/UserHighlightModel.hpp"
+#include "controllers/filters/lang/Tokenizer.hpp"
 #include "messages/layouts/MessageLayoutElement.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "providers/colors/ColorProvider.hpp"
@@ -93,6 +95,149 @@ constexpr int HIGHLIGHT_PATTERN_MIN_WIDTH = 75;
 constexpr int HIGHLIGHT_MATCH_APPEARANCE_WIDTH = 118;
 constexpr int HIGHLIGHT_APPLIES_IN_WIDTH = 92;
 constexpr int HIGHLIGHT_PAGE_MIN_WIDTH = 835;
+
+/// Chillerino: the Filters tab's table. Like user highlights, minus the
+/// built-in "Your messages" row.
+class FilterHighlightModel : public UserHighlightModel
+{
+public:
+    using UserHighlightModel::UserHighlightModel;
+
+protected:
+    void afterInit() override
+    {
+    }
+
+    void customRowSetData(const std::vector<QStandardItem *> &, int,
+                          const QVariant &, int, int) override
+    {
+    }
+};
+
+/// Chillerino: asks for a highlight pattern, checks it as you type, and
+/// shows whether a sample message would match. `filter` picks between a
+/// regex and a filter expression. Calls `done` with the pattern on OK.
+void askForPattern(QWidget *parent, bool filter,
+                   std::function<void(QString)> done)
+{
+    auto *dialog = new QDialog(parent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(filter ? "Add filter highlight"
+                                  : "Add regex highlight");
+    dialog->setMinimumWidth(480);
+    auto *layout = new QVBoxLayout(dialog);
+
+    auto *intro = new QLabel(
+        filter
+            ? "Highlight messages that match a filter, the same kind used in "
+              "Settings > Filters. Examples:<br>"
+              "<code>author.new_account</code> &nbsp;accounts under 7 days "
+              "old<br>"
+              "<code>author.account_age &lt; 30</code> &nbsp;accounts under a "
+              "month old<br>"
+              "<code>author.live</code> &nbsp;chatters who are live right "
+              "now<br>"
+              "<code>author.subbed &amp;&amp; author.sub_length &gt;= 12</code>"
+            : "Highlight messages that match a regular expression. For "
+              "example <code>\\b(hi|hello)\\b</code> or "
+              "<code>^!\\w+</code>. Ticking \"Case-sensitive\" in the table "
+              "afterwards makes capitals matter.");
+    intro->setWordWrap(true);
+    intro->setTextFormat(Qt::RichText);
+    layout->addWidget(intro);
+
+    auto *pattern = new QLineEdit;
+    pattern->setPlaceholderText(filter ? "author.new_account" : "\\bhello\\b");
+    layout->addWidget(pattern);
+
+    QLineEdit *sample = nullptr;
+    if (!filter)
+    {
+        sample = new QLineEdit;
+        sample->setPlaceholderText("Try it on a message (optional)");
+        layout->addWidget(sample);
+    }
+
+    auto *status = new QLabel;
+    status->setWordWrap(true);
+    layout->addWidget(status);
+
+    if (filter)
+    {
+        QStringList names;
+        for (auto it = filters::VALID_IDENTIFIERS_MAP.begin();
+             it != filters::VALID_IDENTIFIERS_MAP.end(); ++it)
+        {
+            names.push_back(it.key() + " - " + it.value());
+        }
+        auto *help = new QLabel("Things you can check: " + names.join(", "));
+        help->setWordWrap(true);
+        help->setStyleSheet("color: gray");
+        layout->addWidget(help);
+    }
+
+    auto *buttons =
+        new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    layout->addWidget(buttons);
+    auto *ok = buttons->button(QDialogButtonBox::Ok);
+    ok->setEnabled(false);
+
+    auto check = [=] {
+        const auto text = pattern->text().trimmed();
+        if (text.isEmpty())
+        {
+            status->clear();
+            ok->setEnabled(false);
+            return;
+        }
+        if (filter)
+        {
+            QString error;
+            const bool valid = isValidHighlightFilter(text, &error);
+            status->setText(valid ? "Looks good." : "Not a valid filter: " +
+                                                        error);
+            ok->setEnabled(valid);
+            return;
+        }
+        const QRegularExpression regex(
+            text, QRegularExpression::CaseInsensitiveOption |
+                      QRegularExpression::UseUnicodePropertiesOption);
+        if (!regex.isValid())
+        {
+            status->setText("Not a valid regex: " + regex.errorString() +
+                            QString(" (at character %1)")
+                                .arg(regex.patternErrorOffset() + 1));
+            ok->setEnabled(false);
+            return;
+        }
+        ok->setEnabled(true);
+        if (sample && !sample->text().isEmpty())
+        {
+            const auto match = regex.match(sample->text());
+            status->setText(match.hasMatch()
+                                ? "Matches: \"" + match.captured(0) + "\""
+                                : "Valid, but doesn't match that message.");
+        }
+        else
+        {
+            status->setText("Looks good.");
+        }
+    };
+    QObject::connect(pattern, &QLineEdit::textChanged, dialog, check);
+    if (sample)
+    {
+        QObject::connect(sample, &QLineEdit::textChanged, dialog, check);
+    }
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog,
+                     &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog,
+                     [dialog, pattern, done] {
+                         done(pattern->text().trimmed());
+                         dialog->accept();
+                     });
+    dialog->show();
+    pattern->setFocus();
+}
 
 /// The "Ping popup" column is the model's last one. Show it right after
 /// "Show in Mentions", next to the other alert options.
@@ -2267,6 +2412,19 @@ HighlightingPage::HighlightingPage()
                     "highlight",
                     getSettings()->highlightMatchedFragments));
                 auto tools = highlights.emplace<QHBoxLayout>().withoutMargin();
+                auto addRegex =
+                    tools.emplace<QPushButton>("Add regex highlight...");
+                QObject::connect(
+                    addRegex.getElement(), &QPushButton::clicked, this,
+                    [this] {
+                        askForPattern(this, false, [](const QString &text) {
+                            getSettings()->highlightedMessages.append(
+                                HighlightPhrase{
+                                    text, true, true, false, true, false, "",
+                                    *ColorProvider::instance().color(
+                                        ColorType::SelfHighlight)});
+                        });
+                    });
                 auto tester = tools.emplace<QPushButton>("Test highlights...");
                 tools->addStretch(1);
                 QObject::connect(
@@ -2437,6 +2595,68 @@ HighlightingPage::HighlightingPage()
                         "highlighted user", true, true, false, false, false, "",
                         *ColorProvider::instance().color(
                             ColorType::SelfHighlight)});
+                });
+
+                QObject::connect(view->getTableView(), &QTableView::clicked,
+                                 [this, view](const QModelIndex &clicked) {
+                                     this->tableCellClicked(
+                                         clicked, view, HighlightTab::Users);
+                                 });
+            }
+
+            auto filterHighlights = tabs.appendTab(new QVBoxLayout, "Filters");
+            {
+                auto description = filterHighlights.emplace<QLabel>(
+                    "Highlight messages that match a filter instead of words, "
+                    "for example new accounts (author.new_account) or "
+                    "chatters who are live (author.live). Filters use the same "
+                    "language as Settings > Filters. Double-click a filter to "
+                    "edit it.");
+                description->setWordWrap(true);
+                EditableModelView *view =
+                    filterHighlights
+                        .emplace<EditableModelView>(
+                            (new FilterHighlightModel(nullptr))
+                                ->initialized(
+                                    &getSettings()->highlightedFilters))
+                        .getElement();
+
+                this->addChannelScopeButton(view);
+                view->getTableView()->horizontalHeader()->hideSection(
+                    HighlightModel::Column::UseRegex);
+                view->getTableView()->horizontalHeader()->hideSection(
+                    HighlightModel::Column::CaseSensitive);
+                view->getTableView()->horizontalHeader()->hideSection(
+                    HighlightModel::Column::MatchAppearance);
+                view->setTitles({"Filter", "Show in\nMentions",
+                                 "Flash\ntaskbar", "Enable\nregex",
+                                 "Case-\nsensitive", "Play\nsound",
+                                 "Custom\nsound", "Color", "Matched\ntext",
+                                 "Applies\nin", "Ping\npopup"});
+                showPingPopupColumn(view);
+                view->getTableView()->horizontalHeader()->setSectionResizeMode(
+                    QHeaderView::Fixed);
+                view->getTableView()->horizontalHeader()->setSectionResizeMode(
+                    0, QHeaderView::Stretch);
+                view->getTableView()->setItemDelegateForColumn(
+                    UserHighlightModel::Column::Color,
+                    new ColorItemDelegate(view));
+
+                QTimer::singleShot(1, view, [view] {
+                    view->getTableView()->resizeColumnsToContents();
+                    view->getTableView()->setColumnWidth(0, 220);
+                    view->getTableView()->setColumnWidth(
+                        HighlightModel::Column::ChannelScope,
+                        HIGHLIGHT_APPLIES_IN_WIDTH);
+                });
+
+                std::ignore = view->addButtonPressed.connect([this] {
+                    askForPattern(this, true, [](const QString &text) {
+                        getSettings()->highlightedFilters.append(
+                            HighlightPhrase{text, false, false, false, false,
+                                            false, "",
+                                            QColor(255, 140, 0, 110)});
+                    });
                 });
 
                 QObject::connect(view->getTableView(), &QTableView::clicked,

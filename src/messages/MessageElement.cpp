@@ -212,6 +212,22 @@ EmotePtr getTikTokBadge()
     return badge;
 }
 
+EmotePtr getBilibiliBadge()
+{
+    static const auto badge = std::make_shared<const Emote>(Emote{
+        .name = {u"Bilibili"_s},
+        .images =
+            ImageSet{
+                Image::fromUrl({u":/badges/platform-bilibili-18.webp"_s}, 1.0,
+                               {18, 18}),
+                Image::fromUrl({u":/badges/platform-bilibili-36.webp"_s}, .5,
+                               {36, 36}),
+            },
+        .tooltip = Tooltip{},
+    });
+    return badge;
+}
+
 }  // namespace
 
 struct MessageElement::Metadata {
@@ -1761,6 +1777,7 @@ void TextElement::addWordsToContainer(const QStringList &words,
                     emote = getTikTokBadge();
                     break;
                 case MessagePlatform::Bilibili:
+                    emote = getBilibiliBadge();
                     break;
             }
         }

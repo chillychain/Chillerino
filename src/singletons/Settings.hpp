@@ -1361,6 +1361,9 @@ public:
     QStringSetting streamPlayerQuality{"/chillerino/player/quality",
                                        "source"};
     IntSetting streamPlayerVolume{"/chillerino/player/volume", 80};
+    /// How many firehose messages to show a second
+    IntSetting firehoseMessagesPerSecond{"/chillerino/firehose/perSecond",
+                                         10};
     BoolSetting streamPlayerAlwaysOnTop{"/chillerino/player/alwaysOnTop",
                                         false};
     BoolSetting streamPlayerShowStats{"/chillerino/player/showStats", true};
@@ -1587,6 +1590,9 @@ private:
         {"/highlighting/highlights"};
     ChatterinoSetting<std::vector<HighlightPhrase>> highlightedUsersSetting = {
         "/highlighting/users"};
+    /// Chillerino: highlights whose pattern is a filter expression
+    ChatterinoSetting<std::vector<HighlightPhrase>> highlightedFiltersSetting =
+        {"/chillerino/highlighting/filters"};
     ChatterinoSetting<std::vector<HighlightWordList>>
         highlightWordListsSetting = {"/highlighting/wordLists"};
     ChatterinoSetting<std::vector<HighlightBadge>> highlightedBadgesSetting = {
@@ -1617,6 +1623,7 @@ private:
 public:
     SignalVector<HighlightPhrase> highlightedMessages;
     SignalVector<HighlightPhrase> highlightedUsers;
+    SignalVector<HighlightPhrase> highlightedFilters;
     SignalVector<HighlightWordList> highlightWordLists;
     SignalVector<HighlightBadge> highlightedBadges;
     SignalVector<HighlightBlacklistUser> blacklistedUsers;

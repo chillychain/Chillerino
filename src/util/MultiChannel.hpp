@@ -21,6 +21,7 @@ public:
         Kick,
         YouTube,
         TikTok,
+        Bilibili,
     };
 
     struct Spec {

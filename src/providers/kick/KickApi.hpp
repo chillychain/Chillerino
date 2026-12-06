@@ -53,6 +53,8 @@ struct KickPrivateChannelInfo {
     QString streamTitle;
     /// Chillerino: the profile banner, for usercards (may be empty)
     QString bannerUrl;
+    /// Chillerino: the live video's HLS link, for the stream player
+    QString playbackUrl;
 };
 
 struct KickPrivateUserInChannelInfo {

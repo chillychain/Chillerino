@@ -1359,6 +1359,7 @@ void WindowManager::encodeChannel(IndirectChannel channel, QJsonObject &obj)
         case Channel::Type::TwitchMentions:
         case Channel::Type::TwitchLive:
         case Channel::Type::TwitchAutomod:
+        case Channel::Type::Firehose:
             break;
         case Channel::Type::TwitchActivity: {
             if (auto feed = std::dynamic_pointer_cast<activityfeed::Feed>(

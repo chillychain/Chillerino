@@ -4,7 +4,14 @@
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "controllers/commands/CommandContext.hpp"
+#include "Application.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
+#include "providers/kick/KickApi.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
+#include "providers/tiktok/TikTokChannel.hpp"
+#include "providers/tiktok/TikTokChatServer.hpp"
+#include "providers/youtube/YouTubeChannel.hpp"
+#include "providers/youtube/YouTubeChatServer.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "util/Twitch.hpp"
@@ -17,6 +24,7 @@
 #include <QDir>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
@@ -184,7 +192,17 @@ namespace chatterino {
 
 void StreamPlayerWindow::showFor(const QString &login)
 {
-    const auto key = login.toLower();
+    StreamPlayerWindow::showFor(StreamPlatform::Twitch, login);
+}
+
+void StreamPlayerWindow::showFor(StreamPlatform platform,
+                                 const QString &source)
+{
+    // YouTube handles and video IDs care about capitals
+    const auto name =
+        platform == StreamPlatform::YouTube ? source.trimmed()
+                                            : source.trimmed().toLower();
+    const auto key = QString::number(static_cast<int>(platform)) + u':' + name;
     if (auto existing = openPlayers().value(key))
     {
         existing->showNormal();
@@ -192,15 +210,46 @@ void StreamPlayerWindow::showFor(const QString &login)
         existing->activateWindow();
         return;
     }
-    auto *player = new StreamPlayerWindow(key);
+    auto *player = new StreamPlayerWindow(platform, name);
+    player->key_ = key;
     openPlayers().insert(key, player);
     player->show();
     player->applyAlwaysOnTop();
     player->createPlayer();
 }
 
-StreamPlayerWindow::StreamPlayerWindow(QString login)
+bool StreamPlayerWindow::showForChannel(const Channel &channel)
+{
+    switch (channel.getType())
+    {
+        case Channel::Type::Twitch:
+            StreamPlayerWindow::showFor(StreamPlatform::Twitch,
+                                        channel.getName());
+            return true;
+        case Channel::Type::Kick:
+            StreamPlayerWindow::showFor(StreamPlatform::Kick,
+                                        channel.getName());
+            return true;
+        case Channel::Type::YouTube:
+            StreamPlayerWindow::showFor(StreamPlatform::YouTube,
+                                        channel.getName());
+            return true;
+        case Channel::Type::TikTok:
+            StreamPlayerWindow::showFor(StreamPlatform::TikTok,
+                                        channel.getName());
+            return true;
+        case Channel::Type::Bilibili:
+            StreamPlayerWindow::showFor(StreamPlatform::Bilibili,
+                                        channel.getName());
+            return true;
+        default:
+            return false;
+    }
+}
+
+StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login)
     : QWidget(nullptr, Qt::Window)
+    , platform_(platform)
     , login_(std::move(login))
 {
     this->setAttribute(Qt::WA_DeleteOnClose);
@@ -235,6 +284,13 @@ StreamPlayerWindow::StreamPlayerWindow(QString login)
     this->volume_->setRange(0, 100);
     this->volume_->setValue(getSettings()->streamPlayerVolume);
     this->volume_->setMaximumWidth(110);
+    this->volume_->setToolTip(u"Volume"_s);
+    this->volumeLabel_ = new QLabel(this);
+    this->volumeLabel_->setText(
+        QString::number(this->volume_->value()) + u'%');
+    this->volumeLabel_->setMinimumWidth(
+        this->volumeLabel_->fontMetrics().horizontalAdvance(u"100%"_s) + 4);
+    this->volumeLabel_->setToolTip(u"Volume"_s);
     this->quality_ = new QComboBox(this);
     this->quality_->setToolTip(u"Quality"_s);
     this->live_ = new QPushButton(u"Go live"_s, this);
@@ -248,6 +304,7 @@ StreamPlayerWindow::StreamPlayerWindow(QString login)
     bar->addWidget(this->pause_);
     bar->addWidget(this->mute_);
     bar->addWidget(this->volume_);
+    bar->addWidget(this->volumeLabel_);
     bar->addWidget(this->quality_);
     bar->addWidget(this->live_);
     bar->addWidget(this->stats_, 1);
@@ -269,6 +326,8 @@ StreamPlayerWindow::StreamPlayerWindow(QString login)
                      [this](int value) {
                          this->setDouble("volume", value);
                          getSettings()->streamPlayerVolume = value;
+                         this->volumeLabel_->setText(QString::number(value) +
+                                                     u'%');
                      });
     QObject::connect(this->quality_, &QComboBox::activated, this,
                      [this](int index) {
@@ -306,7 +365,7 @@ StreamPlayerWindow::StreamPlayerWindow(QString login)
 
 StreamPlayerWindow::~StreamPlayerWindow()
 {
-    openPlayers().remove(this->login_);
+    openPlayers().remove(this->key_);
     if (this->mpv_ != nullptr)
     {
         mpv().terminateDestroy(this->mpv_);
@@ -409,6 +468,25 @@ void StreamPlayerWindow::startStream()
     {
         return;
     }
+    switch (this->platform_)
+    {
+        case StreamPlatform::Kick:
+            this->resolveKick();
+            return;
+        case StreamPlatform::YouTube:
+            this->resolveYouTube();
+            return;
+        case StreamPlatform::TikTok:
+            this->resolveTikTok();
+            return;
+        case StreamPlatform::Bilibili:
+            this->resolveBilibili();
+            return;
+        case StreamPlatform::Twitch:
+            break;
+    }
+    this->setHeaders({});
+
     const auto generation = ++this->generation_;
     this->setStatus(u"Connecting to "_s + this->login_ + u"..."_s);
 
@@ -551,7 +629,32 @@ void StreamPlayerWindow::loadPlaylist(const QString &token,
                                  u"every 20 seconds."_s);
                 return;
             }
-            this->variants_ = variants;
+            this->setVariants(std::move(variants));
+        })
+        .onError([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            if (result.status().value_or(0) == 404)
+            {
+                this->retryLater(this->login_ +
+                                 u" isn't live right now. Checking again "
+                                 u"every 20 seconds."_s);
+                return;
+            }
+            this->retryLater(u"Couldn't load the stream ("_s +
+                             result.formatError() +
+                             u"). Trying again soon."_s);
+        })
+        .execute();
+}
+
+void StreamPlayerWindow::setVariants(QVector<Variant> variants)
+{
+    {
+        {
+            this->variants_ = std::move(variants);
             this->quality_->clear();
             for (const auto &variant : std::as_const(this->variants_))
             {
@@ -589,22 +692,440 @@ void StreamPlayerWindow::loadPlaylist(const QString &token,
                 }
             }
             this->playVariant(chosen);
+        }
+    }
+}
+
+void StreamPlayerWindow::setHeaders(const QString &headers)
+{
+    if (this->mpv_ != nullptr)
+    {
+        mpv().setOptionString(this->mpv_, "http-header-fields",
+                              headers.toUtf8().constData());
+    }
+}
+
+void StreamPlayerWindow::loadVariants(const QUrl &url)
+{
+    const auto generation = this->generation_;
+    NetworkRequest(url)
+        .caller(this)
+        .timeout(15000)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/131.0.0.0 Safari/537.36")
+        .onSuccess([this, generation, url](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            const auto lines = QString::fromUtf8(result.getData())
+                                   .split(u'\n', Qt::SkipEmptyParts);
+            QHash<QString, QString> groupNames;
+            QVector<Variant> variants;
+            QString pending;
+            bool hasPending = false;
+            for (const auto &raw : lines)
+            {
+                const auto line = raw.trimmed();
+                if (line.startsWith(u"#EXT-X-MEDIA:"_s) &&
+                    attribute(line, u"TYPE"_s) == u"VIDEO"_s)
+                {
+                    groupNames.insert(attribute(line, u"GROUP-ID"_s),
+                                      attribute(line, u"NAME"_s));
+                }
+                else if (line.startsWith(u"#EXT-X-STREAM-INF:"_s))
+                {
+                    hasPending = true;
+                    pending = groupNames.value(attribute(line, u"VIDEO"_s));
+                    if (pending.isEmpty())
+                    {
+                        const auto resolution = attribute(line, u"RESOLUTION"_s);
+                        const auto height =
+                            resolution.section(u'x', 1, 1).toInt();
+                        const auto fps = static_cast<int>(std::round(
+                            attribute(line, u"FRAME-RATE"_s).toDouble()));
+                        if (height > 0)
+                        {
+                            pending = QString::number(height) + u'p';
+                            if (fps > 30)
+                            {
+                                pending += QString::number(fps);
+                            }
+                        }
+                        else if (attribute(line, u"CODECS"_s)
+                                     .startsWith(u"mp4a"_s))
+                        {
+                            pending = u"Audio only"_s;
+                        }
+                    }
+                }
+                else if (!line.startsWith(u'#') && hasPending)
+                {
+                    hasPending = false;
+                    auto name = pending.isEmpty()
+                                    ? u"Quality %1"_s.arg(variants.size() + 1)
+                                    : pending;
+                    variants.push_back({
+                        .name = name,
+                        .group = name == u"Audio only"_s ? u"audio_only"_s
+                                                         : name,
+                        .url = url.resolved(QUrl(line)).toString(),
+                    });
+                }
+            }
+            if (variants.isEmpty())
+            {
+                // Not a list of qualities: play it as it is
+                variants.push_back({
+                    .name = u"Auto"_s,
+                    .group = u"auto"_s,
+                    .url = url.toString(),
+                });
+            }
+            // Best first, like Twitch's list
+            std::stable_sort(variants.begin(), variants.end(),
+                             [](const Variant &a, const Variant &b) {
+                                 return a.name.left(a.name.indexOf(u'p'))
+                                            .toInt() >
+                                        b.name.left(b.name.indexOf(u'p'))
+                                            .toInt();
+                             });
+            // Same height twice (different bitrates): keep the first
+            QVector<Variant> unique;
+            for (const auto &variant : variants)
+            {
+                if (std::ranges::none_of(unique, [&](const Variant &v) {
+                        return v.name == variant.name;
+                    }))
+                {
+                    unique.push_back(variant);
+                }
+            }
+            this->setVariants(std::move(unique));
         })
         .onError([this, generation](const NetworkResult &result) {
             if (generation != this->generation_)
             {
                 return;
             }
-            if (result.status().value_or(0) == 404)
+            this->retryLater(u"Couldn't load the stream ("_s +
+                             result.formatError() +
+                             u"). Trying again soon."_s);
+        })
+        .execute();
+}
+
+void StreamPlayerWindow::resolveKick()
+{
+    const auto generation = ++this->generation_;
+    this->setHeaders({});
+    this->setStatus(u"Connecting to "_s + this->login_ + u" on Kick..."_s);
+    KickApi::privateChannelInfo(
+        this->login_,
+        [self = QPointer(this), generation](const auto &result) {
+            if (!self || generation != self->generation_)
             {
-                this->retryLater(this->login_ +
+                return;
+            }
+            if (!result)
+            {
+                self->retryLater(u"Couldn't reach Kick ("_s + result.error() +
+                                 u"). Trying again soon."_s);
+                return;
+            }
+            if (!result->isLive.value_or(false) ||
+                result->playbackUrl.isEmpty())
+            {
+                self->retryLater(self->login_ +
+                                 u" isn't live on Kick right now. Checking "
+                                 u"again every 20 seconds."_s);
+                return;
+            }
+            self->loadVariants(QUrl(result->playbackUrl));
+        });
+}
+
+void StreamPlayerWindow::resolveYouTube()
+{
+    const auto generation = ++this->generation_;
+    this->setHeaders({});
+    if (!this->source_)
+    {
+        this->source_ =
+            getApp()->getYouTubeChatServer()->getOrCreate(this->login_);
+    }
+    auto *channel = dynamic_cast<YouTubeChannel *>(this->source_.get());
+    const auto videoID = channel ? channel->videoID() : QString{};
+    if (videoID.isEmpty())
+    {
+        this->setStatus(u"Waiting for "_s + this->login_ +
+                        u" to be live on YouTube..."_s);
+        this->retry_.start(5000);
+        return;
+    }
+    this->setStatus(u"Connecting to YouTube..."_s);
+
+    // The iOS app's client gets a plain HLS link for live streams
+    const QJsonObject payload{
+        {"videoId", videoID},
+        {"context",
+         QJsonObject{
+             {"client",
+              QJsonObject{
+                  {"clientName", "IOS"},
+                  {"clientVersion", "19.45.4"},
+                  {"deviceMake", "Apple"},
+                  {"deviceModel", "iPhone16,2"},
+                  {"osName", "iPhone"},
+                  {"osVersion", "18.1.0.22B83"},
+                  {"hl", "en"},
+              }},
+         }},
+    };
+    NetworkRequest(
+        u"https://www.youtube.com/youtubei/v1/player?prettyPrint=false"_s,
+        NetworkRequestType::Post)
+        .caller(this)
+        .timeout(15000)
+        .header("User-Agent", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; "
+                              "CPU iOS 18_1_0 like Mac OS X;)")
+        .header("X-Youtube-Client-Name", "5")
+        .header("X-Youtube-Client-Version", "19.45.4")
+        .json(payload)
+        .onSuccess([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            const auto json = result.parseJson();
+            const auto hls = json["streamingData"_L1]["hlsManifestUrl"_L1]
+                                 .toString();
+            if (hls.isEmpty())
+            {
+                const auto reason =
+                    json["playabilityStatus"_L1]["reason"_L1].toString();
+                this->retryLater(
+                    reason.isEmpty()
+                        ? u"YouTube didn't give a live stream for this video. "
+                          u"Trying again soon."_s
+                        : u"YouTube: "_s + reason);
+                return;
+            }
+            this->loadVariants(QUrl(hls));
+        })
+        .onError([this, generation](const NetworkResult &result) {
+            if (generation == this->generation_)
+            {
+                this->retryLater(u"Couldn't reach YouTube ("_s +
+                                 result.formatError() +
+                                 u"). Trying again soon."_s);
+            }
+        })
+        .execute();
+}
+
+void StreamPlayerWindow::resolveTikTok()
+{
+    const auto generation = ++this->generation_;
+    this->setHeaders({});
+    if (!this->source_)
+    {
+        this->source_ =
+            getApp()->getTikTokChatServer()->getOrCreate(this->login_);
+    }
+    auto *channel = dynamic_cast<TikTokChannel *>(this->source_.get());
+    const auto roomID = channel ? channel->room().id : QString{};
+    if (roomID.isEmpty() || !channel->isLive())
+    {
+        this->setStatus(u"Waiting for @"_s + this->login_ +
+                        u" to be live on TikTok..."_s);
+        this->retry_.start(5000);
+        return;
+    }
+    this->setStatus(u"Connecting to TikTok..."_s);
+    NetworkRequest(
+        QUrl(u"https://webcast.tiktok.com/webcast/room/info/?aid=1988&room_id="_s +
+             roomID))
+        .caller(this)
+        .timeout(15000)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/131.0.0.0 Safari/537.36")
+        .onSuccess([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            const auto stream =
+                result.parseJson()["data"_L1]["stream_url"_L1].toObject();
+            QVector<Variant> variants;
+            // Every quality TikTok offers, from the player's own data
+            const auto sdk = QJsonDocument::fromJson(
+                                 stream["live_core_sdk_data"_L1]["pull_data"_L1]
+                                       ["stream_data"_L1]
+                                           .toString()
+                                           .toUtf8())
+                                 .object()["data"_L1]
+                                 .toObject();
+            static const QStringList order{u"origin"_s, u"uhd"_s, u"hd"_s,
+                                           u"sd"_s, u"ld"_s, u"ao"_s};
+            static const QHash<QString, QString> names{
+                {u"origin"_s, u"Source"_s}, {u"uhd"_s, u"1080p"_s},
+                {u"hd"_s, u"720p"_s},       {u"sd"_s, u"480p"_s},
+                {u"ld"_s, u"360p"_s},       {u"ao"_s, u"Audio only"_s},
+            };
+            for (const auto &key : order)
+            {
+                const auto main = sdk[key]["main"_L1].toObject();
+                auto link = main["hls"_L1].toString();
+                if (link.isEmpty())
+                {
+                    link = main["flv"_L1].toString();
+                }
+                if (!link.isEmpty())
+                {
+                    variants.push_back({
+                        .name = names.value(key),
+                        .group = key == u"ao"_s ? u"audio_only"_s : key,
+                        .url = link,
+                    });
+                }
+            }
+            if (variants.isEmpty())
+            {
+                auto link = stream["hls_pull_url"_L1].toString();
+                if (link.isEmpty())
+                {
+                    const auto flv = stream["flv_pull_url"_L1].toObject();
+                    for (const auto &key :
+                         {"FULL_HD1"_L1, "HD1"_L1, "SD1"_L1, "SD2"_L1})
+                    {
+                        if (link.isEmpty())
+                        {
+                            link = flv[key].toString();
+                        }
+                    }
+                }
+                if (!link.isEmpty())
+                {
+                    variants.push_back(
+                        {.name = u"Auto"_s, .group = u"auto"_s, .url = link});
+                }
+            }
+            if (variants.isEmpty())
+            {
+                this->retryLater(u"TikTok didn't give a stream link. Trying "
+                                 u"again soon."_s);
+                return;
+            }
+            this->setVariants(std::move(variants));
+        })
+        .onError([this, generation](const NetworkResult &result) {
+            if (generation == this->generation_)
+            {
+                this->retryLater(u"Couldn't reach TikTok ("_s +
+                                 result.formatError() +
+                                 u"). Trying again soon."_s);
+            }
+        })
+        .execute();
+}
+
+void StreamPlayerWindow::resolveBilibili()
+{
+    const auto generation = ++this->generation_;
+    // Bilibili's video servers refuse requests from other sites
+    this->setHeaders(u"Referer: https://live.bilibili.com/"_s);
+    this->setStatus(u"Connecting to Bilibili room "_s + this->login_ +
+                    u"..."_s);
+    QUrl url(
+        u"https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo"_s);
+    url.setQuery(QUrlQuery{
+        {u"room_id"_s, this->login_},
+        {u"protocol"_s, u"0,1"_s},
+        {u"format"_s, u"0,1,2"_s},
+        {u"codec"_s, u"0"_s},
+        {u"qn"_s, u"10000"_s},
+        {u"platform"_s, u"web"_s},
+        {u"ptype"_s, u"8"_s},
+    });
+    NetworkRequest(url)
+        .caller(this)
+        .timeout(15000)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/131.0.0.0 Safari/537.36")
+        .header("Referer", "https://live.bilibili.com/")
+        .onSuccess([this, generation](const NetworkResult &result) {
+            if (generation != this->generation_)
+            {
+                return;
+            }
+            const auto data = result.parseJson()["data"_L1].toObject();
+            if (data["live_status"_L1].toInt() != 1)
+            {
+                this->retryLater(u"Bilibili room "_s + this->login_ +
                                  u" isn't live right now. Checking again "
                                  u"every 20 seconds."_s);
                 return;
             }
-            this->retryLater(u"Couldn't load the stream ("_s +
-                             result.formatError() +
-                             u"). Trying again soon."_s);
+            const auto playurl =
+                data["playurl_info"_L1]["playurl"_L1].toObject();
+            QHash<int, QString> qualityNames;
+            for (const auto &item : playurl["g_qn_desc"_L1].toArray())
+            {
+                qualityNames.insert(item["qn"_L1].toInt(),
+                                    item["desc"_L1].toString());
+            }
+            // Prefer HLS (smoother to keep live), then FLV
+            QString link;
+            QString name;
+            for (const auto &protocol :
+                 {u"http_hls"_s, u"http_stream"_s})
+            {
+                for (const auto &stream : playurl["stream"_L1].toArray())
+                {
+                    if (!link.isEmpty() ||
+                        stream["protocol_name"_L1].toString() != protocol)
+                    {
+                        continue;
+                    }
+                    for (const auto &format : stream["format"_L1].toArray())
+                    {
+                        for (const auto &codec : format["codec"_L1].toArray())
+                        {
+                            const auto infos = codec["url_info"_L1].toArray();
+                            if (!link.isEmpty() || infos.isEmpty() ||
+                                codec["codec_name"_L1].toString() != u"avc")
+                            {
+                                continue;
+                            }
+                            const auto info = infos.at(0).toObject();
+                            link = info["host"_L1].toString() +
+                                   codec["base_url"_L1].toString() +
+                                   info["extra"_L1].toString();
+                            name = qualityNames.value(
+                                codec["current_qn"_L1].toInt(), u"Source"_s);
+                        }
+                    }
+                }
+            }
+            if (link.isEmpty())
+            {
+                this->retryLater(u"Bilibili didn't give a stream link. Trying "
+                                 u"again soon."_s);
+                return;
+            }
+            this->setVariants({{.name = name, .group = name, .url = link}});
+        })
+        .onError([this, generation](const NetworkResult &result) {
+            if (generation == this->generation_)
+            {
+                this->retryLater(u"Couldn't reach Bilibili ("_s +
+                                 result.formatError() +
+                                 u"). Trying again soon."_s);
+            }
         })
         .execute();
 }
@@ -832,6 +1353,44 @@ QString openStreamPlayer(const CommandContext &ctx)
     QString login;
     if (ctx.words.size() >= 2)
     {
+        // Other platforms: a link, or platform:name
+        const auto arg = ctx.words.at(1).trimmed();
+        static const QRegularExpression kick(
+            uR"re(^(?:kick:|(?:https?://)?(?:www\.)?kick\.com/)([A-Za-z0-9_-]+))re"_s,
+            QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression tiktok(
+            uR"re(^(?:tiktok:@?|(?:https?://)?(?:www\.)?tiktok\.com/@)([A-Za-z0-9_.]+))re"_s,
+            QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression youtube(
+            uR"re(^(?:youtube:|(?=(?:https?://)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/))(.+)$)re"_s,
+            QRegularExpression::CaseInsensitiveOption);
+        if (auto m = kick.match(arg); m.hasMatch())
+        {
+            StreamPlayerWindow::showFor(StreamPlatform::Kick, m.captured(1));
+            return {};
+        }
+        if (auto m = tiktok.match(arg); m.hasMatch())
+        {
+            StreamPlayerWindow::showFor(StreamPlatform::TikTok, m.captured(1));
+            return {};
+        }
+        if (auto m = youtube.match(arg); m.hasMatch())
+        {
+            StreamPlayerWindow::showFor(StreamPlatform::YouTube,
+                                        m.captured(1));
+            return {};
+        }
+        if (arg.startsWith(u"bilibili:"_s, Qt::CaseInsensitive) ||
+            arg.contains(u"live.bilibili.com"_s, Qt::CaseInsensitive))
+        {
+            const auto room = BilibiliChannel::normalizeRoom(arg);
+            if (!room.isEmpty())
+            {
+                StreamPlayerWindow::showFor(StreamPlatform::Bilibili, room);
+                return {};
+            }
+        }
+
         login = ctx.words.at(1);
         stripChannelName(login);
         while (login.startsWith(u'@'))
@@ -843,6 +1402,10 @@ QString openStreamPlayer(const CommandContext &ctx)
     {
         login = ctx.twitchChannel->getName();
     }
+    else if (ctx.channel && StreamPlayerWindow::showForChannel(*ctx.channel))
+    {
+        return {};
+    }
 
     static const QRegularExpression valid(u"^[a-zA-Z0-9_]{1,25}$"_s);
     if (!valid.match(login).hasMatch())
@@ -850,9 +1413,10 @@ QString openStreamPlayer(const CommandContext &ctx)
         if (ctx.channel)
         {
             ctx.channel->addSystemMessage(
-                u"Usage: /player [channel] - Watch a Twitch stream in "
-                u"Chillerino's player. Without a name, plays this chat's "
-                u"channel."_s);
+                u"Usage: /player [channel] - Watch a stream in Chillerino's "
+                u"player. Without a name, plays this chat's channel. For "
+                u"other sites use a link or kick:name, youtube:@handle, "
+                u"tiktok:name or bilibili:room."_s);
         }
         return {};
     }

@@ -5,6 +5,8 @@
 #include "common/Channel.hpp"
 
 #include "Application.hpp"
+#include "controllers/highlights/FilterHighlights.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
@@ -146,6 +148,15 @@ void Channel::addMessage(MessagePtr message, MessageContext context,
         return;
     }
 
+    // Chillerino: highlights with a filter as their rule
+    std::optional<FilterHighlightResult> filterAlert;
+    if (context == MessageContext::Original && this->getType() != Type::None &&
+        !message->frozen)
+    {
+        filterAlert =
+            applyFilterHighlights(this, const_cast<Message &>(*message));
+    }
+
     message->freeze();
 
     MessagePtr deleted;
@@ -173,6 +184,20 @@ void Channel::addMessage(MessagePtr message, MessageContext context,
     }
 
     this->messageAppended.invoke(message, overridingFlags);
+
+    if (filterAlert)
+    {
+        if (filterAlert->showInMentions &&
+            this->getType() != Type::TwitchMentions)
+        {
+            if (auto *app = tryGetApp())
+            {
+                app->getTwitch()->getMentionsChannel()->addMessage(
+                    message, MessageContext::Repost);
+            }
+        }
+        MessageBuilder::triggerHighlights(this, message, filterAlert->alert);
+    }
 }
 
 void Channel::addSystemMessage(const QString &contents, MessageFlags extraFlags)

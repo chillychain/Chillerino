@@ -67,6 +67,8 @@ public:
         YouTube,
         TikTok,
         Bilibili,
+        /// Chillerino: Lurkology's live sample of all Twitch chat
+        Firehose,
     };
 
     explicit Channel(const QString &name, Type type);
@@ -261,6 +263,8 @@ constexpr magic_enum::customize::customize_t
             return "tiktok";
         case Type::Bilibili:
             return "bilibili";
+        case Type::Firehose:
+            return "firehose";
 
         case Type::None:
         case Type::Direct:

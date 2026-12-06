@@ -27,6 +27,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
+#include "providers/twitch/AccountAgeCache.hpp"
 #include "providers/colors/ColorProvider.hpp"
 #include "providers/emoji/Emojis.hpp"
 #include "providers/kick/KickAccount.hpp"
@@ -1829,6 +1830,17 @@ ChannelView::ChannelView(InternalCtor /*tag*/, QWidget *parent, Split *split,
                                     getSettings()->overlayBackgroundOpacity);
     this->messagePreferences_.connectSettings(getSettings(),
                                               this->signalHolder_);
+
+    // Account ages arrive after messages do, so re-check filtered splits
+    this->signalHolder_.managedConnect(
+        AccountAgeCache::instance().updated, [this] {
+            if (this->channelFilters_ &&
+                (this->channelFilters_->mentions(u"author.account_age") ||
+                 this->channelFilters_->mentions(u"author.new_account")))
+            {
+                this->refilterMessages();
+            }
+        });
 
     const auto refilterAutoMod = [this](auto, auto) {
         if (this->underlyingChannel_ &&
@@ -8846,6 +8858,11 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
             {
                 searchName = searchName.sliced(sizeof(":tiktok:") - 1);
                 searchPlatform = MessagePlatform::TikTok;
+            }
+            else if (link.value.startsWith(u":bilibili:"))
+            {
+                searchName = searchName.sliced(sizeof(":bilibili:") - 1);
+                searchPlatform = MessagePlatform::Bilibili;
             }
 
             const auto caseSensitivity =

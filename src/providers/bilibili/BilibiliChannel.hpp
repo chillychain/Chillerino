@@ -42,6 +42,7 @@ public:
     ~BilibiliChannel() override;
 
     const QString &getDisplayName() const override;
+    const QString &getLocalizedName() const override;
     bool isLive() const override;
     bool isWritable() const override;
     bool canSendMessage() const override;

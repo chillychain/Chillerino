@@ -62,6 +62,18 @@ bool FilterSet::filter(const MessagePtr &m, ChannelPtr channel) const
     return true;
 }
 
+bool FilterSet::mentions(QStringView text) const
+{
+    for (const auto &f : this->filters_)
+    {
+        if (f->getFilter().contains(text))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 const QList<QUuid> FilterSet::filterIds() const
 {
     return this->filters_.keys();

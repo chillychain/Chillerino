@@ -30,6 +30,8 @@ const QMap<QString, QString> VALID_IDENTIFIERS_MAP{
     {"author.subbed", "author subscribed?"},
     {"author.sub_length", "author sub length"},
     {"author.live", "author live on Twitch?"},
+    {"author.account_age", "author account age in days (-1 if unknown)"},
+    {"author.new_account", "author account less than 7 days old?"},
     {"bits.amount", "bits cheered"},
     {"channel.name", "channel name"},
     {"channel.watching", "/watching channel?"},

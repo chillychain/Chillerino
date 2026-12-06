@@ -8,6 +8,7 @@
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
+#include "providers/lurkology/FirehoseChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
 #include "providers/tiktok/TikTokTypes.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
@@ -69,6 +70,8 @@ public:
             "YouTube", QVariant::fromValue(MultiChannel::Platform::YouTube));
         this->platform->addItem(
             "TikTok", QVariant::fromValue(MultiChannel::Platform::TikTok));
+        this->platform->addItem(
+            "Bilibili", QVariant::fromValue(MultiChannel::Platform::Bilibili));
         layout->addWidget(this->platform);
 
         this->name->setPlaceholderText("Channel name or source");
@@ -79,6 +82,8 @@ public:
                 this->name->setPlaceholderText(
                     selected == MultiChannel::Platform::YouTube
                         ? "@handle, channel ID/URL, video URL, or video:<ID>"
+                    : selected == MultiChannel::Platform::Bilibili
+                        ? "Room number or live.bilibili.com link"
                         : "Channel name");
             });
         layout->addWidget(this->name);
@@ -142,6 +147,19 @@ private:
             }
             nameText = *handle;
         }
+        if (platform == MultiChannel::Platform::Bilibili)
+        {
+            const auto room = BilibiliChannel::normalizeRoom(nameText);
+            if (room.isEmpty())
+            {
+                this->error->setText("Enter a Bilibili room number, like "
+                                     "21452505, or a live.bilibili.com link.");
+                this->error->show();
+                this->name->setFocus();
+                return;
+            }
+            nameText = room;
+        }
         if (!nameText.isEmpty())
         {
             this->specAdded(MultiChannel::Spec{
@@ -173,6 +191,9 @@ QListWidgetItem *makeMultiChannelItem(const MultiChannel::Spec &spec)
             break;
         case MultiChannel::Platform::TikTok:
             name += u"[TikTok] ";
+            break;
+        case MultiChannel::Platform::Bilibili:
+            name += u"[Bilibili] ";
             break;
     }
     name += spec.name;
@@ -346,6 +367,23 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
     ui.automod->installEventFilter(&this->tabFilter_);
     ui.automodChannel->installEventFilter(&this->tabFilter_);
+
+    // Firehose
+    ui.firehose = new AutoCheckedRadioButton("Firehose");
+    layout->addWidget(ui.firehose);
+
+    ui.firehoseLabel = new QLabel(
+        "A live sample of chat from all over Twitch, via Lurkology");
+    ui.firehoseLabel->setVisible(false);
+    ui.firehoseLabel->setWordWrap(true);
+    layout->addWidget(ui.firehoseLabel);
+
+    QObject::connect(ui.firehose, &AutoCheckedRadioButton::toggled, this,
+                     [this](bool enabled) {
+                         this->ui_.firehoseLabel->setVisible(enabled);
+                     });
+
+    ui.firehose->installEventFilter(&this->tabFilter_);
 
     layout->addStretch(1);
 
@@ -670,6 +708,11 @@ void SelectChannelDialog::setSelectedChannel(
             this->ui_.live->setFocus();
         }
         break;
+        case Channel::Type::Firehose: {
+            this->ui_.channelAnonymous->setChecked(false);
+            this->ui_.firehose->setFocus();
+        }
+        break;
         case Channel::Type::TwitchActivity: {
             this->ui_.channelAnonymous->setChecked(false);
             if (auto feed =
@@ -852,6 +895,11 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
     if (this->ui_.automod->isChecked())
     {
         return getApp()->getTwitch()->getAutomodChannel();
+    }
+
+    if (this->ui_.firehose->isChecked())
+    {
+        return FirehoseChannel::getOrCreate();
     }
 
     return this->selectedChannel_;

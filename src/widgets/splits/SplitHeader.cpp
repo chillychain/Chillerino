@@ -944,6 +944,18 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     auto *kickChannel = dynamic_cast<KickChannel *>(selected.get());
     auto *youtubeChannel = dynamic_cast<YouTubeChannel *>(selected.get());
 
+    // Chillerino: the stream player works for every platform's chat
+    if (!twitchChannel &&
+        (kickChannel || youtubeChannel || selected->isTikTokChannel() ||
+         selected->getType() == Channel::Type::Bilibili))
+    {
+        menu->addAction("Watch in Chillerino player", this->split_,
+                        [selected] {
+                            StreamPlayerWindow::showForChannel(*selected);
+                        })
+            ->setToolTip("Play the stream in a separate window.");
+    }
+
     if (twitchChannel || kickChannel || youtubeChannel ||
         selected->isTikTokChannel())
     {

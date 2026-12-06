@@ -1,6 +1,11 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QUrl>
+
+#include <memory>
+#include <utility>
+#include <vector>
 #include <QString>
 #include <QTimer>
 #include <QVector>
@@ -15,8 +20,13 @@ class QSlider;
 namespace chatterino {
 
 struct CommandContext;
+class Channel;
 
-/// Chillerino: a window that plays a Twitch stream with libmpv
+/// Chillerino: where a stream for the player comes from
+enum class StreamPlatform { Twitch, Kick, YouTube, TikTok, Bilibili };
+
+/// Chillerino: a window that plays a Twitch, Kick, YouTube, TikTok or
+/// Bilibili stream with libmpv
 /// (libmpv-2.dll next to Chillerino.exe), with a latency reducer that speeds
 /// playback up slightly while it's behind, like Enhancer's.
 class StreamPlayerWindow : public QWidget
@@ -24,6 +34,12 @@ class StreamPlayerWindow : public QWidget
 public:
     /// Opens (or brings forward) the player for a Twitch channel
     static void showFor(const QString &login);
+    /// Opens the player for any platform. `source` is what the platform's
+    /// chat uses: a login, slug, YouTube handle or video, TikTok handle or
+    /// Bilibili room.
+    static void showFor(StreamPlatform platform, const QString &source);
+    /// The player for a chat, or false if it can't play that kind of chat
+    static bool showForChannel(const Channel &channel);
 
     ~StreamPlayerWindow() override;
 
@@ -38,11 +54,19 @@ private:
         QString url;
     };
 
-    explicit StreamPlayerWindow(QString login);
+    StreamPlayerWindow(StreamPlatform platform, QString login);
 
     void createPlayer();
     void startStream();
     void loadPlaylist(const QString &token, const QString &signature);
+    void resolveKick();
+    void resolveYouTube();
+    void resolveTikTok();
+    void resolveBilibili();
+    /// Reads a master playlist's qualities (or plays it as-is if it's not one)
+    void loadVariants(const QUrl &url);
+    void setVariants(QVector<Variant> variants);
+    void setHeaders(const QString &headers);
     void playVariant(int index);
     void retryLater(const QString &status);
     void tick();
@@ -55,7 +79,12 @@ private:
     void setDouble(const char *name, double value);
     double getDouble(const char *name, double fallback) const;
 
+    StreamPlatform platform_ = StreamPlatform::Twitch;
     QString login_;
+    QString key_;
+    /// Keeps a chat open while playing from it (YouTube and TikTok need it to
+    /// know what's live)
+    std::shared_ptr<Channel> source_;
     void *mpv_ = nullptr;
     QVector<Variant> variants_;
     int currentVariant_ = -1;
@@ -75,6 +104,7 @@ private:
     QPushButton *pause_{};
     QPushButton *mute_{};
     QSlider *volume_{};
+    QLabel *volumeLabel_{};
     QComboBox *quality_{};
     QPushButton *live_{};
     QCheckBox *onTop_{};

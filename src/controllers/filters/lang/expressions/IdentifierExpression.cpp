@@ -5,6 +5,7 @@
 #include "controllers/filters/lang/Filter.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageFlag.hpp"
+#include "providers/twitch/AccountAgeCache.hpp"
 #include "providers/twitch/LiveUserCache.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -184,6 +185,35 @@ const AccessorMap &accessorMap()
                     }
                     return LiveUserCache::instance().isLive(
                         ctx.message->loginName);
+                },
+            },
+        },
+        {
+            u"author.account_age"_s,
+            {
+                Type::Int,
+                [](RunContext ctx) {
+                    if (ctx.message->platform != MessagePlatform::AnyOrTwitch)
+                    {
+                        return -1;
+                    }
+                    return AccountAgeCache::instance().ageDays(
+                        ctx.message->userID);
+                },
+            },
+        },
+        {
+            u"author.new_account"_s,
+            {
+                Type::Bool,
+                [](RunContext ctx) {
+                    if (ctx.message->platform != MessagePlatform::AnyOrTwitch)
+                    {
+                        return false;
+                    }
+                    const auto days = AccountAgeCache::instance().ageDays(
+                        ctx.message->userID);
+                    return days >= 0 && days < 7;
                 },
             },
         },

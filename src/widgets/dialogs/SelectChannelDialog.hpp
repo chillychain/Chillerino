@@ -91,6 +91,8 @@ private:
         QLabel *watchingLabel;
 
         detail::AutoCheckedRadioButton *live;
+        detail::AutoCheckedRadioButton *firehose;
+        QLabel *firehoseLabel;
         QLabel *liveLabel;
 
         ActivityPage *activityPage;

@@ -8,6 +8,7 @@
 #include "common/QLogging.hpp"
 #include "debug/AssertInGuiThread.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
+#include "providers/lurkology/FirehoseChannel.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
@@ -236,6 +237,8 @@ IndirectChannel SplitDescriptor::decodeChannel() const
             return getApp()->getTwitch()->getLiveChannel();
         case Channel::Type::TwitchAutomod:
             return getApp()->getTwitch()->getAutomodChannel();
+        case Channel::Type::Firehose:
+            return FirehoseChannel::getOrCreate();
         case Channel::Type::TwitchActivity:
             if (auto feed = std::dynamic_pointer_cast<activityfeed::Feed>(
                     this->copySource.lock()))

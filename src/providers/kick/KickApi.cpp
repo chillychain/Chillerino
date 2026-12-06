@@ -261,6 +261,10 @@ KickPrivateChannelInfo::KickPrivateChannelInfo(BoostJsonObject obj)
     {
         this->isLive = false;
     }
+    if (obj["playback_url"].isString())
+    {
+        this->playbackUrl = obj["playback_url"].toQString();
+    }
     if (obj["banner_image"].isObject())
     {
         this->bannerUrl = obj["banner_image"].toObject()["url"].toQString();

@@ -241,6 +241,8 @@ set(SOURCE_FILES
         controllers/highlights/HighlightChannelScope.cpp
         controllers/highlights/HighlightChannelScope.hpp
         controllers/highlights/HighlightCheck.hpp
+        controllers/highlights/FilterHighlights.cpp
+        controllers/highlights/FilterHighlights.hpp
         controllers/highlights/HighlightController.cpp
         controllers/highlights/HighlightController.hpp
         controllers/highlights/HighlightModel.cpp
@@ -569,6 +571,8 @@ set(SOURCE_FILES
         providers/tiktok/TikTokBadge.hpp
         providers/bilibili/BilibiliChannel.cpp
         providers/bilibili/BilibiliChannel.hpp
+        providers/lurkology/FirehoseChannel.cpp
+        providers/lurkology/FirehoseChannel.hpp
         providers/tiktok/TikTokChannel.cpp
         providers/tiktok/TikTokChannel.hpp
         providers/tiktok/TikTokChatServer.cpp
@@ -643,6 +647,8 @@ set(SOURCE_FILES
         providers/twitch/ChannelPointReward.hpp
         providers/twitch/IrcMessageHandler.cpp
         providers/twitch/IrcMessageHandler.hpp
+        providers/twitch/AccountAgeCache.cpp
+        providers/twitch/AccountAgeCache.hpp
         providers/twitch/LiveUserCache.cpp
         providers/twitch/LiveUserCache.hpp
         providers/twitch/ModerationActionLogs.cpp
