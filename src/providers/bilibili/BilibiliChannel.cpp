@@ -723,6 +723,7 @@ bool BilibiliChannel::canReconnect() const
 void BilibiliChannel::reconnect()
 {
     this->loginRefusedForChat_ = false;
+    this->loginChatAttempt_ = 0;
     this->generation_++;
     this->heartbeat_.stop();
     this->socket_.close();
@@ -923,10 +924,12 @@ void BilibiliChannel::connectChat(qint64 roomID, const QString &token,
         {"User-Agent", USER_AGENT},
         {"Origin", "https://live.bilibili.com"},
     };
-    const auto cookie = withLogin ? requestCookie() : anonymousCookie();
-    if (!cookie.isEmpty())
+    // Bilibili's own site sends its cookies to the chat server, but whether
+    // that helps or hurts varies, so the first logged in try sends them and
+    // the second doesn't
+    if (withLogin && this->loginChatAttempt_ == 0)
     {
-        options.headers.emplace_back("Cookie", cookie.toStdString());
+        options.headers.emplace_back("Cookie", requestCookie().toStdString());
     }
     options.maxMessageBytes = 4 * 1024 * 1024;
     this->socket_ = sockets().createSocket(
@@ -964,6 +967,14 @@ void BilibiliChannel::socketClosed(quint64 generation)
         return;
     }
     const bool wasConnected = this->connected_;
+    if (!wasConnected && this->chatUsesLogin_ && this->loginChatAttempt_ == 0)
+    {
+        // Try the login once more, a slightly different way
+        this->loginChatAttempt_ = 1;
+        this->failures_ = 0;
+        this->retryTimer_.start(500);
+        return;
+    }
     if (!wasConnected && this->chatUsesLogin_)
     {
         // Bilibili hung up before letting us in: try without the login

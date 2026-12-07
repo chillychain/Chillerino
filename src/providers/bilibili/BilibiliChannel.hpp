@@ -101,6 +101,8 @@ private:
     QString pendingToken_;
     bool chatUsesLogin_ = false;
     bool loginRefusedForChat_ = false;
+    /// 0: login with cookies sent to the chat server, 1: login without them
+    int loginChatAttempt_ = 0;
     /// Badges for the danmaku being built (set by addDanmaku)
     std::vector<std::pair<EmotePtr, MessageElementFlag>> pendingBadges_;
 
