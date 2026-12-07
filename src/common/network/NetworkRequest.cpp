@@ -253,6 +253,15 @@ void NetworkRequest::initializeDefaultValues()
     this->data->request.setRawHeader("User-Agent", userAgent);
 }
 
+NetworkRequest NetworkRequest::manualCookies() &&
+{
+    this->data->request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,
+                                     QNetworkRequest::Manual);
+    this->data->request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,
+                                     QNetworkRequest::Manual);
+    return std::move(*this);
+}
+
 NetworkRequest NetworkRequest::json(const QJsonArray &root) &&
 {
     return std::move(*this).json(QJsonDocument(root));

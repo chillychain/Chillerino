@@ -150,6 +150,7 @@ NetworkRequest bilibiliRequest(const QUrl &url,
                                bool withLogin = true)
 {
     auto request = NetworkRequest(url, type)
+                       .manualCookies()
                        .caller(appObject())
                        .timeout(15000)
                        .header("User-Agent", USER_AGENT)

@@ -1157,6 +1157,7 @@ void StreamPlayerWindow::resolveBilibili()
         {u"ptype"_s, u"8"_s},
     });
     NetworkRequest(url)
+        .manualCookies()
         .caller(this)
         .timeout(15000)
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

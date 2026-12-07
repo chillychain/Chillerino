@@ -74,6 +74,10 @@ public:
     NetworkRequest multiPart(QHttpMultiPart *payload) &&;
 
     NetworkRequest followRedirects(bool on) &&;
+    /// Chillerino: send only the Cookie header given here, and don't keep
+    /// cookies the site sets (the shared cookie store would otherwise mix
+    /// its own cookies into the request)
+    NetworkRequest manualCookies() &&;
     NetworkRequest json(const QJsonObject &root) &&;
     NetworkRequest json(const QJsonArray &root) &&;
     NetworkRequest json(const QJsonDocument &document) &&;
