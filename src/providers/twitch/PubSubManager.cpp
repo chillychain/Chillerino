@@ -37,6 +37,14 @@ QString authenticatedTopicUserID(const QString &topic)
         }
     }
 
+    // channel-chat-highlights.<user id>.<channel id>
+    static const QString chatHighlightsPrefix(
+        QStringLiteral("channel-chat-highlights."));
+    if (topic.startsWith(chatHighlightsPrefix))
+    {
+        return topic.mid(chatHighlightsPrefix.size()).section('.', 0, 0);
+    }
+
     return {};
 }
 
@@ -220,6 +228,22 @@ void PubSub::listenToChatWarnings(const QString &userID,
     assert(!userID.isEmpty());
 
     auto topic = topicFormat.arg(userID);
+
+    qCDebug(chatterinoPubSub) << "Listen to topic" << topic;
+    this->listenToAuthenticatedTopic(std::move(topic), authToken);
+}
+
+void PubSub::listenToChatHighlights(const QString &userID,
+                                    const QString &channelID,
+                                    const QString &authToken)
+{
+    static const QString topicFormat("channel-chat-highlights.%1.%2");
+    if (userID.isEmpty() || channelID.isEmpty())
+    {
+        return;
+    }
+
+    auto topic = topicFormat.arg(userID, channelID);
 
     qCDebug(chatterinoPubSub) << "Listen to topic" << topic;
     this->listenToAuthenticatedTopic(std::move(topic), authToken);

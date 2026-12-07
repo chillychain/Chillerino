@@ -418,6 +418,32 @@ void PubSubClient::handleMessageResponse(const PubSubMessageMessage &message)
             break;
         }
     }
+    else if (message.topic.startsWith("channel-chat-highlights."))
+    {
+        // Chillerino: {"type":"chat-highlight","data":{"msg_id":...,
+        // "highlights":[{"type":"raider","source_channel_id":...,
+        // "seconds_since_event":...}]}}
+        if (message.messageObject.empty())
+        {
+            qCDebug(chatterinoPubSub)
+                << "Malformed channel-chat-highlights message";
+            return;
+        }
+
+        const auto type = message.messageObject.value("type").toString();
+        if (type != "chat-highlight")
+        {
+            return;
+        }
+
+        QJsonObject payload;
+        payload["type"] = type;
+        payload["topic"] = message.topic;
+        payload["channel_id"] = message.topic.section('.', 2, 2);
+        payload["data"] = message.messageObject.value("data").toObject();
+
+        this->manager_.chatHighlight.updated.invoke(payload);
+    }
     else if (message.topic.startsWith("chatrooms-user-v1."))
     {
         if (message.messageObject.empty())

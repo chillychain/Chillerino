@@ -225,6 +225,7 @@ std::shared_ptr<Message> Message::clone() const
     cloned->count = this->count;
     cloned->reward = this->reward;
     cloned->sharedChatSourceId = this->sharedChatSourceId;
+    cloned->raidSourceName = this->raidSourceName;
     cloned->platform = this->platform;
     cloned->clientDetection = this->clientDetection;
     cloned->emoteOnly = this->emoteOnly;

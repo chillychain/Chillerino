@@ -689,9 +689,48 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     SettingWidget::checkbox("Show labels above messages", s.showMessageLabels)
         ->setTooltip("Shows a label above messages from first-time chatters, "
-                     "returning chatters and suspicious users, like Twitch "
-                     "web.")
+                     "returning chatters, raiders and suspicious users, like "
+                     "Twitch web.")
         ->addTo(layout);
+
+    layout.addDropdown<int>(
+        "Raider label duration",
+        {"Off", "5 minutes", "15 minutes", "30 minutes", "1 hour", "4 hours"},
+        s.raiderLabelMinutes,
+        [](auto val) {
+            switch (val)
+            {
+                case 0:
+                    return QString("Off");
+                case 60:
+                    return QString("1 hour");
+                case 240:
+                    return QString("4 hours");
+                default:
+                    return QString::number(val) + " minutes";
+            }
+        },
+        [](auto args) {
+            switch (args.index)
+            {
+                case 0:
+                    return 0;
+                case 1:
+                    return 5;
+                case 3:
+                    return 30;
+                case 4:
+                    return 60;
+                case 5:
+                    return 240;
+                default:
+                    return 15;
+            }
+        },
+        false,
+        "Marks messages from people who came in with a raid, for this long "
+        "after the raid. Only works in channels you moderate or own, like "
+        "Twitch web.");
 
     layout.addDropdown<int>(
         "Limit message height",

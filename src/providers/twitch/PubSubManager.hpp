@@ -72,6 +72,12 @@ public:
         Signal<const QJsonObject &> updated;
     } hypeTrain;
 
+    /// Chillerino: Twitch's creator chat highlights (raiders, returning
+    /// chatters). Only available to the broadcaster and moderators.
+    struct {
+        Signal<const QJsonObject &> updated;
+    } chatHighlight;
+
     void listenToChannelPointRewards(const QString &channelID);
 
     void listenToPinnedChatUpdates(const QString &channelID);
@@ -83,6 +89,8 @@ public:
     void listenToUserPredictions(const QString &userID, const QString &authToken);
     void listenToUserChannelPoints(const QString &userID, const QString &authToken);
     void listenToChatWarnings(const QString &userID, const QString &authToken);
+    void listenToChatHighlights(const QString &userID, const QString &channelID,
+                                const QString &authToken);
     void forgetUserAuthenticatedTopics(const QString &userID);
     void forgetOtherUserAuthenticatedTopics(const QString &activeUserID);
 

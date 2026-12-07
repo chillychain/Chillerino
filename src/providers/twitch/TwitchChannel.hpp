@@ -355,6 +355,14 @@ public:
     QString roomId() const;
     void markMonitoredMessage(const QString &messageId, const QString &description);
     void applyMonitoredStatus(const MessagePtrMut &message) const;
+    /// Chillerino: Twitch's creator chat highlight from PubSub
+    /// (channel-chat-highlights). Marks raiders' messages.
+    void handleChatHighlight(const QJsonObject &data);
+    /// Marks a new message as from a raider if Twitch already said so
+    void applyRaiderStatus(const MessagePtrMut &message) const;
+    /// Remembers who raided us so raider labels can say "from <name>"
+    void rememberIncomingRaid(const QString &sourceChannelId,
+                              const QString &sourceDisplayName);
     /// Mentions, sound and taskbar flash for a monitored or restricted
     /// user's message, as set in Highlights > Low Trust Users
     void notifyLowTrustMessage(const MessagePtr &message);
@@ -774,6 +782,11 @@ private:
 
     UniqueAccess<StreamStatus> streamStatus_;
     mutable UniqueAccess<QCache<QString, QString>> monitoredMessages_;
+    // Chillerino: message id -> raid source name, for raider highlights that
+    // arrive before their chat message
+    mutable UniqueAccess<QCache<QString, QString>> pendingRaiderMessages_;
+    // Chillerino: raiding channel id -> display name
+    UniqueAccess<std::unordered_map<QString, QString>> incomingRaiderNames_;
     UniqueAccess<RoomModes> roomModes;
     UniqueAccess<std::optional<PinnedMessage>> currentPin_;
     std::atomic<bool> pinnedMessageFetchInFlight_{false};

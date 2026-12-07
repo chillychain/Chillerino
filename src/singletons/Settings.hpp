@@ -248,6 +248,12 @@ public:
         "/appearance/messages/showMessageLabels",
         true,
     };
+    /// How long after a raid its raiders get the "Raider" label, in minutes.
+    /// 0 turns raider labels off. Same choices as Twitch web.
+    IntSetting raiderLabelMinutes = {
+        "/appearance/messages/raiderLabelMinutes",
+        15,
+    };
     BoolSetting animationsWhenFocused = {
         "/appearance/enableAnimationsWhenFocused", false};
     BoolSetting hideMessageTimestampsWhenLive = {

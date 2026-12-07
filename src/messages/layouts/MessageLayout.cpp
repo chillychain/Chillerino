@@ -311,7 +311,22 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
             labels.emplace_back(u"\u26A0 Monitored suspicious user"_s,
                                 *colors.color(ColorType::LowTrustHighlight));
         }
-        if (this->message_->flags.has(MessageFlag::FirstMessage))
+        const bool raider = this->message_->flags.has(MessageFlag::Raider);
+        const QColor raiderColor(0x6d, 0xd1, 0x26);
+        if (raider && this->message_->flags.has(MessageFlag::FirstMessage))
+        {
+            labels.emplace_back(u"\u2691 First-time chat from raider"_s,
+                                raiderColor);
+        }
+        else if (raider)
+        {
+            labels.emplace_back(
+                this->message_->raidSourceName.isEmpty()
+                    ? u"\u2691 Raider"_s
+                    : u"\u2691 Raider from "_s + this->message_->raidSourceName,
+                raiderColor);
+        }
+        else if (this->message_->flags.has(MessageFlag::FirstMessage))
         {
             labels.emplace_back(
                 u"\u2726 First-time chat"_s,
@@ -693,6 +708,12 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::LowTrustHighlight),
                 ctx.highlightOpacityAdjustment);
+        }
+        else if (this->message_->flags.has(MessageFlag::Raider))
+        {
+            backgroundColor =
+                applyHighlight(backgroundColor, QColor(0x6d, 0xd1, 0x26, 0x60),
+                               ctx.highlightOpacityAdjustment);
         }
         else if (this->message_->flags.has(MessageFlag::FirstMessage) &&
                  ctx.preferences.enableFirstMessageHighlight)

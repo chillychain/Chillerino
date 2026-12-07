@@ -90,6 +90,9 @@ enum class MessageFlag : std::int64_t {
     /// Chillerino: Twitch marked the sender as a returning chatter
     /// (IRC tag returning-chatter=1)
     ReturningChatter = (1LL << 53),
+    /// Chillerino: Twitch's creator chat highlight says the sender came in
+    /// with a raid (only sent to the broadcaster and moderators)
+    Raider = (1LL << 54),
 };
 using MessageFlags = FlagsEnum<MessageFlag>;
 

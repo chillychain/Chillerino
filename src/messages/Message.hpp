@@ -126,6 +126,8 @@ struct Message {
 
     std::shared_ptr<ChannelPointReward> reward = nullptr;
     QString sharedChatSourceId;
+    /// Chillerino: display name of the channel a raider came from
+    QString raidSourceName;
     uint32_t bits{0};
     HelixAnnouncementColor announcementColor{HelixAnnouncementColor::Primary};
 

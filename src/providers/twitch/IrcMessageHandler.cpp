@@ -923,6 +923,9 @@ void IrcMessageHandler::handleUserNoticeMessage(Communi::IrcMessage *message,
     // Only live raids, never ones in history loaded on join
     if (message->tag(QStringLiteral("msg-id")).toString() == u"raid"_s)
     {
+        channel->rememberIncomingRaid(
+            message->tag(QStringLiteral("user-id")).toString(),
+            message->tag(QStringLiteral("msg-param-displayName")).toString());
         solrino::shoutoutRaider(
             shared, message->tag(QStringLiteral("msg-param-login")).toString());
     }
@@ -1456,6 +1459,7 @@ void IrcMessageHandler::addMessage(Communi::IrcMessage *message,
     if (msg)
     {
         chan->applyMonitoredStatus(msg);
+        chan->applyRaiderStatus(msg);
         const bool monitored = msg->flags.has(MessageFlag::MonitoredMessage);
         sink.applySimilarityFilters(msg);
 
