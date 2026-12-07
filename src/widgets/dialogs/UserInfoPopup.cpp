@@ -95,6 +95,7 @@
 #include "widgets/Window.hpp"
 
 #include <IrcMessage>
+#include <climits>
 #include <QCache>
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -6571,22 +6572,35 @@ void UserInfoPopup::loadIvrBanner(const QString &bannerUrl)
 namespace {
 
 /// The biggest picture in a list of {"url": ..., "width": ...} entries
+/// The largest picture that usercards can still show (they skip anything
+/// wider than 2048 pixels, and YouTube's biggest banners are 2560)
 QString biggestImage(const QJsonArray &images)
 {
     QString best;
     int bestWidth = -1;
+    QString smallest;
+    int smallestWidth = INT_MAX;
     for (const auto &value : images)
     {
         const auto image = value.toObject();
         const int width = image.value("width").toInt();
         const auto url = image.value("url").toString();
-        if (!url.isEmpty() && width >= bestWidth)
+        if (url.isEmpty())
+        {
+            continue;
+        }
+        if (width <= 1600 && width >= bestWidth)
         {
             best = url;
             bestWidth = width;
         }
+        if (width < smallestWidth)
+        {
+            smallest = url;
+            smallestWidth = width;
+        }
     }
-    return best;
+    return best.isEmpty() ? smallest : best;
 }
 
 /// Looks through YouTube's channel data for the banner picture, wherever

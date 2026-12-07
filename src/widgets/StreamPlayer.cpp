@@ -418,6 +418,10 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login)
 
 StreamPlayerWindow::~StreamPlayerWindow()
 {
+    if (this->chatView_)
+    {
+        QObject::disconnect(this->chatView_, nullptr, this, nullptr);
+    }
     openPlayers().remove(this->key_);
     if (this->mpv_ != nullptr)
     {
