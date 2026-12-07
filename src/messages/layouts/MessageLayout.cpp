@@ -12,8 +12,9 @@
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/Selection.hpp"
-#include "providers/twitch/LiveUserCache.hpp"
 #include "providers/colors/ColorProvider.hpp"
+#include "providers/twitch/LiveUserCache.hpp"
+#include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
 #include "singletons/ThemeCustomization.hpp"
@@ -23,6 +24,7 @@
 #include <QApplication>
 #include <QDebug>
 #include <QPainter>
+#include <QPainterPath>
 #include <QtGlobal>
 #include <QThread>
 
@@ -30,6 +32,8 @@
 #include <limits>
 #include <optional>
 #include <utility>
+
+using namespace Qt::Literals::StringLiterals;
 
 namespace chatterino {
 
@@ -287,6 +291,52 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
         clientMarker = clientDetectionMarker(*this->message_, *ctx.preferences);
     }
     bool clientMarkerAdded = false;
+
+    // Chillerino: Twitch-web style labels on their own row above the message
+    if (getSettings()->showMessageLabels && !hideClientNonce &&
+        !this->message_->loginName.isEmpty() &&
+        !this->message_->flags.hasAny(
+            {MessageFlag::System, MessageFlag::Timeout,
+             MessageFlag::ModerationAction, MessageFlag::AutoMod}))
+    {
+        std::vector<std::pair<QString, QColor>> labels;
+        const auto &colors = ColorProvider::instance();
+        if (this->message_->flags.has(MessageFlag::RestrictedMessage))
+        {
+            labels.emplace_back(u"\u26A0 Restricted suspicious user"_s,
+                                *colors.color(ColorType::LowTrustHighlight));
+        }
+        else if (this->message_->flags.has(MessageFlag::MonitoredMessage))
+        {
+            labels.emplace_back(u"\u26A0 Monitored suspicious user"_s,
+                                *colors.color(ColorType::LowTrustHighlight));
+        }
+        if (this->message_->flags.has(MessageFlag::FirstMessage))
+        {
+            labels.emplace_back(
+                u"\u2726 First-time chat"_s,
+                *colors.color(ColorType::FirstMessageHighlight));
+        }
+        else if (this->message_->flags.has(MessageFlag::ReturningChatter))
+        {
+            labels.emplace_back(u"\u21BA Returning chatter"_s,
+                                QColor(0x00, 0xc8, 0xaf));
+        }
+
+        if (!labels.empty())
+        {
+            const auto font = getApp()->getFonts()->getFont(
+                FontStyle::ChatMediumBold, this->scale_ * 0.85F);
+            for (const auto &[text, color] : labels)
+            {
+                auto *label = new MessageLabelLayoutElement(text, color, font,
+                                                            this->scale_);
+                label->setTrailingSpace(true);
+                container.addElement(label);
+            }
+            container.breakLine();
+        }
+    }
 
     for (const auto &element : this->message_->elements)
     {
@@ -802,11 +852,18 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
 
     // Chillerino: Twitch-web style highlights. Swap the solid fill for a faint
     // tint plus a crisp border (or a left strip) in the highlight's color.
-    const bool drawHighlightBorder =
+    // Announcements get their own Twitch-style box: a gradient border and a
+    // colored header row.
+    const bool twitchAnnouncement =
         highlightAccent.has_value() &&
-        ctx.highlightStyle != ThemeHighlightStyle::Fill &&
+        ctx.preferences.twitchStyleAnnouncements &&
+        this->message_->flags.has(MessageFlag::Announcement) &&
         !this->message_->autoModReview;
-    if (drawHighlightBorder)
+    const bool drawHighlightBorder =
+        highlightAccent.has_value() && !twitchAnnouncement &&
+        ctx.preferences.highlightStyle != MessageHighlightStyle::Fill &&
+        !this->message_->autoModReview;
+    if (drawHighlightBorder || twitchAnnouncement)
     {
         QColor tint = *highlightAccent;
         tint.setAlphaF(std::clamp(
@@ -826,7 +883,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
 
         painter.save();
         painter.setRenderHint(QPainter::Antialiasing);
-        if (ctx.highlightStyle == ThemeHighlightStyle::Outline)
+        if (ctx.preferences.highlightStyle == MessageHighlightStyle::Outline)
         {
             const qreal penWidth = std::max(1.0, 1.5 * scale);
             const qreal inset = 1.0 * scale + penWidth / 2.0;
@@ -843,6 +900,78 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
             painter.setBrush(accent);
             painter.drawRect(QRectF(0, 0, barWidth, bounds.height()));
         }
+        painter.restore();
+    }
+    if (twitchAnnouncement)
+    {
+        // Twitch web's announcement gradients, per announcement color
+        QColor from = *highlightAccent;
+        from.setAlpha(255);
+        QColor to = from.lighter(135);
+        if (ctx.preferences.enableColoredAnnouncementHighlight)
+        {
+            switch (this->message_->announcementColor)
+            {
+                case HelixAnnouncementColor::Blue:
+                    from = QColor(0x00, 0xd6, 0xd6);
+                    to = QColor(0x91, 0x46, 0xff);
+                    break;
+                case HelixAnnouncementColor::Green:
+                    from = QColor(0x00, 0xdb, 0x84);
+                    to = QColor(0x57, 0xbe, 0xe6);
+                    break;
+                case HelixAnnouncementColor::Orange:
+                    from = QColor(0xff, 0xb3, 0x1a);
+                    to = QColor(0xe0, 0xe0, 0x00);
+                    break;
+                case HelixAnnouncementColor::Purple:
+                    from = QColor(0x91, 0x46, 0xff);
+                    to = QColor(0xff, 0x75, 0xe6);
+                    break;
+                case HelixAnnouncementColor::Primary:
+                    break;
+            }
+        }
+
+        const qreal scale = this->scale_;
+        const QRectF bounds(QPointF(), buffer->deviceIndependentSize());
+        QLinearGradient gradient(bounds.topLeft(), bounds.bottomRight());
+        gradient.setColorAt(0, from);
+        gradient.setColorAt(1, to);
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        // Colored header row behind the "Announcement" line
+        if (getSettings()->showAnnouncementHeader &&
+            this->container_->getLineCount() > 1)
+        {
+            const qreal headerHeight = std::min<qreal>(
+                this->container_->getFirstLineHeight(), bounds.height());
+            QColor headerFrom = from;
+            QColor headerTo = to;
+            headerFrom.setAlphaF(0.38);
+            headerTo.setAlphaF(0.30);
+            QLinearGradient headerGradient(bounds.topLeft(), bounds.topRight());
+            headerGradient.setColorAt(0, headerFrom);
+            headerGradient.setColorAt(1, headerTo);
+            QPainterPath clip;
+            clip.addRoundedRect(bounds, 5.0 * scale, 5.0 * scale);
+            painter.save();
+            painter.setClipPath(clip);
+            painter.fillRect(QRectF(0, 0, bounds.width(), headerHeight),
+                             headerGradient);
+            painter.restore();
+        }
+
+        // Gradient border around the whole announcement
+        const qreal penWidth = std::max(2.0, 3.0 * scale);
+        const qreal inset = 1.0 * scale + penWidth / 2.0;
+        const qreal radius = 5.0 * scale;
+        painter.setPen(QPen(QBrush(gradient), penWidth));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(bounds.adjusted(inset, inset, -inset, -inset),
+                                radius, radius);
         painter.restore();
     }
     if (ctx.preferences.showHighlights && this->message_->autoModReview)

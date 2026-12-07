@@ -363,6 +363,33 @@ private:
     float badgeScale_;
 };
 
+// Chillerino: a Twitch-web style label shown on its own row above a message,
+// e.g. "First-time chat" or "Monitored suspicious user".
+class MessageLabelLayoutElement : public MessageLayoutElement
+{
+public:
+    MessageLabelLayoutElement(QString text, QColor color, QFont font,
+                              float scale);
+
+    QString getFragmentTooltip(QPointF point) const override;
+
+protected:
+    void addCopyTextToString(QString &str, uint32_t from = 0,
+                             uint32_t to = UINT32_MAX) const override;
+    size_t getSelectionIndexCount() const override;
+    void paint(QPainter &painter, const MessageColors &messageColors) override;
+    QRegion paintAnimated(QPainter &painter, qreal yOffset,
+                          const AnimatedMessageShadow *shadow) override;
+    int getMouseOverIndex(QPointF abs) const override;
+    qreal getXFromIndex(size_t index) override;
+
+private:
+    QString text_;
+    QColor color_;
+    QFont font_;
+    float scale_;
+};
+
 class ReplyCurveLayoutElement : public MessageLayoutElement
 {
 public:

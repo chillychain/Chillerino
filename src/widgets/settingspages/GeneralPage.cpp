@@ -671,6 +671,28 @@ void GeneralPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Show watch streak header", s.showWatchStreakHeader)
         ->addTo(layout);
 
+    SettingWidget::dropdown("Highlighted message style", s.highlightStyle,
+                            {
+                                {"Outline (Twitch web)", "outline"},
+                                {"Left bar", "leftBar"},
+                                {"Filled (classic)", "fill"},
+                            })
+        ->setTooltip("Outline draws highlights like Twitch web: a faint tint "
+                     "inside a colored border.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Twitch-style announcement boxes",
+                            s.twitchStyleAnnouncements)
+        ->setTooltip("Draws announcements in a colored box with a colored "
+                     "header row, like Twitch web.")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Show labels above messages", s.showMessageLabels)
+        ->setTooltip("Shows a label above messages from first-time chatters, "
+                     "returning chatters and suspicious users, like Twitch "
+                     "web.")
+        ->addTo(layout);
+
     layout.addDropdown<int>(
         "Limit message height",
         {"Never", "2 lines", "3 lines", "4 lines", "5 lines"},

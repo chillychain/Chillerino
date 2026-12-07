@@ -286,6 +286,10 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->invalidateChannelViewBuffersListener.add(settings.alternateMessages);
     this->invalidateChannelViewBuffersListener.add(settings.separateMessages);
     this->invalidateChannelViewBuffersListener.add(settings.fadeMessageHistory);
+    this->invalidateChannelViewBuffersListener.add(settings.highlightStyle);
+    this->invalidateChannelViewBuffersListener.add(
+        settings.twitchStyleAnnouncements);
+    this->forceLayoutChannelViewsListener.add(settings.showMessageLabels);
     this->invalidateChannelViewBuffersListener.add(
         settings.showClientDetectionHighlights);
     this->invalidateChannelViewBuffersListener.add(

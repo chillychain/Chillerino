@@ -706,6 +706,20 @@ MessageElement &clientDetectionBadgeAnchor()
     return anchor;
 }
 
+MessageElement &messageLabelAnchor()
+{
+    static TextElement anchor(QString{},
+                              MessageElementFlags({MessageElementFlag::Misc}));
+    return anchor;
+}
+
+QSizeF messageLabelSize(const QString &text, const QFont &font, float scale)
+{
+    const QFontMetricsF metrics(font);
+    return {metrics.horizontalAdvance(text) + 12.0 * scale,
+            metrics.height() + 4.0 * scale};
+}
+
 QColor mutedClientBadgeColor(QColor source)
 {
     if (!source.isValid())
@@ -2658,6 +2672,75 @@ int ClientDetectionLayoutElement::getMouseOverIndex(QPointF) const
 }
 
 qreal ClientDetectionLayoutElement::getXFromIndex(size_t index)
+{
+    return index == 0 ? this->getRect().left() : this->getRect().right();
+}
+
+MessageLabelLayoutElement::MessageLabelLayoutElement(QString text, QColor color,
+                                                     QFont font, float scale)
+    : MessageLayoutElement(messageLabelAnchor(),
+                           messageLabelSize(text, font, scale))
+    , text_(std::move(text))
+    , color_(std::move(color))
+    , font_(std::move(font))
+    , scale_(scale)
+{
+    this->color_.setAlpha(255);
+    this->setLink({});
+}
+
+QString MessageLabelLayoutElement::getFragmentTooltip(QPointF) const
+{
+    return {};
+}
+
+void MessageLabelLayoutElement::addCopyTextToString(QString &, uint32_t,
+                                                    uint32_t) const
+{
+}
+
+size_t MessageLabelLayoutElement::getSelectionIndexCount() const
+{
+    return 0;
+}
+
+void MessageLabelLayoutElement::paint(QPainter &painter,
+                                      const MessageColors &messageColors)
+{
+    const auto rect = this->getRect();
+    const bool darkBackground = messageColors.regularBg.lightnessF() < 0.5;
+
+    QColor fill = this->color_;
+    fill.setAlphaF(darkBackground ? 0.24 : 0.18);
+    const QColor textColor =
+        darkBackground ? this->color_.lighter(150) : this->color_.darker(160);
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(fill);
+    const qreal radius = rect.height() / 2.0;
+    painter.drawRoundedRect(
+        rect.adjusted(0, 1.0 * this->scale_, 0, -1.0 * this->scale_), radius,
+        radius);
+    painter.setFont(this->font_);
+    painter.setPen(textColor);
+    painter.drawText(rect, Qt::AlignCenter, this->text_);
+    painter.restore();
+}
+
+QRegion MessageLabelLayoutElement::paintAnimated(QPainter &, qreal,
+                                                 const AnimatedMessageShadow *)
+{
+    return {};
+}
+
+int MessageLabelLayoutElement::getMouseOverIndex(QPointF) const
+{
+    return 0;
+}
+
+qreal MessageLabelLayoutElement::getXFromIndex(size_t index)
 {
     return index == 0 ? this->getRect().left() : this->getRect().right();
 }

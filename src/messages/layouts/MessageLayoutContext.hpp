@@ -5,7 +5,6 @@
 #pragma once
 
 #include "messages/MessageElement.hpp"
-#include "singletons/ThemeCustomization.hpp"
 
 #include <QColor>
 #include <QPainter>
@@ -53,6 +52,15 @@ struct MessageColors {
     void applyTheme(Theme *theme, bool isOverlay, int backgroundOpacity);
 };
 
+// Chillerino: how highlighted messages are drawn. Fill is the classic
+// Chatterino look; Outline mimics Twitch web (faint tint inside a rounded
+// border); LeftBar is a faint tint with a colored strip on the left edge.
+enum class MessageHighlightStyle : uint8_t {
+    Fill,
+    Outline,
+    LeftBar,
+};
+
 // TODO: Explore if we can let settings own this
 struct MessagePreferences {
     bool showHighlights = true;
@@ -75,6 +83,9 @@ struct MessagePreferences {
     bool separateMessages{};
 
     bool fadeMessageHistory{};
+
+    MessageHighlightStyle highlightStyle = MessageHighlightStyle::Outline;
+    bool twitchStyleAnnouncements = true;
 
     QColor clientDetectionWebColor;
     QColor clientDetectionAndroidColor;
@@ -116,7 +127,6 @@ struct MessagePaintContext {
     QPoint messageShadowOffset{1, 1};
     int messageShadowBlur{};
     int highlightOpacityAdjustment{};
-    ThemeHighlightStyle highlightStyle = ThemeHighlightStyle::Fill;
 
     const MessageLayoutElement *hoveredElement = nullptr;
     bool hoverAnimateOnly = false;

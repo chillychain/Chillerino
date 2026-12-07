@@ -1996,6 +1996,10 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
     {
         builder->flags.set(MessageFlag::FirstMessage);
     }
+    else if (tags.getOrEmpty(u"returning-chatter"_s) == u"1"_s)
+    {
+        builder->flags.set(MessageFlag::ReturningChatter);
+    }
 
     if (tags.has("bits"))
     {

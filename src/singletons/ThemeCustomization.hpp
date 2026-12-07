@@ -39,15 +39,6 @@ enum class ThemeCornerStyle : uint8_t {
     Rounded,
 };
 
-// Chillerino: how highlighted messages are drawn. Fill is the classic
-// Chatterino look; Outline mimics Twitch web (faint tint inside a rounded
-// border); LeftBar is a faint tint with a colored strip on the left edge.
-enum class ThemeHighlightStyle : uint8_t {
-    Fill,
-    Outline,
-    LeftBar,
-};
-
 enum class ThemeTabShape : uint8_t {
     Connected,
     Individual,
@@ -116,7 +107,6 @@ struct ThemeCustomizationProfile {
     int alternateMessageContrast = 42;
 
     int highlightOpacityAdjustment = 0;
-    ThemeHighlightStyle highlightStyle = ThemeHighlightStyle::Fill;
 
     bool messageShadow = false;
     bool messageShadowEmotes = true;

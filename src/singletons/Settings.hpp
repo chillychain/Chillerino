@@ -234,6 +234,20 @@ public:
         "/appearance/messages/watchstreaks/showHeader",
         true,
     };
+    // Chillerino: Twitch-web look for chat
+    /// "outline", "leftBar" or "fill"
+    QStringSetting highlightStyle = {
+        "/appearance/messages/highlightStyle",
+        "outline",
+    };
+    BoolSetting twitchStyleAnnouncements = {
+        "/appearance/messages/twitchStyleAnnouncements",
+        true,
+    };
+    BoolSetting showMessageLabels = {
+        "/appearance/messages/showMessageLabels",
+        true,
+    };
     BoolSetting animationsWhenFocused = {
         "/appearance/enableAnimationsWhenFocused", false};
     BoolSetting hideMessageTimestampsWhenLive = {

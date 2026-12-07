@@ -233,6 +233,29 @@ void MessagePreferences::connectSettings(Settings *settings,
         },
         holder);
 
+    settings->highlightStyle.connect(
+        [this](const auto &newValue) {
+            const auto style = newValue.trimmed().toLower();
+            if (style == QLatin1String("fill"))
+            {
+                this->highlightStyle = MessageHighlightStyle::Fill;
+            }
+            else if (style == QLatin1String("leftbar"))
+            {
+                this->highlightStyle = MessageHighlightStyle::LeftBar;
+            }
+            else
+            {
+                this->highlightStyle = MessageHighlightStyle::Outline;
+            }
+        },
+        holder);
+    settings->twitchStyleAnnouncements.connect(
+        [this](const auto &newValue) {
+            this->twitchStyleAnnouncements = newValue;
+        },
+        holder);
+
     settings->fadeMessageHistory.connect(
         [this](const auto &newValue) {
             this->fadeMessageHistory = newValue;

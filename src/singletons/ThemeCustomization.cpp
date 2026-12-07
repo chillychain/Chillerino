@@ -146,33 +146,6 @@ QString accentName(ThemeAccentStrength value)
     return u"balanced"_s;
 }
 
-QString highlightStyleName(ThemeHighlightStyle value)
-{
-    switch (value)
-    {
-        case ThemeHighlightStyle::Outline:
-            return u"outline"_s;
-        case ThemeHighlightStyle::LeftBar:
-            return u"leftBar"_s;
-        case ThemeHighlightStyle::Fill:
-            return u"fill"_s;
-    }
-    return u"fill"_s;
-}
-
-ThemeHighlightStyle parseHighlightStyle(const QString &value)
-{
-    if (value == u"outline"_s)
-    {
-        return ThemeHighlightStyle::Outline;
-    }
-    if (value == u"leftBar"_s)
-    {
-        return ThemeHighlightStyle::LeftBar;
-    }
-    return ThemeHighlightStyle::Fill;
-}
-
 QString cornerName(ThemeCornerStyle value)
 {
     switch (value)
@@ -1202,8 +1175,6 @@ std::optional<ThemeCustomizationProfile> customizationProfileFromTheme(
     profile.highlightOpacityAdjustment = std::clamp(
         customization.value(u"highlightOpacityAdjustment"_s).toInt(0), -100,
         100);
-    profile.highlightStyle = parseHighlightStyle(
-        customization.value(u"highlightStyle"_s).toString());
     profile.messageShadow =
         customization.value(u"messageShadow"_s).toBool(false);
     profile.messageShadowEmotes =
@@ -1509,7 +1480,6 @@ QJsonObject buildCustomizedTheme(const ThemeCustomizationProfile &input)
                      {u"opacity"_s, profile.alternateMessageOpacity},
                      {u"contrast"_s, profile.alternateMessageContrast}}},
         {u"highlightOpacityAdjustment"_s, profile.highlightOpacityAdjustment},
-        {u"highlightStyle"_s, highlightStyleName(profile.highlightStyle)},
         {u"messageShadow"_s, profile.messageShadow},
         {u"messageShadowEmotes"_s, profile.messageShadowEmotes},
         {u"messageShadowColor"_s, encoded(profile.messageShadowColor)},
@@ -1961,14 +1931,16 @@ std::optional<ThemeCustomizationProfile> builtInCustomizationProfile(
     {
         profile.useThemeFonts = false;
         profile.useThemeFontSizes = false;
-        profile.name = u"Moltorino"_s;
-        profile.background = QColor(u"#0f0e0d"_s);
-        profile.chatBackground = QColor(u"#131210"_s);
-        profile.surface = QColor(u"#191817"_s);
-        profile.raisedSurface = QColor(u"#22211f"_s);
-        profile.text = QColor(u"#e8e7e4"_s);
-        profile.mutedText = QColor(u"#9c9b97"_s);
-        profile.accent = QColor(u"#f3922b"_s);
+        // Chillerino: colors from the Chillerino logo (ice blue, sky blue,
+        // deep ocean blue) instead of Moltorino's orange and brown
+        profile.name = u"Chillerino"_s;
+        profile.background = QColor(u"#0a1219"_s);
+        profile.chatBackground = QColor(u"#0d161e"_s);
+        profile.surface = QColor(u"#132029"_s);
+        profile.raisedSurface = QColor(u"#1b2c38"_s);
+        profile.text = QColor(u"#e4f1f9"_s);
+        profile.mutedText = QColor(u"#8fa8b9"_s);
+        profile.accent = QColor(u"#56aae0"_s);
         profile.foundation = ThemeFoundation::MoltorinoPolished;
         profile.surfaceDepth = ThemeSurfaceDepth::Flat;
         profile.panelContrast = 25;
@@ -1980,7 +1952,7 @@ std::optional<ThemeCustomizationProfile> builtInCustomizationProfile(
         profile.channelBarContrast = 38;
         profile.roundChat = true;
         profile.chatCornerRadius = 8;
-        profile.chatBorderColor = QColor(u"#8b8984"_s);
+        profile.chatBorderColor = QColor(u"#6fa3c4"_s);
         profile.chatBorderOpacity = 18;
         profile.alternateMessageRows = true;
         profile.alternateMessageOpacity = 14;

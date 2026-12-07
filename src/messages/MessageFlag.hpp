@@ -87,6 +87,9 @@ enum class MessageFlag : std::int64_t {
     ExtendedClientNonce = (1LL << 51),
     /// "joined channel", "Server connection timed out, reconnecting", etc.
     ConnectionNotice = (1LL << 52),
+    /// Chillerino: Twitch marked the sender as a returning chatter
+    /// (IRC tag returning-chatter=1)
+    ReturningChatter = (1LL << 53),
 };
 using MessageFlags = FlagsEnum<MessageFlag>;
 
