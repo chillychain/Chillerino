@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QPointer>
 #include <QUrl>
 
 #include <memory>
@@ -121,7 +122,8 @@ private:
     QPushButton *captions_{};
     QPushButton *chat_{};
     QSplitter *splitter_{};
-    QWidget *chatView_{};
+    /// A full split (header, input, usercards), like one in a tab
+    QPointer<QWidget> chatView_;
     std::shared_ptr<Channel> chatChannel_;
     int captionTrack_ = -1;
     int captionCheckTicks_ = 0;

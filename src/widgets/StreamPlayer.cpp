@@ -9,7 +9,7 @@
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
-#include "widgets/helper/ChannelView.hpp"
+#include "widgets/splits/Split.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
@@ -1400,10 +1400,15 @@ void StreamPlayerWindow::setChatVisible(bool visible)
 {
     if (visible && this->chatView_ == nullptr)
     {
-        auto *view = new ChannelView(this->splitter_);
-        view->setChannel(this->chatChannel());
-        this->chatView_ = view;
-        this->splitter_->addWidget(view);
+        auto *split = new Split(this->splitter_);
+        split->setChannel(IndirectChannel(this->chatChannel()));
+        split->setMinimumWidth(200);
+        this->chatView_ = split;
+        this->splitter_->addWidget(split);
+        // Closing the split from its own menu turns the chat button off
+        QObject::connect(split, &QObject::destroyed, this, [this] {
+            this->chat_->setChecked(false);
+        });
         this->splitter_->setStretchFactor(1, 0);
     }
     if (this->chatView_ == nullptr)
