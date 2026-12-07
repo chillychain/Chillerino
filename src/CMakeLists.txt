@@ -1012,6 +1012,8 @@ set(SOURCE_FILES
         widgets/dialogs/QualityPopup.hpp
         widgets/dialogs/PredictionDialog.cpp
         widgets/dialogs/PredictionDialog.hpp
+        widgets/dialogs/BilibiliUserCard.cpp
+        widgets/dialogs/BilibiliUserCard.hpp
         widgets/dialogs/ChannelEventsPopup.cpp
         widgets/dialogs/ChannelEventsPopup.hpp
         widgets/dialogs/ClipBrowser.cpp

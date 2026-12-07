@@ -1772,16 +1772,34 @@ MoltorinoPage::MoltorinoPage()
             {
                 return;
             }
-            if (BilibiliChannel::isLoggedIn())
-            {
-                statusRef->setText(
-                    QStringLiteral("Logged in to Bilibili (user ID %1).")
-                        .arg(BilibiliChannel::loggedInUid()));
-            }
-            else
+            if (!BilibiliChannel::isLoggedIn())
             {
                 statusRef->setText("Not logged in to Bilibili.");
+                return;
             }
+            statusRef->setText("Checking your Bilibili login...");
+            BilibiliChannel::checkLogin([statusRef](bool loggedIn,
+                                                    const QString &name) {
+                if (!statusRef)
+                {
+                    return;
+                }
+                if (loggedIn)
+                {
+                    statusRef->setText(
+                        QStringLiteral("Logged in to Bilibili as %1 (user ID "
+                                       "%2).")
+                            .arg(name)
+                            .arg(BilibiliChannel::loggedInUid()));
+                }
+                else
+                {
+                    statusRef->setText(
+                        "Bilibili says this cookie isn't logged in. It may "
+                        "have expired, or part of it is missing: copy the "
+                        "whole Cookie value again and press Save.");
+                }
+            });
         };
         BilibiliChannel::onLoginLoaded(refresh);
         QObject::connect(save, &QPushButton::clicked, status,

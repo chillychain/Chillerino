@@ -27,6 +27,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/twitch/AccountAgeCache.hpp"
 #include "providers/colors/ColorProvider.hpp"
 #include "providers/emoji/Emojis.hpp"
@@ -66,6 +67,7 @@
 #include "util/Twitch.hpp"
 #include "util/Variant.hpp"
 #include "widgets/buttons/LabelButton.hpp"
+#include "widgets/dialogs/BilibiliUserCard.hpp"
 #include "widgets/dialogs/ModerationReportDialog.hpp"
 #include "widgets/dialogs/ReplyThreadPopup.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -955,7 +957,14 @@ bool isAutoTranslatableMessage(const MessagePtr &message)
         }
         break;
         case MessagePlatform::Bilibili:
-            return false;
+            // Not your own messages
+            if (BilibiliChannel::loggedInUid() != 0 &&
+                message->userID ==
+                    QString::number(BilibiliChannel::loggedInUid()))
+            {
+                return false;
+            }
+            break;
     }
 
     if (!currentUser.isEmpty() &&
@@ -8608,6 +8617,33 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                         this->showTikTokUserPopup(link.value.sliced(3), {},
                                                   message->channelName);
                     }
+                }
+                break;
+            }
+            if (link.type == Link::UserInfo &&
+                layout->getMessage()->platform == MessagePlatform::Bilibili)
+            {
+                const auto message = layout->getMessagePtr();
+                if (event->button() == Qt::MiddleButton)
+                {
+                    if (!link.value.startsWith(u"name:"))
+                    {
+                        QDesktopServices::openUrl(
+                            QUrl(u"https://space.bilibili.com/"_s +
+                                 link.value));
+                    }
+                }
+                else
+                {
+                    auto channel = this->inferChannel(
+                        *message, InferChannel::SourceChannelIfAvailable);
+                    if (!dynamic_cast<BilibiliChannel *>(channel.get()))
+                    {
+                        channel = BilibiliChannel::getOrCreate(
+                            message->channelName);
+                    }
+                    BilibiliUserCard::showFor(link.value, channel,
+                                              this->split_);
                 }
                 break;
             }

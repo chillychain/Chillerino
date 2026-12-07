@@ -57,6 +57,10 @@ struct Login {
     QString buvid;
     QString mixinKey;
     QDateTime mixinFetched;
+    /// What Bilibili said about the cookie: -1 not asked yet, 0 not logged
+    /// in, 1 logged in
+    int verified = -1;
+    QString verifiedName;
 };
 
 Login &login()
@@ -111,6 +115,9 @@ void applyCookie(const QString &raw)
         cookie.clear();
     }
     state.cookie = cookie;
+    state.verified = -1;
+    state.verifiedName.clear();
+    state.mixinFetched = {};
     state.csrf = cookieValue(cookie, u"bili_jct"_s);
     state.uid = cookieValue(cookie, u"DedeUserID"_s).toLongLong();
     const auto buvid = cookieValue(cookie, u"buvid3"_s);
@@ -239,7 +246,8 @@ void ensureMixinKey(std::function<void()> then)
 {
     auto &state = login();
     if (!state.mixinKey.isEmpty() && state.mixinFetched.isValid() &&
-        state.mixinFetched.secsTo(QDateTime::currentDateTimeUtc()) < 3600)
+        state.mixinFetched.secsTo(QDateTime::currentDateTimeUtc()) < 3600 &&
+        (state.cookie.isEmpty() || state.verified != -1))
     {
         then();
         return;
@@ -248,11 +256,14 @@ void ensureMixinKey(std::function<void()> then)
         .onSuccess([then](const NetworkResult &result) {
             const auto navData = result.parseJson()["data"_L1].toObject();
             // The logged in account, straight from Bilibili
-            if (navData["isLogin"_L1].toBool() &&
-                !login().cookie.isEmpty())
+            if (!login().cookie.isEmpty())
             {
+                const bool loggedIn = navData["isLogin"_L1].toBool();
+                login().verified = loggedIn ? 1 : 0;
+                login().verifiedName =
+                    loggedIn ? navData["uname"_L1].toString() : QString{};
                 const auto mid = navData["mid"_L1].toVariant().toLongLong();
-                if (mid != 0)
+                if (loggedIn && mid != 0)
                 {
                     login().uid = mid;
                 }
@@ -603,6 +614,22 @@ void BilibiliChannel::onLoginLoaded(std::function<void()> action)
     whenLoginLoaded(std::move(action));
 }
 
+void BilibiliChannel::checkLogin(
+    std::function<void(bool loggedIn, QString name)> done)
+{
+    whenLoginLoaded([done = std::move(done)] {
+        if (login().cookie.isEmpty())
+        {
+            done(false, {});
+            return;
+        }
+        login().mixinFetched = {};
+        ensureMixinKey([done] {
+            done(login().verified == 1, login().verifiedName);
+        });
+    });
+}
+
 void BilibiliChannel::setLoginCookie(const QString &cookie)
 {
     applyCookie(cookie);
@@ -687,6 +714,16 @@ const QString &BilibiliChannel::getDisplayName() const
 const QString &BilibiliChannel::getLocalizedName() const
 {
     return this->displayName_;
+}
+
+std::optional<BilibiliChannel::UserInfo> BilibiliChannel::userInfo(
+    const QString &key) const
+{
+    if (auto it = this->users_.constFind(key); it != this->users_.cend())
+    {
+        return *it;
+    }
+    return std::nullopt;
 }
 
 const BilibiliChannel::StreamInfo &BilibiliChannel::streamInfo() const
@@ -910,6 +947,14 @@ void BilibiliChannel::start()
 
 void BilibiliChannel::requestDanmuInfo(quint64 generation, bool withLogin)
 {
+    if (withLogin && login().verified == 0)
+    {
+        this->notice(u"Bilibili says your saved login cookie isn't logged in "
+                     u"(it may have expired, or part of it is missing). Copy "
+                     u"it again into Settings > Chillerino > Bilibili. "
+                     u"Showing chat without it for now."_s);
+        withLogin = false;
+    }
     const auto url = signedUrl(
         u"https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo"_s,
         {{u"id"_s, QString::number(this->roomID_)},
@@ -1279,8 +1324,33 @@ void BilibiliChannel::addDanmaku(const QJsonObject &command)
         }
     }
 
+    // Name colour Bilibili gives some users, their picture, and a stable
+    // per-user value for colouring names Bilibili hides
+    const auto base = extraUser["base"_L1].toObject();
+    this->pendingNameColor_ = base["name_color_str"_L1].toString();
+    if (this->pendingNameColor_.isEmpty())
+    {
+        this->pendingNameColor_ = user.at(7).toString();
+    }
+    this->pendingFace_ = base["face"_L1].toString();
+    this->pendingUserHash_ =
+        QJsonDocument::fromJson(
+            meta.at(15).toObject()["extra"_L1].toString().toUtf8())
+            .object()["user_hash"_L1]
+            .toVariant()
+            .toString();
+
     QStringList badges;
+    QStringList roles;
     this->pendingBadges_.clear();
+    if (uid != 0 && uid == this->anchorUid_)
+    {
+        roles << u"Streamer"_s;
+    }
+    else if (isMod)
+    {
+        roles << u"Room moderator"_s;
+    }
     if (uid != 0 && uid == this->anchorUid_)
     {
         this->pendingBadges_.emplace_back(
@@ -1346,6 +1416,18 @@ void BilibiliChannel::addDanmaku(const QJsonObject &command)
         }
     }
 
+    {
+        const auto guardTitle = guardName(guardLevel);
+        if (!guardTitle.isEmpty())
+        {
+            roles << guardTitle;
+        }
+        if (!badges.isEmpty())
+        {
+            roles << u"Fan medal: "_s + badges.join(u", "_s);
+        }
+        this->pendingRoles_ = roles.join(u" · "_s);
+    }
     this->addUserMessage(uid, name, badges.join(u" · "_s), text, emotes, {},
                          false);
 }
@@ -1368,7 +1450,38 @@ void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
     builder->userID = uidText;
     builder->displayName = name;
     builder->loginName = name;
-    builder->usernameColor = getRandomColor(uidText);
+    // Bilibili's own name colour when it gives one, otherwise one per user
+    // (hidden names have no user ID, so their hash or name picks it)
+    const QColor nameColor(this->pendingNameColor_);
+    const auto colorKey =
+        uid != 0 ? uidText
+                 : (this->pendingUserHash_.isEmpty() ? name
+                                                     : this->pendingUserHash_);
+    builder->usernameColor =
+        nameColor.isValid() ? nameColor : getRandomColor(colorKey);
+    const auto userKey = uid != 0 ? uidText : u"name:"_s + name;
+    if (!event || uid != 0)
+    {
+        auto &known = this->users_[userKey];
+        known.uid = uid;
+        known.name = name;
+        if (!this->pendingFace_.isEmpty())
+        {
+            known.face = this->pendingFace_;
+        }
+        if (!event)
+        {
+            known.roles = this->pendingRoles_;
+        }
+        if (this->users_.size() > 5000)
+        {
+            this->users_.clear();
+        }
+    }
+    this->pendingNameColor_.clear();
+    this->pendingFace_.clear();
+    this->pendingUserHash_.clear();
+    this->pendingRoles_.clear();
     builder->serverReceivedTime = QDateTime::currentDateTime();
     builder->parseTime = QTime::currentTime();
     builder->messageText = text;
@@ -1395,11 +1508,8 @@ void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
         event ? name : name + u':',
         MessageElementFlags{MessageElementFlag::Username},
         MessageColor(builder->usernameColor), FontStyle::ChatMediumBold);
-    if (uid != 0)
-    {
-        username->setLink(
-            {Link::Url, u"https://space.bilibili.com/"_s + uidText});
-    }
+    // Opens their usercard (middle click opens their Bilibili page)
+    username->setLink({Link::UserInfo, userKey});
     if (event)
     {
         builder.emplace<TextElement>(label, MessageElementFlag::Text,

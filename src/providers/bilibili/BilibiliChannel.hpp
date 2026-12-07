@@ -14,6 +14,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace chatterino {
 
@@ -35,6 +36,8 @@ public:
     static void loadLogin();
     /// Runs once the saved login has been read
     static void onLoginLoaded(std::function<void()> action);
+    /// Asks Bilibili whether the saved cookie is logged in, and as whom
+    static void checkLogin(std::function<void(bool loggedIn, QString name)> done);
     static void setLoginCookie(const QString &cookie);
     static bool isLoggedIn();
     /// The logged in user's Bilibili ID, or 0
@@ -70,6 +73,16 @@ public:
         QDateTime liveSince;
     };
     const StreamInfo &streamInfo() const;
+
+    /// What chat has shown about a chatter, for usercards. The key is their
+    /// user ID, or "name:" and their name when Bilibili hides the ID.
+    struct UserInfo {
+        qint64 uid = 0;
+        QString name;
+        QString face;
+        QString roles;
+    };
+    std::optional<UserInfo> userInfo(const QString &key) const;
     /// Refreshes the title, viewers and thumbnail (at most every 30 seconds)
     void refreshStreamInfo();
 
@@ -115,6 +128,11 @@ private:
     QTimer retryTimer_;
     QTimer infoTimer_;
     StreamInfo streamInfo_;
+    QHash<QString, UserInfo> users_;
+    QString pendingNameColor_;
+    QString pendingFace_;
+    QString pendingUserHash_;
+    QString pendingRoles_;
     qint64 lastInfoRefresh_ = 0;
     QElapsedTimer lastSend_;
     QObject lifetime_;
