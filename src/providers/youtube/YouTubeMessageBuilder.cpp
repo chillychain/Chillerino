@@ -812,6 +812,18 @@ MessagePtrMut YouTubeMessageBuilder::makeSystemEvent(
             break;
         }
 
+        case YouTubeMessageKind::ModerationNotice: {
+            // Chillerino: shown like Twitch's mod action messages
+            builder->flags.set(MessageFlag::ModerationAction);
+            text = source.text.trimmed();
+            if (text.isEmpty())
+            {
+                return nullptr;
+            }
+            builder.appendOrEmplaceText(text, MessageColor::System);
+            break;
+        }
+
         case YouTubeMessageKind::ModeChange: {
             auto main = source.eventText.trimmed();
             const auto detail = source.text.trimmed();

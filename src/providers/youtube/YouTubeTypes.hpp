@@ -45,6 +45,9 @@ enum class YouTubeMessageKind : std::uint8_t {
     PollUpdate,
     /// A pinned message, poll or other banner was taken down. id is its ID
     PanelClosed,
+    /// Chillerino: YouTube's own notice about a moderation step, e.g.
+    /// "<mod> hid <user> from the channel" (liveChatModerationMessageRenderer)
+    ModerationNotice,
 };
 
 enum class YouTubeBanKind : std::uint8_t {

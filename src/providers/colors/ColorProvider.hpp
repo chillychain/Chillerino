@@ -31,6 +31,8 @@ enum class ColorType {
     AnnouncementGreen,
     AnnouncementOrange,
     AnnouncementPurple,
+    /// Chillerino: raid notices and messages from raiders
+    RaiderHighlight,
 };
 
 ColorType colorTypeFromHelixAnnouncementColor(

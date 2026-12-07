@@ -128,6 +128,9 @@ struct Message {
     QString sharedChatSourceId;
     /// Chillerino: display name of the channel a raider came from
     QString raidSourceName;
+    /// Chillerino: Twitch bits message effect (IRC tag animation-id):
+    /// "simmer" (Emote Party), "rainbow-eclipse" or "cosmic-abyss"
+    QString messageEffect;
     uint32_t bits{0};
     HelixAnnouncementColor announcementColor{HelixAnnouncementColor::Primary};
 

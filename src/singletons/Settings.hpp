@@ -250,6 +250,12 @@ public:
     };
     /// How long after a raid its raiders get the "Raider" label, in minutes.
     /// 0 turns raider labels off. Same choices as Twitch web.
+    /// Twitch's bits message effects (Emote Party, Rainbow Eclipse, Cosmic
+    /// Abyss)
+    BoolSetting showMessageEffects = {
+        "/appearance/messages/showMessageEffects",
+        true,
+    };
     IntSetting raiderLabelMinutes = {
         "/appearance/messages/raiderLabelMinutes",
         15,
@@ -845,6 +851,9 @@ public:
     };
     QStringSetting lowTrustHighlightColor = {"/highlighting/lowTrust/color",
                                              ""};
+    // Chillerino: raid notices and messages from raiders
+    BoolSetting enableRaiderHighlight = {"/highlighting/raider/enabled", true};
+    QStringSetting raiderHighlightColor = {"/highlighting/raider/color", ""};
     QStringSetting automodMatchHighlightColor = {
         "/highlighting/automod/matchedFragment/color",
         defaultAutoModMatchColor().name(QColor::HexArgb),

@@ -93,6 +93,8 @@ enum class MessageFlag : std::int64_t {
     /// Chillerino: Twitch's creator chat highlight says the sender came in
     /// with a raid (only sent to the broadcaster and moderators)
     Raider = (1LL << 54),
+    /// Chillerino: "<channel> is raiding with N viewers" notice
+    RaidNotice = (1LL << 55),
 };
 using MessageFlags = FlagsEnum<MessageFlag>;
 

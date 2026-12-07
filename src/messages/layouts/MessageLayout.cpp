@@ -22,6 +22,7 @@
 #include "util/DebugCount.hpp"
 
 #include <QApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QPainter>
 #include <QPainterPath>
@@ -29,7 +30,9 @@
 #include <QThread>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <utility>
 
@@ -292,6 +295,16 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
     }
     bool clientMarkerAdded = false;
 
+    // Chillerino: room above and below the message for a message effect's
+    // frame
+    const bool messageEffect = this->hasMessageEffect();
+    if (messageEffect)
+    {
+        container.addElement(
+            new SpacerLayoutElement(QSizeF(1, 5.0 * this->scale_)));
+        container.breakLine();
+    }
+
     // Chillerino: Twitch-web style labels on their own row above the message
     if (getSettings()->showMessageLabels && !hideClientNonce &&
         !this->message_->loginName.isEmpty() &&
@@ -301,6 +314,12 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
     {
         std::vector<std::pair<QString, QColor>> labels;
         const auto &colors = ColorProvider::instance();
+        // Header for "Highlight My Message" channel point redemptions
+        if (this->message_->flags.has(MessageFlag::RedeemedHighlight))
+        {
+            labels.emplace_back(u"\u2605 Highlighted my message"_s,
+                                *colors.color(ColorType::RedeemedHighlight));
+        }
         if (this->message_->flags.has(MessageFlag::RestrictedMessage))
         {
             labels.emplace_back(u"\u26A0 Restricted suspicious user"_s,
@@ -312,7 +331,7 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
                                 *colors.color(ColorType::LowTrustHighlight));
         }
         const bool raider = this->message_->flags.has(MessageFlag::Raider);
-        const QColor raiderColor(0x6d, 0xd1, 0x26);
+        const QColor raiderColor = *colors.color(ColorType::RaiderHighlight);
         if (raider && this->message_->flags.has(MessageFlag::FirstMessage))
         {
             labels.emplace_back(u"\u2691 First-time chat from raider"_s,
@@ -439,6 +458,13 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
         element->addToContainer(container, ctx);
     }
 
+    if (messageEffect)
+    {
+        container.breakLine();
+        container.addElement(
+            new SpacerLayoutElement(QSizeF(1, 5.0 * this->scale_)));
+    }
+
     if (this->height_ != container.getHeight())
     {
         this->deleteBuffer();
@@ -479,6 +505,124 @@ bool MessageLayout::connectionMessageExpired(int delay) const
     return this->message_->msecsSinceParsed() >= delay * 1000LL;
 }
 
+bool MessageLayout::hasMessageEffect() const
+{
+    const auto &effect = this->message_->messageEffect;
+    return !effect.isEmpty() && getSettings()->showMessageEffects &&
+           (effect == u"simmer"_s || effect == u"rainbow-eclipse"_s ||
+            effect == u"cosmic-abyss"_s);
+}
+
+void MessageLayout::paintMessageEffect(QPainter &painter,
+                                       const QRectF &rect) const
+{
+    // Same looks as Twitch web: Emote Party is a blue-to-red frame, Rainbow
+    // Eclipse a turning purple/green/blue glow, Cosmic Abyss a starry night
+    const qreal scale = this->scale_;
+    const qreal thickness = 4.0 * scale;
+    const qreal radius = 6.0 * scale;
+    const auto ms = getSettings()->animateEmotes
+                        ? QDateTime::currentMSecsSinceEpoch()
+                        : qint64{0};
+    const auto &effect = this->message_->messageEffect;
+
+    const QRectF outer =
+        rect.adjusted(1.0 * scale, 1.0 * scale, -1.0 * scale, -1.0 * scale);
+    const QRectF inner =
+        outer.adjusted(thickness, thickness, -thickness, -thickness);
+    QPainterPath ring;
+    ring.addRoundedRect(outer, radius, radius);
+    QPainterPath hole;
+    hole.addRoundedRect(inner, radius * 0.6, radius * 0.6);
+    ring = ring.subtracted(hole);
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+
+    if (effect == u"rainbow-eclipse"_s)
+    {
+        // turns once every 4 seconds
+        const qreal angle = static_cast<qreal>(ms % 4000) / 4000.0 * 360.0;
+        QConicalGradient gradient(outer.center(), -angle);
+        gradient.setColorAt(0.0, QColor(0xb2, 0x3f, 0xf8));
+        gradient.setColorAt(0.33, QColor(0x3c, 0xc8, 0x90));
+        gradient.setColorAt(0.66, QColor(0x38, 0xa7, 0xca));
+        gradient.setColorAt(1.0, QColor(0xb2, 0x3f, 0xf8));
+        // soft glow, then the ring
+        painter.setOpacity(0.35);
+        painter.setPen(QPen(QBrush(gradient), thickness * 1.8));
+        painter.drawRoundedRect(outer.adjusted(thickness / 2, thickness / 2,
+                                               -thickness / 2, -thickness / 2),
+                                radius, radius);
+        painter.setPen(Qt::NoPen);
+        painter.setOpacity(1.0);
+        painter.fillPath(ring, gradient);
+    }
+    else if (effect == u"simmer"_s)
+    {
+        // gently sliding blue-to-red gradient
+        const qreal shift = 0.5 + 0.5 * std::sin(static_cast<qreal>(ms % 6000) /
+                                                 6000.0 * 2 * std::numbers::pi);
+        QLinearGradient gradient(outer.topLeft(), outer.topRight());
+        gradient.setColorAt(0.0, QColor(0x38, 0x66, 0xdd));
+        gradient.setColorAt(std::clamp(0.25 + 0.5 * shift, 0.05, 0.95),
+                            QColor(0x9b, 0x59, 0x9c));
+        gradient.setColorAt(1.0, QColor(0xff, 0x4c, 0x5b));
+        painter.fillPath(ring, gradient);
+
+        // little sparks rising out of the top edge
+        const auto seed = qHash(this->message_->id);
+        for (int i = 0; i < 10; ++i)
+        {
+            const auto h = qHash(i, seed);
+            const qreal x = outer.left() + radius +
+                            (h % 1000) / 1000.0 * (outer.width() - 2 * radius);
+            const qreal period = 1600.0 + (h % 900);
+            const qreal t =
+                std::fmod(static_cast<qreal>(ms) + (h % 1600), period) / period;
+            const qreal y = outer.top() + thickness - t * thickness * 2.5;
+            QColor spark = i % 2 == 0 ? QColor(0xff, 0xd1, 0x6b)
+                                      : QColor(0xff, 0x8a, 0x9a);
+            spark.setAlphaF(ms == 0 ? 0.8 : 1.0 - t);
+            painter.setBrush(spark);
+            const qreal r = (1.0 + (h % 3) * 0.5) * scale;
+            painter.drawEllipse(QPointF(x, std::max(y, rect.top() + r)), r, r);
+        }
+    }
+    else  // cosmic-abyss
+    {
+        QLinearGradient gradient(outer.topLeft(), outer.bottomRight());
+        gradient.setColorAt(0.0, QColor(0x14, 0x07, 0x3a));
+        gradient.setColorAt(0.5, QColor(0x3d, 0x16, 0x8a));
+        gradient.setColorAt(1.0, QColor(0x0b, 0x2a, 0x63));
+        painter.fillPath(ring, gradient);
+
+        // twinkling stars in the frame
+        painter.setClipPath(ring);
+        const auto seed = qHash(this->message_->id);
+        const int stars = std::max(12, static_cast<int>(outer.width() / 18));
+        for (int i = 0; i < stars; ++i)
+        {
+            const auto h = qHash(i, seed);
+            const bool top = i % 2 == 0;
+            const qreal x = outer.left() + (h % 1000) / 1000.0 * outer.width();
+            const qreal band = (h / 1000 % 100) / 100.0 * thickness;
+            const qreal y = top ? outer.top() + band : outer.bottom() - band;
+            const qreal twinkle =
+                0.5 + 0.5 * std::sin((static_cast<qreal>(ms) / 400.0) +
+                                     static_cast<qreal>(h % 628) / 100.0);
+            QColor star(Qt::white);
+            star.setAlphaF(0.35 + 0.65 * twinkle);
+            painter.setBrush(star);
+            const qreal r = (0.6 + (h % 3) * 0.3) * scale;
+            painter.drawEllipse(QPointF(x, y), r, r);
+        }
+    }
+
+    painter.restore();
+}
+
 MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
 {
     MessagePaintResult result;
@@ -501,6 +645,19 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
     }
 
     ctx.painter.drawPixmap(QPoint{0, ctx.y}, *pixmap);
+
+    // Chillerino: Twitch bits message effect frame, drawn live so it can move
+    if (this->hasMessageEffect())
+    {
+        const QRectF effectRect(0, ctx.y,
+                                pixmap->deviceIndependentSize().width(),
+                                pixmap->deviceIndependentSize().height());
+        this->paintMessageEffect(ctx.painter, effectRect);
+        if (getSettings()->animateEmotes)
+        {
+            result.animatedRegion += effectRect.toAlignedRect();
+        }
+    }
 
     const AnimatedMessageShadow animatedShadow{
         ctx.messageShadowColor,
@@ -572,6 +729,7 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
     }
 
     if (ctx.preferences.showHighlights && !ctx.isMentions &&
+        !this->hasMessageEffect() &&
         ((this->message_->flags.has(MessageFlag::RedeemedChannelPointReward) &&
           !this->message_->usesTwitchGigantifyPresentation()) ||
          this->message_->flags.has(MessageFlag::RedeemedHighlight)) &&
@@ -709,11 +867,14 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
                 *ctx.colorProvider.color(ColorType::LowTrustHighlight),
                 ctx.highlightOpacityAdjustment);
         }
-        else if (this->message_->flags.has(MessageFlag::Raider))
+        else if ((this->message_->flags.has(MessageFlag::Raider) ||
+                  this->message_->flags.has(MessageFlag::RaidNotice)) &&
+                 getSettings()->enableRaiderHighlight)
         {
-            backgroundColor =
-                applyHighlight(backgroundColor, QColor(0x6d, 0xd1, 0x26, 0x60),
-                               ctx.highlightOpacityAdjustment);
+            backgroundColor = applyHighlight(
+                backgroundColor,
+                *ctx.colorProvider.color(ColorType::RaiderHighlight),
+                ctx.highlightOpacityAdjustment);
         }
         else if (this->message_->flags.has(MessageFlag::FirstMessage) &&
                  ctx.preferences.enableFirstMessageHighlight)
@@ -875,6 +1036,13 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
     // tint plus a crisp border (or a left strip) in the highlight's color.
     // Announcements get their own Twitch-style box: a gradient border and a
     // colored header row.
+    // Chillerino: a message effect replaces the highlight look
+    const bool messageEffect = this->hasMessageEffect();
+    if (messageEffect)
+    {
+        highlightAccent.reset();
+        backgroundColor = unhighlightedBackground;
+    }
     const bool twitchAnnouncement =
         highlightAccent.has_value() &&
         ctx.preferences.twitchStyleAnnouncements &&

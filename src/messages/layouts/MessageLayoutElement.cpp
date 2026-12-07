@@ -2745,6 +2745,42 @@ qreal MessageLabelLayoutElement::getXFromIndex(size_t index)
     return index == 0 ? this->getRect().left() : this->getRect().right();
 }
 
+SpacerLayoutElement::SpacerLayoutElement(QSizeF size)
+    : MessageLayoutElement(messageLabelAnchor(), size)
+{
+    this->setLink({});
+}
+
+void SpacerLayoutElement::addCopyTextToString(QString &, uint32_t,
+                                              uint32_t) const
+{
+}
+
+size_t SpacerLayoutElement::getSelectionIndexCount() const
+{
+    return 0;
+}
+
+void SpacerLayoutElement::paint(QPainter &, const MessageColors &)
+{
+}
+
+QRegion SpacerLayoutElement::paintAnimated(QPainter &, qreal,
+                                           const AnimatedMessageShadow *)
+{
+    return {};
+}
+
+int SpacerLayoutElement::getMouseOverIndex(QPointF) const
+{
+    return 0;
+}
+
+qreal SpacerLayoutElement::getXFromIndex(size_t index)
+{
+    return index == 0 ? this->getRect().left() : this->getRect().right();
+}
+
 ReplyCurveLayoutElement::ReplyCurveLayoutElement(MessageElement &creator,
                                                  qreal width, float thickness,
                                                  float radius,

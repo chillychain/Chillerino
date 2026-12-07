@@ -693,6 +693,13 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "Twitch web.")
         ->addTo(layout);
 
+    SettingWidget::checkbox("Show Twitch message effects (bits Power-ups)",
+                            s.showMessageEffects)
+        ->setTooltip("Draws Emote Party, Rainbow Eclipse and Cosmic Abyss "
+                     "message effects like Twitch web. They move while emote "
+                     "animations are on.")
+        ->addTo(layout);
+
     layout.addDropdown<int>(
         "Raider label duration",
         {"Off", "5 minutes", "15 minutes", "30 minutes", "1 hour", "4 hours"},

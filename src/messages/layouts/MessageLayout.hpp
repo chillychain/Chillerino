@@ -98,6 +98,9 @@ private:
     bool layoutImpl(const MessageLayoutContext &ctx,
                     bool shouldInvalidateBuffer, bool retainContainer);
     void actuallyLayout(const MessageLayoutContext &ctx);
+    // Chillerino: Twitch bits message effects
+    bool hasMessageEffect() const;
+    void paintMessageEffect(QPainter &painter, const QRectF &rect) const;
     void updateBuffer(QPixmap *buffer, const MessagePaintContext &ctx);
     bool connectionMessageExpired(int delay) const;
 

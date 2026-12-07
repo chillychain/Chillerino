@@ -62,6 +62,7 @@ public:
         AnnouncementRow = 8,
         ColoredAnnouncementRow = 9,
         LowTrustRow = 10,
+        RaiderRow = 11,
     };
 
     enum UserHighlightRowIndexes {

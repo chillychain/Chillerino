@@ -648,6 +648,8 @@ std::optional<YouTubeMessage> parseGiftViewModel(const QJsonObject &model,
 
 std::optional<YouTubeMessage> parseModeChangeRenderer(
     const QJsonObject &renderer, QStringView liveChatID);
+std::optional<YouTubeMessage> parseModerationRenderer(
+    const QJsonObject &renderer, QStringView liveChatID);
 
 std::optional<YouTubeMessage> parseSupportedRenderer(
     const QJsonObject &item, QStringView liveChatID)
@@ -689,7 +691,44 @@ std::optional<YouTubeMessage> parseSupportedRenderer(
     {
         return parseModeChangeRenderer(renderer.toObject(), liveChatID);
     }
+    if (const auto renderer =
+            item.value(u"liveChatModerationMessageRenderer"_s);
+        renderer.isObject())
+    {
+        return parseModerationRenderer(renderer.toObject(), liveChatID);
+    }
     return std::nullopt;
+}
+
+// Chillerino: YouTube's notice in chat about a moderation step, in YouTube's
+// own words (e.g. "<mod> put <user> in timeout for 5 minutes")
+std::optional<YouTubeMessage> parseModerationRenderer(
+    const QJsonObject &renderer, QStringView liveChatID)
+{
+    const auto id = requiredID(renderer.value(u"id"_s));
+    if (!id)
+    {
+        return std::nullopt;
+    }
+    auto text =
+        plainText(renderer.value(u"message"_s), MAX_MESSAGE_CHARS).trimmed();
+    if (text.isEmpty())
+    {
+        text =
+            plainText(renderer.value(u"text"_s), MAX_MESSAGE_CHARS).trimmed();
+    }
+    if (text.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    YouTubeMessage message;
+    message.id = *id;
+    message.liveChatId = liveChatID.toString();
+    message.kind = YouTubeMessageKind::ModerationNotice;
+    message.publishedAt = parseTimestamp(renderer.value(u"timestampUsec"_s));
+    message.text = text;
+    return message;
 }
 
 std::optional<YouTubeMessage> parseModeChangeRenderer(

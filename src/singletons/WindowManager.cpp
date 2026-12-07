@@ -290,6 +290,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->invalidateChannelViewBuffersListener.add(
         settings.twitchStyleAnnouncements);
     this->forceLayoutChannelViewsListener.add(settings.showMessageLabels);
+    this->forceLayoutChannelViewsListener.add(settings.showMessageEffects);
     this->invalidateChannelViewBuffersListener.add(
         settings.showClientDetectionHighlights);
     this->invalidateChannelViewBuffersListener.add(

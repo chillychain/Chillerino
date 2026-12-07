@@ -2001,6 +2001,9 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder->flags.set(MessageFlag::ReturningChatter);
     }
 
+    // Chillerino: bits Power-up message effects
+    builder->messageEffect = tags.getOrEmpty(u"animation-id"_s);
+
     if (tags.has("bits"))
     {
         builder->flags.set(MessageFlag::CheerMessage);
@@ -2733,6 +2736,11 @@ void MessageBuilder::parseMessageTags(Communi::TagsRef tags,
                 // Message doesn't contain any user input, flag it as a system message
                 this->message().flags.set(MessageFlag::System);
             }
+        }
+        else if (messageType == "raid")
+        {
+            // Chillerino: highlighted with the Raids colour
+            this->message().flags.set(MessageFlag::RaidNotice);
         }
         else if (messageType == "modiversary")
         {

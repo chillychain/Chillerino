@@ -145,6 +145,9 @@ void ColorProvider::initTypeColorMap()
               getSettings()->announcementHighlightColor,
               HighlightPhrase::FALLBACK_ANNOUNCEMENT_HIGHLIGHT_COLOR);
 
+    initColor(ColorType::RaiderHighlight, getSettings()->raiderHighlightColor,
+              HighlightPhrase::FALLBACK_RAIDER_HIGHLIGHT_COLOR);
+
     this->typeColorMap_.insert({
         ColorType::AnnouncementBlue,
         std::make_shared<QColor>(
