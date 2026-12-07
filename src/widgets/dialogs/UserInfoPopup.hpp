@@ -84,6 +84,10 @@ public:
     void setTikTokData(const TikTokAuthor &author,
                        const ChannelPtr &contextChannel,
                        const ChannelPtr &openingChannel);
+    /// Chillerino: a Bilibili chatter. `key` is their user ID, or "name:"
+    /// and their name when Bilibili hides the ID.
+    void setBilibiliData(const QString &key, const ChannelPtr &contextChannel,
+                         const ChannelPtr &openingChannel);
 
 protected:
     bool event(QEvent *event) override;
@@ -419,6 +423,13 @@ private:
     bool isKick_ = false;
     bool isYouTube_ = false;
     bool isTikTok_ = false;
+    bool isBilibili_ = false;
+    /// TikTok and Bilibili usercards share the same simpler layout
+    bool isTikTokLike() const
+    {
+        return this->isTikTok_ || this->isBilibili_;
+    }
+    void loadBilibiliProfile();
     bool youtubeTargetIsOwner_ = false;
     bool youtubeTargetIsModerator_ = false;
     uint64_t kickUserID_ = 0;

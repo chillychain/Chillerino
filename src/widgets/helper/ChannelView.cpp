@@ -67,7 +67,6 @@
 #include "util/Twitch.hpp"
 #include "util/Variant.hpp"
 #include "widgets/buttons/LabelButton.hpp"
-#include "widgets/dialogs/BilibiliUserCard.hpp"
 #include "widgets/dialogs/ModerationReportDialog.hpp"
 #include "widgets/dialogs/ReplyThreadPopup.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -8642,8 +8641,22 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                         channel = BilibiliChannel::getOrCreate(
                             message->channelName);
                     }
-                    BilibiliUserCard::showFor(link.value, channel,
-                                              this->split_);
+                    if (!this->split_)
+                    {
+                        break;
+                    }
+                    auto *popup = new UserInfoPopup(
+                        getSettings()->autoCloseUserPopup, this->split_);
+                    const auto openingChannel =
+                        this->hasSourceChannel() ? this->sourceChannel_
+                                                 : this->selectedChannel();
+                    popup->setBilibiliData(link.value, channel,
+                                           openingChannel);
+                    popup->moveTo(QCursor::pos() -
+                                      QPoint(popup->width() / 3,
+                                             popup->height() / 5),
+                                  widgets::BoundsChecking::CursorPosition);
+                    popup->show();
                 }
                 break;
             }

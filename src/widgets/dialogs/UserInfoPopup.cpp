@@ -24,6 +24,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/Link.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
@@ -1939,7 +1940,7 @@ void UserInfoPopup::addShortcuts()
                 request.reason = timeoutButtonReason(buttonNum - 1);
             }
 
-            if (promptForReason && !this->isYouTube_ && !this->isTikTok_)
+            if (promptForReason && !this->isYouTube_ && !this->isTikTokLike())
             {
                 this->showUsercardModerationReasonPopup(request);
             }
@@ -2088,7 +2089,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         QObject::connect(
             avatar, &Button::clicked,
             [this](Qt::MouseButton button) {
-                if (this->isTikTok_)
+                if (this->isTikTokLike())
                 {
                     if (button == Qt::LeftButton)
                     {
@@ -2278,7 +2279,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                                 }
 
                                 if (!self->isKick_ && !self->isYouTube_ &&
-                                    !self->isTikTok_ &&
+                                    !self->isTikTokLike() &&
                                     self->underlyingChannel_)
                                 {
                                     if (auto *twitchChannel =
@@ -2290,7 +2291,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                                 }
 
                                 if (!self->isKick_ && !self->isYouTube_ &&
-                                    !self->isTikTok_ &&
+                                    !self->isTikTokLike() &&
                                     (!self->userName_.isEmpty() ||
                                      !self->userId_.isEmpty()))
                                 {
@@ -2334,7 +2335,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                     getApp()->getAccounts()->tiktok.currentChanged.connect(
                         [self] {
                             runInGuiThread([self] {
-                                if (self && self->isTikTok_)
+                                if (self && self->isTikTokLike())
                                 {
                                     self->refreshLocalUserActions();
                                     self->userStateChanged_.invoke();
@@ -2657,7 +2658,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
 
             bool visibilityModButtons = false;
 
-            if (!this->isYouTube_ && !this->isTikTok_ && twitchChannel)
+            if (!this->isYouTube_ && !this->isTikTokLike() && twitchChannel)
             {
                 bool isMyself =
                     QString::compare(getApp()
@@ -2718,7 +2719,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         std::ignore = timeout->buttonClicked.connect(
             [this](const UsercardModerationRequest &request) {
                 if (request.promptForReason && !this->isYouTube_ &&
-                    !this->isTikTok_)
+                    !this->isTikTokLike())
                 {
                     this->showUsercardModerationReasonPopup(request);
                     return;
@@ -3150,7 +3151,7 @@ void UserInfoPopup::installEvents()
         this->signalHolder_);
     getSettings()->showSevenTVUsercardButton.connect(
         [this](bool enabled) {
-            if (this->isYouTube_ || this->isTikTok_)
+            if (this->isYouTube_ || this->isTikTokLike())
             {
                 this->refreshSevenTVUserButtonVisibility();
                 return;
@@ -3339,7 +3340,7 @@ bool UserInfoPopup::updateTargetModerationStatusFromMessage(
 
 bool UserInfoPopup::shouldShowModerationActions() const
 {
-    if (this->isTikTok_ || this->userName_.isEmpty() ||
+    if (this->isTikTokLike() || this->userName_.isEmpty() ||
         !this->underlyingChannel_)
     {
         return false;
@@ -3481,7 +3482,7 @@ void UserInfoPopup::refreshAvatarVisibility()
             id.remove(0, 5);
         }
         this->loadAvatar(id, this->helixAvatarUrl_, this->isKick_,
-                         !this->isYouTube_ && !this->isTikTok_);
+                         !this->isYouTube_ && !this->isTikTokLike());
     }
     else
     {
@@ -3521,7 +3522,7 @@ void UserInfoPopup::resetTargetState()
     {
         this->ui_.pronounsLabel->setText(TEXT_PRONOUNS.arg(TEXT_LOADING));
         this->ui_.pronounsLabel->setVisible(
-            !this->isYouTube_ && !this->isTikTok_ && !this->isKick_ &&
+            !this->isYouTube_ && !this->isTikTokLike() && !this->isKick_ &&
             getSettings()->showPronouns);
     }
     this->ui_.usercardLabel->setText("Usercard");
@@ -3538,7 +3539,7 @@ void UserInfoPopup::resetTargetState()
 
 void UserInfoPopup::updateIdentityLayout()
 {
-    if (this->isTikTok_)
+    if (this->isTikTokLike())
     {
         if (this->ui_.handleLayout->indexOf(this->ui_.localizedNameLabel) < 0)
         {
@@ -3583,6 +3584,7 @@ void UserInfoPopup::setData(const QString &name,
     this->showActivityPage(ActivityPage::Messages);
     this->isYouTube_ = false;
     this->isTikTok_ = false;
+    this->isBilibili_ = false;
     this->ui_.timeoutWidget->setReasonPromptsEnabled(true);
     this->ui_.timeoutWidget->setMinTimeout(0);
     this->platformHandle_.clear();
@@ -3727,7 +3729,11 @@ bool UserInfoPopup::usercardActionAvailable() const
     {
         return false;
     }
-    if (this->isTikTok_)
+    if (this->isBilibili_)
+    {
+        return !this->userId_.isEmpty();
+    }
+    if (this->isTikTokLike())
     {
         return !tikTokProfileUrl(this->platformHandle_).isEmpty();
     }
@@ -3752,7 +3758,13 @@ void UserInfoPopup::openPlatformUsercard()
     {
         return;
     }
-    if (this->isTikTok_)
+    if (this->isBilibili_)
+    {
+        QDesktopServices::openUrl(
+            QUrl(u"https://space.bilibili.com/"_s + this->userId_));
+        return;
+    }
+    if (this->isTikTokLike())
     {
         QDesktopServices::openUrl(tikTokProfileUrl(this->platformHandle_));
         return;
@@ -3772,7 +3784,7 @@ bool UserInfoPopup::moderatorCommentsActionAvailable() const
         getSettings()->usercardCommentsActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden &&
            getSettings()->showModeratorCommentsButton && !this->isYouTube_ &&
-           !this->isTikTok_ && !this->isKick_ &&
+           !this->isTikTokLike() && !this->isKick_ &&
            dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()) !=
                nullptr;
 }
@@ -3784,7 +3796,7 @@ bool UserInfoPopup::userLogsActionAvailable() const
     const auto *twitchChannel =
         dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
-           !this->isTikTok_ && !this->isKick_ && twitchChannel != nullptr &&
+           !this->isTikTokLike() && !this->isKick_ && twitchChannel != nullptr &&
            !twitchChannel->getName().isEmpty() && !this->userName_.isEmpty();
 }
 
@@ -3793,7 +3805,7 @@ bool UserInfoPopup::userRolesActionAvailable() const
     const auto placement = usercardActionPlacement(
         getSettings()->usercardRolesActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
-           !this->isTikTok_ && !this->isKick_;
+           !this->isTikTokLike() && !this->isKick_;
 }
 
 bool UserInfoPopup::userBadgesActionAvailable() const
@@ -3801,7 +3813,7 @@ bool UserInfoPopup::userBadgesActionAvailable() const
     const auto placement = usercardActionPlacement(
         getSettings()->usercardBadgesActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
-           !this->isTikTok_ && !this->isKick_;
+           !this->isTikTokLike() && !this->isKick_;
 }
 
 void UserInfoPopup::toggleModeratorComments()
@@ -3851,7 +3863,7 @@ bool UserInfoPopup::crossActionAvailable() const
 {
     const auto *twitchChannel =
         dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
-    if (this->isKick_ || this->isYouTube_ || this->isTikTok_ ||
+    if (this->isKick_ || this->isYouTube_ || this->isTikTokLike() ||
         this->isTargetCurrentUser() || this->userName_.isEmpty() ||
         twitchChannel == nullptr || twitchChannel->roomId().isEmpty())
     {
@@ -3920,7 +3932,7 @@ void UserInfoPopup::runCustomAction(const Command &command)
 {
     const auto channel = this->underlyingChannel_;
     if (!channel || channel->isEmpty() || this->userName_.isEmpty() ||
-        this->isYouTube_ || this->isTikTok_)
+        this->isYouTube_ || this->isTikTokLike())
     {
         return;
     }
@@ -3972,7 +3984,7 @@ void UserInfoPopup::refreshCustomActions()
         }
         delete item;
     }
-    if (!this->isYouTube_ && !this->isTikTok_)
+    if (!this->isYouTube_ && !this->isTikTokLike())
     {
         for (const auto &command : getApp()->getCommands()->items)
         {
@@ -4015,7 +4027,7 @@ void UserInfoPopup::refreshUsercardActionPlacements()
                                   : QStringLiteral("Notes are unavailable"));
 
     const bool blockAvailable =
-        !this->isKick_ && !this->isYouTube_ && !this->isTikTok_ && !isSelf;
+        !this->isKick_ && !this->isYouTube_ && !this->isTikTokLike() && !isSelf;
     this->ui_.blockActionLabel->setVisible(
         blockAvailable &&
         inBar(getSettings()->usercardBlockActionPlacement));
@@ -4059,7 +4071,7 @@ void UserInfoPopup::refreshUsercardActionPlacements()
         crossAvailable &&
         inBar(getSettings()->usercardCrossUnbanActionPlacement));
     this->ui_.lowTrustActionLabel->setVisible(
-        !this->isKick_ && !this->isYouTube_ && !this->isTikTok_ && !isSelf &&
+        !this->isKick_ && !this->isYouTube_ && !this->isTikTokLike() && !isSelf &&
         dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()) !=
             nullptr &&
         this->shouldShowModerationActions());
@@ -4571,7 +4583,7 @@ void UserInfoPopup::resetUsercardMessageLoader()
 
 bool UserInfoPopup::canLoadMoreUsercardMessages() const
 {
-    if (this->isKick_ || this->isYouTube_ || this->isTikTok_ ||
+    if (this->isKick_ || this->isYouTube_ || this->isTikTokLike() ||
         this->userName_.isEmpty() || this->userId_.isEmpty() ||
         !this->underlyingChannel_)
     {
@@ -4938,7 +4950,7 @@ void UserInfoPopup::loadWatchtime(std::function<bool()> isCurrentRequest)
 
 void UserInfoPopup::updateUserData()
 {
-    if (this->isTikTok_ || this->isYouTube_)
+    if (this->isTikTokLike() || this->isYouTube_)
     {
         return;
     }
@@ -5375,7 +5387,7 @@ void UserInfoPopup::loadAvatar(const QString &userID, const QString &pictureURL,
     this->updateAvatarUrl();
     const auto generation = this->userDataRequestGeneration_;
     const auto applyAvatar = [this](QPixmap avatar) {
-        if (this->isTikTok_)
+        if (this->isTikTokLike())
         {
             const auto side = std::min(avatar.width(), avatar.height());
             QPixmap square(side, side);
@@ -6079,9 +6091,10 @@ QString UserInfoPopup::showProfilePictureContextMenu()
     menu->setAttribute(Qt::WA_DeleteOnClose);
 
     auto avatarUrl = this->avatarUrl_;
-    if (this->isTikTok_)
+    if (this->isTikTokLike())
     {
-        if (isTikTokImageUrl(QUrl(avatarUrl)))
+        if (isTikTokImageUrl(QUrl(avatarUrl)) ||
+            (this->isBilibili_ && avatarUrl.startsWith(u"https://"_s)))
         {
             menu->addAction("Open &avatar in browser", this, [avatarUrl] {
                 QDesktopServices::openUrl(QUrl(avatarUrl));
@@ -6096,11 +6109,16 @@ QString UserInfoPopup::showProfilePictureContextMenu()
             {
                 menu->addSeparator();
             }
-            menu->addAction("Open chat in a new &tab", this,
-                            this->actionForCurrentTarget([this] {
-                                this->openUserChannelInNewTab();
-                            }));
-            menu->addAction("Open TikTok &profile", this,
+            if (!this->isBilibili_)
+            {
+                menu->addAction("Open chat in a new &tab", this,
+                                this->actionForCurrentTarget([this] {
+                                    this->openUserChannelInNewTab();
+                                }));
+            }
+            menu->addAction(this->isBilibili_ ? "Open Bilibili &profile"
+                                              : "Open TikTok &profile",
+                            this,
                             this->actionForCurrentTarget([this] {
                                 this->openPlatformUsercard();
                             }));
@@ -6174,7 +6192,7 @@ QString UserInfoPopup::showProfilePictureContextMenu()
 bool UserInfoPopup::canShowRoleManagementMenu() const
 {
     if (!getSettings()->showUsercardRoleManagementMenu || this->isKick_ ||
-        this->isYouTube_ || this->isTikTok_ || this->userName_.isEmpty() ||
+        this->isYouTube_ || this->isTikTokLike() || this->userName_.isEmpty() ||
         !this->underlyingChannel_)
     {
         return false;
@@ -6379,7 +6397,7 @@ void UserInfoPopup::setFollowage(const QDateTime &followedAt)
 
 void UserInfoPopup::loadTwitchFollowage(bool onlyIfChanged)
 {
-    if (this->isKick_ || this->isYouTube_ || this->isTikTok_)
+    if (this->isKick_ || this->isYouTube_ || this->isTikTokLike())
     {
         return;
     }
@@ -6437,7 +6455,7 @@ void UserInfoPopup::resetUsercardInfoRows()
 {
     ++this->followageRequestGeneration_;
     this->followageRequestKey_.clear();
-    if (this->isYouTube_ || this->isTikTok_)
+    if (this->isYouTube_ || this->isTikTokLike())
     {
         this->ui_.followerCountLabel->hide();
         this->ui_.createdDateLabel->hide();
@@ -6447,7 +6465,7 @@ void UserInfoPopup::resetUsercardInfoRows()
         this->ui_.lastLiveLabel->hide();
         this->ui_.userColorRow->hide();
         this->ui_.statusLabel->setText(this->platformRoles_);
-        this->ui_.statusLabel->setVisible(this->isTikTok_ &&
+        this->ui_.statusLabel->setVisible(this->isTikTokLike() &&
                                           !this->platformRoles_.isEmpty());
         this->ui_.bannedAvatarLabel->hide();
         return;
@@ -6497,7 +6515,7 @@ void UserInfoPopup::updateUsercardColor()
     static_cast<UsercardPaintButton *>(this->ui_.identityPaint)
         ->setUserColor(color);
 
-    const bool visible = !this->isYouTube_ && !this->isTikTok_ &&
+    const bool visible = !this->isYouTube_ && !this->isTikTokLike() &&
                          !this->isKick_ && getSettings()->showUsercardColor;
     this->ui_.userColorRow->setVisible(visible);
     if (visible && color.isValid())
@@ -6779,7 +6797,7 @@ void UserInfoPopup::refreshSevenTVUserButtonVisibility()
     {
         return;
     }
-    if (this->isYouTube_ || this->isTikTok_)
+    if (this->isYouTube_ || this->isTikTokLike())
     {
         this->ui_.sevenTVUserLabel->hide();
         return;
@@ -6835,7 +6853,7 @@ void UserInfoPopup::resetNameHistory()
 bool UserInfoPopup::applyCachedNameHistory()
 {
     if (this->userName_.isEmpty() || this->userId_.isEmpty() || this->isKick_ ||
-        this->isYouTube_ || this->isTikTok_)
+        this->isYouTube_ || this->isTikTokLike())
     {
         return false;
     }
@@ -6868,7 +6886,7 @@ void UserInfoPopup::updateNameHistoryButton()
 
     const bool canShow = getSettings()->showUsercardNameHistoryButton &&
                          !this->isKick_ && !this->isYouTube_ &&
-                         !this->isTikTok_ && !this->userName_.isEmpty();
+                         !this->isTikTokLike() && !this->userName_.isEmpty();
     this->ui_.nameHistoryButton->setVisible(canShow);
     this->ui_.nameHistoryButton->setEnabled(canShow &&
                                             !this->userId_.isEmpty());
@@ -6911,7 +6929,7 @@ void UserInfoPopup::showNameHistoryMenu()
 {
     if (this->ui_.nameHistoryButton == nullptr || this->userName_.isEmpty() ||
         this->userId_.isEmpty() || this->isKick_ || this->isYouTube_ ||
-        this->isTikTok_)
+        this->isTikTokLike())
     {
         return;
     }
@@ -6992,7 +7010,7 @@ void UserInfoPopup::openNameHistoryMenu(const QString &statusText)
 void UserInfoPopup::requestNameHistory()
 {
     if (this->userName_.isEmpty() || this->userId_.isEmpty() || this->isKick_ ||
-        this->isYouTube_ || this->isTikTok_)
+        this->isYouTube_ || this->isTikTokLike())
     {
         return;
     }
@@ -7053,7 +7071,11 @@ void UserInfoPopup::requestNameHistory()
 
 QStringView UserInfoPopup::platformName() const
 {
-    if (this->isTikTok_)
+    if (this->isBilibili_)
+    {
+        return u"Bilibili";
+    }
+    if (this->isTikTokLike())
     {
         return u"TikTok";
     }
@@ -7082,7 +7104,7 @@ void UserInfoPopup::updateIdentityStripVisibility()
         static_cast<UsercardPaintButton *>(this->ui_.identityPaint);
     const bool badgesVisible =
         getSettings()->showUsercardBadges && !badges->empty();
-    const bool paintVisible = !this->isYouTube_ && !this->isTikTok_ &&
+    const bool paintVisible = !this->isYouTube_ && !this->isTikTokLike() &&
                               getSettings()->showUsercardSevenTVPaint &&
                               paint->paint() != nullptr;
     this->ui_.identityBadgeRow->setVisible(badgesVisible);
@@ -7096,10 +7118,10 @@ void UserInfoPopup::refreshIdentityBadges()
     auto *strip = static_cast<UsercardBadgeStrip *>(this->ui_.identityBadges);
     std::vector<UsercardBadgeStrip::Badge> badges;
     const bool collectBadges = getSettings()->showUsercardBadges;
-    const bool needsPaintColor = !this->isYouTube_ && !this->isTikTok_ &&
+    const bool needsPaintColor = !this->isYouTube_ && !this->isTikTokLike() &&
                                  getSettings()->showUsercardSevenTVPaint &&
                                  getSettings()->displaySevenTVPaints;
-    const bool needsMessageColor = !this->isYouTube_ && !this->isTikTok_ &&
+    const bool needsMessageColor = !this->isYouTube_ && !this->isTikTokLike() &&
                                    !this->isKick_ &&
                                    getSettings()->showUsercardColor;
 
@@ -7118,7 +7140,14 @@ void UserInfoPopup::refreshIdentityBadges()
                     !message->loginName.isEmpty() &&
                     message->loginName.compare(this->userName_,
                                                Qt::CaseInsensitive) == 0;
-                if (this->isYouTube_ || this->isTikTok_)
+                if (this->isBilibili_ && this->userId_.isEmpty())
+                {
+                    // Bilibili hid their ID: go by name
+                    matchesTarget = message->platform ==
+                                        MessagePlatform::Bilibili &&
+                                    matchingLogin;
+                }
+                else if (this->isYouTube_ || this->isTikTokLike())
                 {
                     matchesTarget =
                         message->platform == this->targetMessagePlatform() &&
@@ -7174,7 +7203,7 @@ void UserInfoPopup::refreshIdentityBadges()
                 {emote, std::move(tooltip), flags, {}, std::move(background)});
         };
 
-        if (!this->isYouTube_ && !this->isTikTok_ && !this->isKick_)
+        if (!this->isYouTube_ && !this->isTikTokLike() && !this->isKick_)
         {
             const auto *twitchChannel =
                 dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
@@ -7438,7 +7467,7 @@ void UserInfoPopup::refreshIdentityPaint()
     auto *button =
         static_cast<UsercardPaintButton *>(this->ui_.identityPaint);
     std::shared_ptr<Paint> paint;
-    if (!this->isYouTube_ && !this->isTikTok_ &&
+    if (!this->isYouTube_ && !this->isTikTokLike() &&
         getSettings()->showUsercardSevenTVPaint &&
         getSettings()->displaySevenTVPaints && !this->userName_.isEmpty())
     {
@@ -7506,7 +7535,7 @@ void UserInfoPopup::refreshFollowButton()
         return;
     }
 
-    if (this->isTikTok_ || this->isYouTube_)
+    if (this->isTikTokLike() || this->isYouTube_)
     {
         button->hide();
         return;
@@ -7567,7 +7596,7 @@ void UserInfoPopup::refreshFollowButton()
     getHelix()->getFollowedChannel(
         accountID, targetID, this,
         [self, accountID, targetID](const auto &follow) {
-            if (!self || self->isKick_ || self->isYouTube_ || self->isTikTok_ ||
+            if (!self || self->isKick_ || self->isYouTube_ || self->isTikTokLike() ||
                 self->userId_ != targetID)
             {
                 return;
@@ -7609,7 +7638,7 @@ void UserInfoPopup::runFollowAction()
 {
     if (!this->followStatusKnown_ || this->followMutationInFlight_ ||
         this->userId_.isEmpty() || this->isKick_ || this->isYouTube_ ||
-        this->isTikTok_)
+        this->isTikTokLike())
     {
         return;
     }
@@ -7725,13 +7754,13 @@ void UserInfoPopup::runFollowAction()
 void UserInfoPopup::openUserChannelInNewTab()
 {
     if (this->userName_.isEmpty() || this->isYouTube_ ||
-        (this->isTikTok_ && this->platformHandle_.isEmpty()))
+        (this->isTikTokLike() && this->platformHandle_.isEmpty()))
     {
         return;
     }
 
     ChannelPtr channel;
-    if (this->isTikTok_)
+    if (this->isTikTokLike())
     {
         channel = getApp()->getTikTokChatServer()->getOrCreate(
             this->platformHandle_);
@@ -7761,7 +7790,7 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
     }
 
     bool addedAction = false;
-    if (!this->isYouTube_ && !this->isTikTok_)
+    if (!this->isYouTube_ && !this->isTikTokLike())
     {
         for (const auto &command : getApp()->getCommands()->items)
         {
@@ -7853,14 +7882,14 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
         return usercardActionPlacement(setting.getValue()) ==
                UsercardActionPlacement::Menu;
     };
-    if (this->isYouTube_ || this->isTikTok_)
+    if (this->isYouTube_ || this->isTikTokLike())
     {
         menu->addAction("Copy display &name", this, [name = this->userName_] {
             crossPlatformCopy(name);
         });
         if (!this->platformHandle_.isEmpty())
         {
-            menu->addAction(this->isTikTok_ ? "Copy TikTok &handle"
+            menu->addAction(this->isTikTokLike() ? "Copy TikTok &handle"
                                             : "Copy YouTube &handle",
                             this, [handle = this->platformHandle_] {
                                 crossPlatformCopy(u'@' + handle);
@@ -7869,12 +7898,12 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
         if (!this->userId_.isEmpty())
         {
             menu->addAction(
-                this->isTikTok_ ? "Copy user &ID" : "Copy channel &ID", this,
+                this->isTikTokLike() ? "Copy user &ID" : "Copy channel &ID", this,
                 [id = this->userId_] {
                     crossPlatformCopy(id);
                 });
         }
-        if (this->isTikTok_ && !this->platformHandle_.isEmpty())
+        if (this->isTikTokLike() && !this->platformHandle_.isEmpty())
         {
             menu->addAction("Open chat in a new &tab", this,
                             this->actionForCurrentTarget([this] {
@@ -7910,7 +7939,7 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
         addedLocalAction = true;
     }
     if (inMenu(getSettings()->usercardBlockActionPlacement) && !this->isKick_ &&
-        !this->isYouTube_ && !this->isTikTok_ && !this->isTargetCurrentUser())
+        !this->isYouTube_ && !this->isTikTokLike() && !this->isTargetCurrentUser())
     {
         auto *block = menu->addAction("&Block user");
         block->setCheckable(true);
@@ -7997,7 +8026,8 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
         {
             menu->addSeparator();
         }
-        menu->addAction(this->isTikTok_    ? "Open &TikTok profile"
+        menu->addAction(this->isBilibili_     ? "Open &Bilibili profile"
+                        : this->isTikTokLike() ? "Open &TikTok profile"
                         : this->isYouTube_ ? "Open &YouTube channel"
                                            : "Open Twitch &usercard",
                         this, this->actionForCurrentTarget([this] {
@@ -8015,7 +8045,7 @@ void UserInfoPopup::setTargetLocallyHidden(bool hidden)
         return;
     }
 
-    const auto platform = this->isTikTok_    ? HiddenUserPlatform::TikTok
+    const auto platform = this->isTikTokLike()    ? HiddenUserPlatform::TikTok
                           : this->isYouTube_ ? HiddenUserPlatform::YouTube
                           : this->isKick_    ? HiddenUserPlatform::Kick
                                              : HiddenUserPlatform::Twitch;
@@ -8025,7 +8055,7 @@ void UserInfoPopup::setTargetLocallyHidden(bool hidden)
     {
         userID.remove(0, 5);
     }
-    const auto login = (this->isTikTok_ || (this->isYouTube_ &&
+    const auto login = (this->isTikTokLike() || (this->isYouTube_ &&
                                             !this->platformHandle_.isEmpty())
                             ? this->platformHandle_
                             : this->userName_)
@@ -8046,7 +8076,7 @@ void UserInfoPopup::setTargetLocallyHidden(bool hidden)
 
 void UserInfoPopup::setTargetBlocked(bool blocked)
 {
-    if (this->isTikTok_ || this->isYouTube_ || this->isKick_ ||
+    if (this->isTikTokLike() || this->isYouTube_ || this->isKick_ ||
         !this->canChangeTargetBlock_ || this->userId_.isEmpty() ||
         blocked == this->targetBlocked_)
     {
@@ -8164,6 +8194,7 @@ void UserInfoPopup::setYouTubeData(const MessagePtr &message,
 
     this->isYouTube_ = true;
     this->isTikTok_ = false;
+    this->isBilibili_ = false;
     this->isKick_ = false;
     this->loadYouTubeBanner(selectedAuthor.channelId);
     this->identityUserColor_ = {};
@@ -8305,6 +8336,7 @@ void UserInfoPopup::setTikTokData(const TikTokAuthor &author,
 {
     this->showActivityPage(ActivityPage::Messages);
     this->isTikTok_ = true;
+    this->isBilibili_ = false;
     this->isYouTube_ = false;
     this->isKick_ = false;
     this->youtubeTargetIsOwner_ = false;
@@ -8423,9 +8455,219 @@ void UserInfoPopup::setTikTokData(const TikTokAuthor &author,
     this->applyPopupSize(this->sizeHint());
 }
 
+void UserInfoPopup::setBilibiliData(const QString &key,
+                                    const ChannelPtr &contextChannel,
+                                    const ChannelPtr &openingChannel)
+{
+    this->showActivityPage(ActivityPage::Messages);
+    this->isBilibili_ = true;
+    this->isTikTok_ = false;
+    this->isYouTube_ = false;
+    this->isKick_ = false;
+    this->youtubeTargetIsOwner_ = false;
+    this->youtubeTargetIsModerator_ = false;
+    this->identityUserColor_ = {};
+    this->messageUserColor_ = {};
+    this->apiUserColor_ = {};
+    this->apiUserColorLookupFinished_ = true;
+    this->twitchUserLookupFinished_ = true;
+    this->followStatusKnown_ = false;
+    this->following_ = false;
+    this->followStatusRequestInFlight_ = false;
+    this->followMutationInFlight_ = false;
+    this->canChangeTargetBlock_ = false;
+    this->targetBlocked_ = false;
+    this->ui_.followButton->hide();
+
+    auto *bilibili = dynamic_cast<BilibiliChannel *>(contextChannel.get());
+    this->underlyingChannel_ =
+        bilibili ? contextChannel
+                 : std::make_shared<Channel>(QString{},
+                                             Channel::Type::Bilibili);
+    this->channel_ = openingChannel ? openingChannel : this->underlyingChannel_;
+
+    const bool hidden = key.startsWith(u"name:"_s);
+    const auto info =
+        bilibili ? bilibili->userInfo(key).value_or(BilibiliChannel::UserInfo{})
+                 : BilibiliChannel::UserInfo{};
+    this->userId_ = hidden ? QString{} : key;
+    this->resetTargetState();
+    this->platformHandle_.clear();
+    this->userName_ = info.name.isEmpty() ? (hidden ? key.sliced(5) : key)
+                                          : info.name;
+    this->isBroadcaster_ = info.roles.contains(u"Streamer"_s);
+    this->isMod_ = info.roles.contains(u"Room moderator"_s);
+
+    this->setWindowTitle(u"%1's Bilibili usercard"_s.arg(this->userName_));
+    this->ui_.nameLabel->setText(this->userName_);
+    this->ui_.nameLabel->setProperty("copy-text", this->userName_);
+    this->ui_.nameLabel->setProperty("paint-login", {});
+    this->ui_.localizedNameLabel->setText({});
+    this->ui_.localizedNameLabel->setVisible(false);
+    this->ui_.localizedNameCopyButton->setVisible(false);
+    this->ui_.handleRow->setVisible(false);
+    this->ui_.userIDLabel->setText(
+        hidden ? u"ID hidden by Bilibili (log in to see it)"_s
+               : TEXT_USER_ID % this->userId_);
+    this->ui_.userIDLabel->setProperty("copy-text", this->userId_);
+    this->ui_.nameHistoryButton->hide();
+    this->ui_.bioLabel->setText({});
+    this->ui_.bioLabel->hide();
+
+    this->platformRoles_ = info.roles;
+    this->resetUsercardInfoRows();
+    this->identityMessageFallback_.reset();
+    this->ui_.identityPaintRow->hide();
+    this->ui_.switchAvatars->hide();
+    this->ui_.sevenTVUserLabel->hide();
+    this->ui_.usercardLabel->setText("Bilibili");
+    this->ui_.usercardLabel->setToolTip("Open Bilibili profile");
+    this->updateUserLogsContext();
+    this->updateUserRolesContext();
+    this->updateUserBadgesContext();
+    this->ui_.timeoutWidget->hide();
+
+    auto face = info.face;
+    if (face.startsWith(u"http://"_s))
+    {
+        face = u"https://"_s + face.sliced(7);
+    }
+    if (face.startsWith(u"https://"_s))
+    {
+        if (!face.contains(u'@'))
+        {
+            face += u"@240w_240h.png"_s;
+        }
+        this->avatarUrl_ = this->helixAvatarUrl_ = face;
+    }
+    else
+    {
+        this->avatarPixmap_ = QPixmap(128, 128);
+        this->avatarPixmap_.fill(QColor(0, 161, 214));
+        QPainter painter(&this->avatarPixmap_);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.drawPixmap(
+            16, 16,
+            QPixmap(u":/badges/platform-bilibili-36.webp"_s)
+                .scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+    this->refreshAvatarVisibility();
+    this->updateLatestMessages();
+    this->refreshLocalUserActions();
+    this->userStateChanged_.invoke();
+    this->applyPopupSize(this->sizeHint());
+    this->loadBilibiliProfile();
+}
+
+void UserInfoPopup::loadBilibiliProfile()
+{
+    if (!this->isBilibili_ || this->userId_.isEmpty())
+    {
+        return;
+    }
+    const auto userID = this->userId_;
+    NetworkRequest(
+        QUrl(u"https://api.bilibili.com/x/web-interface/card?photo=true&mid="_s +
+             userID))
+        .manualCookies()
+        .caller(this)
+        .timeout(15000)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/147.0.0.0 Safari/537.36")
+        .header("Referer", "https://space.bilibili.com/")
+        .onSuccess([self = QPointer(this), userID](const NetworkResult &result) {
+            if (!self || !self->isBilibili_ || self->userId_ != userID)
+            {
+                return;
+            }
+            const auto data = result.parseJson()["data"_L1].toObject();
+            const auto card = data["card"_L1].toObject();
+            if (card.isEmpty())
+            {
+                return;
+            }
+            const auto name = card["name"_L1].toString();
+            if (!name.isEmpty() && name != self->userName_)
+            {
+                self->userName_ = name;
+                self->ui_.nameLabel->setText(name);
+                self->ui_.nameLabel->setProperty("copy-text", name);
+                self->setWindowTitle(u"%1's Bilibili usercard"_s.arg(name));
+            }
+            const auto sign = card["sign"_L1].toString().trimmed();
+            self->ui_.bioLabel->setText(sign);
+            self->ui_.bioLabel->setVisible(!sign.isEmpty());
+
+            // Level, verification and roles in this room
+            QStringList status;
+            const auto level =
+                card["level_info"_L1]["current_level"_L1].toInt(-1);
+            if (level >= 0)
+            {
+                status << u"Level %1"_s.arg(level);
+            }
+            const auto title = card["Official"_L1]["title"_L1].toString();
+            if (!title.isEmpty())
+            {
+                status << title;
+            }
+            if (!self->platformRoles_.isEmpty())
+            {
+                status << self->platformRoles_;
+            }
+            self->ui_.statusLabel->setText(status.join(u" · "_s));
+            self->ui_.statusLabel->setVisible(!status.isEmpty());
+
+            const auto followers =
+                data["follower"_L1].toVariant().toLongLong();
+            self->ui_.followerCountLabel->setText(
+                TEXT_FOLLOWERS.arg(localizeNumbers(followers)));
+            self->ui_.followerCountLabel->setVisible(
+                getSettings()->showUsercardFollowerCount);
+
+            auto face = card["face"_L1].toString();
+            if (face.startsWith(u"http://"_s))
+            {
+                face = u"https://"_s + face.sliced(7);
+            }
+            if (face.startsWith(u"https://"_s) && !face.contains(u'@'))
+            {
+                face += u"@240w_240h.png"_s;
+            }
+            if (face.startsWith(u"https://"_s) && face != self->helixAvatarUrl_)
+            {
+                self->avatarPixmap_ = {};
+                self->avatarUrl_ = self->helixAvatarUrl_ = face;
+                self->refreshAvatarVisibility();
+            }
+
+            // The profile banner, at a size usercards can show
+            auto banner = data["space"_L1]["l_img"_L1].toString();
+            if (banner.startsWith(u"http://"_s))
+            {
+                banner = u"https://"_s + banner.sliced(7);
+            }
+            if (banner.startsWith(u"https://"_s))
+            {
+                if (!banner.contains(u'@'))
+                {
+                    banner += u"@1280w.png"_s;
+                }
+                self->loadIvrBanner(banner);
+            }
+            self->applyPopupSize(self->sizeHint());
+        })
+        .execute();
+}
+
 QString UserInfoPopup::highlightIdentity() const
 {
-    if (this->isTikTok_)
+    if (this->isBilibili_)
+    {
+        return this->userName_;
+    }
+    if (this->isTikTokLike())
     {
         return this->platformHandle_;
     }
@@ -8438,14 +8680,20 @@ QString UserInfoPopup::highlightIdentity() const
 
 QString UserInfoPopup::notesUserKey() const
 {
-    return this->isTikTok_ && !this->userId_.isEmpty()
+    if (this->isBilibili_)
+    {
+        return this->userId_.isEmpty() ? QString{}
+                                       : u"bilibili:"_s + this->userId_;
+    }
+    return this->isTikTokLike() && !this->userId_.isEmpty()
                ? u"tiktok:"_s + this->userId_
                : this->userId_;
 }
 
 MessagePlatform UserInfoPopup::targetMessagePlatform() const
 {
-    return this->isTikTok_    ? MessagePlatform::TikTok
+    return this->isBilibili_       ? MessagePlatform::Bilibili
+           : this->isTikTokLike() ? MessagePlatform::TikTok
            : this->isYouTube_ ? MessagePlatform::YouTube
            : this->isKick_    ? MessagePlatform::Kick
                               : MessagePlatform::AnyOrTwitch;
@@ -8557,7 +8805,13 @@ void UserInfoPopup::openUserNotes()
 
 bool UserInfoPopup::isTargetCurrentUser() const
 {
-    if (this->isTikTok_)
+    if (this->isBilibili_)
+    {
+        return BilibiliChannel::loggedInUid() != 0 &&
+               this->userId_ ==
+                   QString::number(BilibiliChannel::loggedInUid());
+    }
+    if (this->isTikTokLike())
     {
         const auto account = getApp()->getAccounts()->tiktok.current();
         return !account->isAnonymous() && !this->userId_.isEmpty() &&
@@ -8582,7 +8836,7 @@ bool UserInfoPopup::isTargetCurrentUser() const
 
 void UserInfoPopup::appendCommonProfileActions(QMenu *menu)
 {
-    if (!this->isKick_ && !this->isYouTube_ && !this->isTikTok_ &&
+    if (!this->isKick_ && !this->isYouTube_ && !this->isTikTokLike() &&
         !this->userName_.isEmpty())
     {
         menu->addAction(
