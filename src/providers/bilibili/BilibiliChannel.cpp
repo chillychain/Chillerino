@@ -27,6 +27,10 @@
 #include <QRegularExpression>
 #include <QUrlQuery>
 #include <QtEndian>
+
+#ifdef CHILLERINO_WITH_BROTLI
+#    include <brotli/decode.h>
+#endif
 #include <QTimeZone>
 
 #include <algorithm>
@@ -331,6 +335,51 @@ QByteArray inflate(const QByteArray &body)
     framed += body;
     return qUncompress(framed);
 }
+
+#ifdef CHILLERINO_WITH_BROTLI
+QByteArray brotliDecode(const QByteArray &body)
+{
+    auto *state = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
+    if (state == nullptr)
+    {
+        return {};
+    }
+    QByteArray out;
+    const auto *next = reinterpret_cast<const uint8_t *>(body.constData());
+    size_t available = static_cast<size_t>(body.size());
+    uint8_t buffer[16384];
+    while (true)
+    {
+        auto *outNext = buffer;
+        size_t outAvailable = sizeof(buffer);
+        const auto result = BrotliDecoderDecompressStream(
+            state, &available, &next, &outAvailable, &outNext, nullptr);
+        out.append(reinterpret_cast<const char *>(buffer),
+                   static_cast<qsizetype>(sizeof(buffer) - outAvailable));
+        if (result == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT &&
+            out.size() < 16 * 1024 * 1024)
+        {
+            continue;
+        }
+        if (result != BROTLI_DECODER_RESULT_SUCCESS)
+        {
+            out.clear();
+        }
+        break;
+    }
+    BrotliDecoderDestroyInstance(state);
+    return out;
+}
+#endif
+
+/// The chat protocol version: 3 (Brotli) matches Bilibili's own site and
+/// is needed for logged in chat; 2 (zlib) is the fallback
+constexpr int PROTOCOL_VERSION =
+#ifdef CHILLERINO_WITH_BROTLI
+    3;
+#else
+    2;
+#endif
 
 class Listener : public WebSocketListener
 {
@@ -958,7 +1007,7 @@ void BilibiliChannel::socketOpened(quint64 generation)
         {u"uid"_s,
          this->chatUsesLogin_ ? BilibiliChannel::loggedInUid() : qint64(0)},
         {u"roomid"_s, this->roomID_},
-        {u"protover"_s, 2},
+        {u"protover"_s, PROTOCOL_VERSION},
         {u"buvid"_s, login().buvid},
         {u"platform"_s, u"web"_s},
         {u"type"_s, 2},
@@ -1101,7 +1150,9 @@ void BilibiliChannel::handlePackets(const QByteArray &data, int depth)
         }
         if (version == 3)
         {
-            // Brotli; we ask for zlib so this shouldn't come
+#ifdef CHILLERINO_WITH_BROTLI
+            this->handlePackets(brotliDecode(body), depth + 1);
+#endif
             continue;
         }
         const auto doc = QJsonDocument::fromJson(body);

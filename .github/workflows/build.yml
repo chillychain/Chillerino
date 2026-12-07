@@ -117,6 +117,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-conan-user-${{ hashFiles('**/conanfile.py') }}-QT6-${{ github.run_id }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-conan-user-${{ hashFiles('**/conanfile.py') }}-QT6-
+            ${{ runner.os }}-${{ runner.arch }}-conan-user-
           path: ~/.conan2/
 
       - name: Setup Python (Windows)

@@ -82,6 +82,8 @@ class Chatterino(ConanFile):
         self.requires("openssl/3.6.1")
         self.requires("hunspell/1.7.2")
         self.requires("keychain/1.3.0")
+        # Chillerino: Bilibili's chat compresses with Brotli
+        self.requires("brotli/1.1.0")
 
     def generate(self):
         tc = CMakeToolchain(self)

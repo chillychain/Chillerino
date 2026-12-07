@@ -283,6 +283,9 @@ else()
     set(CHATTERINO_WEBP_TARGETS PkgConfig::WebP)
 endif()
 
+# Chillerino: Brotli, for Bilibili chat (optional)
+find_package(brotli QUIET CONFIG)
+
 if(CHATTERINO_SPELLCHECK)
     # Find from package manager
     find_package(hunspell QUIET CONFIG)
