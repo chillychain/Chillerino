@@ -1124,7 +1124,8 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     }
 
     if ((twitchChannel || kickChannel || youtubeChannel ||
-         selected->isTikTokChannel()) &&
+         selected->isTikTokChannel() ||
+         selected->getType() == Channel::Type::Bilibili) &&
         !selected->isEmpty())
     {
         menu->addSeparator();

@@ -41,7 +41,7 @@ namespace {
 
 const char *const USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, "
-    "like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    "like Gecko) Chrome/147.0.0.0 Safari/537.36";
 
 // Login state, shared by every Bilibili room
 struct Login {
@@ -363,6 +363,13 @@ public:
     {
         this->post([](auto &channel, auto generation) {
             channel.socketClosed(generation);
+        });
+    }
+
+    void onFailure(const QString &reason) override
+    {
+        this->post([reason](auto &channel, auto generation) {
+            channel.socketFailed(generation, reason);
         });
     }
 
@@ -724,6 +731,7 @@ void BilibiliChannel::reconnect()
 {
     this->loginRefusedForChat_ = false;
     this->loginChatAttempt_ = 0;
+    this->loginFailureDetail_.clear();
     this->generation_++;
     this->heartbeat_.stop();
     this->socket_.close();
@@ -917,6 +925,8 @@ void BilibiliChannel::connectChat(qint64 roomID, const QString &token,
     this->roomID_ = roomID;
     this->pendingToken_ = token;
     this->chatUsesLogin_ = withLogin;
+    this->socketWasOpened_ = false;
+    this->lastSocketError_.clear();
 
     WebSocketOptions options;
     options.url = QUrl(u"wss://%1:%2/sub"_s.arg(host).arg(port));
@@ -943,6 +953,7 @@ void BilibiliChannel::socketOpened(quint64 generation)
     {
         return;
     }
+    this->socketWasOpened_ = true;
     QJsonObject auth{
         {u"uid"_s,
          this->chatUsesLogin_ ? BilibiliChannel::loggedInUid() : qint64(0)},
@@ -960,6 +971,14 @@ void BilibiliChannel::socketOpened(quint64 generation)
         packet(OP_AUTH, QJsonDocument(auth).toJson(QJsonDocument::Compact)));
 }
 
+void BilibiliChannel::socketFailed(quint64 generation, const QString &reason)
+{
+    if (generation == this->generation_)
+    {
+        this->lastSocketError_ = reason;
+    }
+}
+
 void BilibiliChannel::socketClosed(quint64 generation)
 {
     if (generation != this->generation_)
@@ -967,6 +986,20 @@ void BilibiliChannel::socketClosed(quint64 generation)
         return;
     }
     const bool wasConnected = this->connected_;
+    const auto detail = (this->socketWasOpened_ ? u"opened, then "_s
+                                                : u"never opened: "_s) +
+                        (this->lastSocketError_.isEmpty()
+                             ? u"closed"_s
+                             : this->lastSocketError_);
+    if (!wasConnected && this->chatUsesLogin_)
+    {
+        if (!this->loginFailureDetail_.isEmpty())
+        {
+            this->loginFailureDetail_ += u"; "_s;
+        }
+        this->loginFailureDetail_ +=
+            u"try %1: %2"_s.arg(this->loginChatAttempt_ + 1).arg(detail);
+    }
     if (!wasConnected && this->chatUsesLogin_ && this->loginChatAttempt_ == 0)
     {
         // Try the login once more, a slightly different way
@@ -979,9 +1012,12 @@ void BilibiliChannel::socketClosed(quint64 generation)
     {
         // Bilibili hung up before letting us in: try without the login
         this->loginRefusedForChat_ = true;
-        this->notice(u"Bilibili's chat server wouldn't take your login. "
+        this->notice(u"Bilibili's chat server wouldn't take your login (%1). "
                      u"Showing chat without it; names may be hidden. "
-                     u"Sending messages still uses your login."_s);
+                     u"Sending messages still uses your login."_s.arg(
+                         this->loginFailureDetail_.isEmpty()
+                             ? u"no reason given"_s
+                             : this->loginFailureDetail_));
         this->failures_ = 0;
         this->retryTimer_.start(1000);
         return;

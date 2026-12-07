@@ -49,6 +49,12 @@ struct WebSocketListener {
     virtual void onBinaryMessage(QByteArray data) = 0;
 
     virtual void onClose(std::unique_ptr<WebSocketListener> self) = 0;
+
+    /// Chillerino: why the connection failed or was closed, right before
+    /// onClose (where known). Called on the connection's thread.
+    virtual void onFailure(const QString & /*reason*/)
+    {
+    }
 };
 
 struct WebSocketOptions {

@@ -55,6 +55,7 @@ public:
     // Called from the chat connection
     void socketOpened(quint64 generation);
     void socketClosed(quint64 generation);
+    void socketFailed(quint64 generation, const QString &reason);
     void receiveFrame(quint64 generation, const QByteArray &data);
 
     pajlada::Signals::NoArgSignal liveStatusChanged;
@@ -103,6 +104,9 @@ private:
     bool loginRefusedForChat_ = false;
     /// 0: login with cookies sent to the chat server, 1: login without them
     int loginChatAttempt_ = 0;
+    bool socketWasOpened_ = false;
+    QString lastSocketError_;
+    QString loginFailureDetail_;
     /// Badges for the danmaku being built (set by addDanmaku)
     std::vector<std::pair<EmotePtr, MessageElementFlag>> pendingBadges_;
 

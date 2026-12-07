@@ -278,6 +278,19 @@ void WebSocketConnectionHelper<Derived, Inner>::onReadDone(
     }
     if (ec)
     {
+        if (ec == beast::websocket::error::closed)
+        {
+            // Chillerino: the server's own reason for hanging up
+            const auto &reason = this->stream.reason();
+            this->fail(std::string("closed by server, code ") +
+                           std::to_string(reason.code) +
+                           (reason.reason.empty()
+                                ? std::string()
+                                : std::string(" ") +
+                                      std::string(reason.reason.c_str())),
+                       u"read");
+            return;
+        }
         this->fail(ec, u"read");
         return;
     }
@@ -400,6 +413,11 @@ void WebSocketConnectionHelper<Derived, Inner>::fail(std::string_view ec,
     {
         qCWarning(chatterinoWebsocket)
             << *this << "Failed:" << op << QUtf8StringView(ec);
+    }
+    if (this->listener)
+    {
+        this->listener->onFailure(op.toString() + QStringLiteral(": ") +
+                                  QString::fromUtf8(ec.data(), ec.size()));
     }
     if (this->stream.is_open())
     {
