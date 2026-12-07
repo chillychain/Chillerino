@@ -146,6 +146,33 @@ QString accentName(ThemeAccentStrength value)
     return u"balanced"_s;
 }
 
+QString highlightStyleName(ThemeHighlightStyle value)
+{
+    switch (value)
+    {
+        case ThemeHighlightStyle::Outline:
+            return u"outline"_s;
+        case ThemeHighlightStyle::LeftBar:
+            return u"leftBar"_s;
+        case ThemeHighlightStyle::Fill:
+            return u"fill"_s;
+    }
+    return u"fill"_s;
+}
+
+ThemeHighlightStyle parseHighlightStyle(const QString &value)
+{
+    if (value == u"outline"_s)
+    {
+        return ThemeHighlightStyle::Outline;
+    }
+    if (value == u"leftBar"_s)
+    {
+        return ThemeHighlightStyle::LeftBar;
+    }
+    return ThemeHighlightStyle::Fill;
+}
+
 QString cornerName(ThemeCornerStyle value)
 {
     switch (value)
@@ -1175,6 +1202,8 @@ std::optional<ThemeCustomizationProfile> customizationProfileFromTheme(
     profile.highlightOpacityAdjustment = std::clamp(
         customization.value(u"highlightOpacityAdjustment"_s).toInt(0), -100,
         100);
+    profile.highlightStyle = parseHighlightStyle(
+        customization.value(u"highlightStyle"_s).toString());
     profile.messageShadow =
         customization.value(u"messageShadow"_s).toBool(false);
     profile.messageShadowEmotes =
@@ -1480,6 +1509,7 @@ QJsonObject buildCustomizedTheme(const ThemeCustomizationProfile &input)
                      {u"opacity"_s, profile.alternateMessageOpacity},
                      {u"contrast"_s, profile.alternateMessageContrast}}},
         {u"highlightOpacityAdjustment"_s, profile.highlightOpacityAdjustment},
+        {u"highlightStyle"_s, highlightStyleName(profile.highlightStyle)},
         {u"messageShadow"_s, profile.messageShadow},
         {u"messageShadowEmotes"_s, profile.messageShadowEmotes},
         {u"messageShadowColor"_s, encoded(profile.messageShadowColor)},

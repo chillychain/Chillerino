@@ -5,6 +5,7 @@
 #pragma once
 
 #include "messages/MessageElement.hpp"
+#include "singletons/ThemeCustomization.hpp"
 
 #include <QColor>
 #include <QPainter>
@@ -115,6 +116,7 @@ struct MessagePaintContext {
     QPoint messageShadowOffset{1, 1};
     int messageShadowBlur{};
     int highlightOpacityAdjustment{};
+    ThemeHighlightStyle highlightStyle = ThemeHighlightStyle::Fill;
 
     const MessageLayoutElement *hoveredElement = nullptr;
     bool hoverAnimateOnly = false;

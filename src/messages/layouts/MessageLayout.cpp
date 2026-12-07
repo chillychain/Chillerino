@@ -623,13 +623,23 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         backgroundColor = blendThemeHighlight(backgroundColor, selection, 0);
     }
 
+    // Chillerino: remember which highlight color applied so the Twitch-style
+    // outline / left-bar looks can draw it as a border instead of a fill.
+    const QColor unhighlightedBackground = backgroundColor;
+    std::optional<QColor> highlightAccent;
+    const auto applyHighlight = [&](const QColor &base, const QColor &highlight,
+                                    int opacityAdjustment) {
+        highlightAccent = highlight;
+        return blendThemeHighlight(base, highlight, opacityAdjustment);
+    };
+
     if (ctx.preferences.showHighlights)
     {
         if (ctx.preferences.enableLowTrustHighlight &&
             (this->message_->flags.has(MessageFlag::MonitoredMessage) ||
              this->message_->flags.has(MessageFlag::RestrictedMessage)))
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::LowTrustHighlight),
                 ctx.highlightOpacityAdjustment);
@@ -637,7 +647,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         else if (this->message_->flags.has(MessageFlag::FirstMessage) &&
                  ctx.preferences.enableFirstMessageHighlight)
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::FirstMessageHighlight),
                 ctx.highlightOpacityAdjustment);
@@ -645,10 +655,10 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         else if (this->message_->flags.has(MessageFlag::WatchStreak) &&
                  ctx.preferences.enableWatchStreakHighlight)
         {
-            backgroundColor = blendThemeHighlight(
-                backgroundColor,
-                *ctx.colorProvider.color(ColorType::WatchStreak),
-                ctx.highlightOpacityAdjustment);
+            backgroundColor =
+                applyHighlight(backgroundColor,
+                               *ctx.colorProvider.color(ColorType::WatchStreak),
+                               ctx.highlightOpacityAdjustment);
         }
         else if ((this->message_->flags.has(MessageFlag::Highlighted) ||
                   this->message_->flags.has(MessageFlag::HighlightedWhisper)) &&
@@ -657,7 +667,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
             assert(this->message_->highlightColor);
             if (this->message_->highlightColor)
             {
-                backgroundColor = blendThemeHighlight(
+                backgroundColor = applyHighlight(
                     backgroundColor, *this->message_->highlightColor,
                     ctx.highlightOpacityAdjustment);
             }
@@ -665,7 +675,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         else if (this->message_->flags.has(MessageFlag::Announcement) &&
                  ctx.preferences.enableAnnouncementHighlight)
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(colorTypeFromHelixAnnouncementColor(
                     this->message_->announcementColor,
@@ -675,7 +685,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         else if (this->message_->flags.has(MessageFlag::Subscription) &&
                  ctx.preferences.enableSubHighlight)
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::Subscription),
                 ctx.highlightOpacityAdjustment);
@@ -686,7 +696,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
                    !this->message_->usesTwitchGigantifyPresentation())) &&
                  ctx.preferences.enableRedeemedHighlight)
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::RedeemedHighlight),
                 ctx.highlightOpacityAdjustment);
@@ -694,7 +704,7 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         else if (this->message_->flags.has(MessageFlag::ChatWarning) &&
                  ctx.preferences.enableAutomodHighlight)
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::AutomodHighlight),
                 ctx.highlightOpacityAdjustment);
@@ -714,8 +724,8 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
                         accent.setAlpha(18);
                     }
                     backgroundColor =
-                        blendThemeHighlight(backgroundColor, accent,
-                                            ctx.highlightOpacityAdjustment);
+                        applyHighlight(backgroundColor, accent,
+                                       ctx.highlightOpacityAdjustment);
                 }
             }
             else if (ctx.preferences.enableAutomodHighlight &&
@@ -724,14 +734,14 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
                       this->message_->flags.has(
                           MessageFlag::AutoModOffendingMessageHeader)))
             {
-                backgroundColor = blendThemeHighlight(
+                backgroundColor = applyHighlight(
                     backgroundColor,
                     *ctx.colorProvider.color(ColorType::AutomodHighlight),
                     ctx.highlightOpacityAdjustment);
             }
             else if (ctx.preferences.enableAutomodHighlight)
             {
-                backgroundColor = blendThemeHighlight(
+                backgroundColor = applyHighlight(
                     backgroundColor,
                     HighlightPhrase::FALLBACK_AUTOMOD_HIGHLIGHT_COLOR,
                     ctx.highlightOpacityAdjustment);
@@ -753,25 +763,25 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
             switch (this->message_->clientDetection)
             {
                 case Message::ClientDetectionStatus::Web:
-                    backgroundColor = blendThemeHighlight(
-                        backgroundColor,
-                        ctx.preferences.clientDetectionWebColor,
-                        ctx.highlightOpacityAdjustment);
+                    backgroundColor =
+                        applyHighlight(backgroundColor,
+                                       ctx.preferences.clientDetectionWebColor,
+                                       ctx.highlightOpacityAdjustment);
                     break;
                 case Message::ClientDetectionStatus::Android:
-                    backgroundColor = blendThemeHighlight(
+                    backgroundColor = applyHighlight(
                         backgroundColor,
                         ctx.preferences.clientDetectionAndroidColor,
                         ctx.highlightOpacityAdjustment);
                     break;
                 case Message::ClientDetectionStatus::IOS:
-                    backgroundColor = blendThemeHighlight(
-                        backgroundColor,
-                        ctx.preferences.clientDetectionIosColor,
-                        ctx.highlightOpacityAdjustment);
+                    backgroundColor =
+                        applyHighlight(backgroundColor,
+                                       ctx.preferences.clientDetectionIosColor,
+                                       ctx.highlightOpacityAdjustment);
                     break;
                 case Message::ClientDetectionStatus::Abnormal:
-                    backgroundColor = blendThemeHighlight(
+                    backgroundColor = applyHighlight(
                         backgroundColor,
                         ctx.preferences.clientDetectionAbnormalColor,
                         ctx.highlightOpacityAdjustment);
@@ -783,14 +793,58 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         else if (this->message_->flags.has(
                      MessageFlag::UncategorizedNotification))
         {
-            backgroundColor = blendThemeHighlight(
+            backgroundColor = applyHighlight(
                 backgroundColor,
                 *ctx.colorProvider.color(ColorType::Subscription),
                 ctx.highlightOpacityAdjustment);
         }
     }
 
+    // Chillerino: Twitch-web style highlights. Swap the solid fill for a faint
+    // tint plus a crisp border (or a left strip) in the highlight's color.
+    const bool drawHighlightBorder =
+        highlightAccent.has_value() &&
+        ctx.highlightStyle != ThemeHighlightStyle::Fill &&
+        !this->message_->autoModReview;
+    if (drawHighlightBorder)
+    {
+        QColor tint = *highlightAccent;
+        tint.setAlphaF(std::clamp(
+            tint.alphaF() * 0.35 + ctx.highlightOpacityAdjustment / 400.0, 0.0,
+            1.0));
+        backgroundColor = blendThemeHighlight(unhighlightedBackground, tint, 0);
+    }
+
     painter.fillRect(buffer->rect(), backgroundColor);
+    if (drawHighlightBorder)
+    {
+        QColor accent = *highlightAccent;
+        accent.setAlphaF(std::clamp(
+            0.85 + ctx.highlightOpacityAdjustment / 200.0, 0.25, 1.0));
+        const qreal scale = this->scale_;
+        const QRectF bounds(QPointF(), buffer->deviceIndependentSize());
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (ctx.highlightStyle == ThemeHighlightStyle::Outline)
+        {
+            const qreal penWidth = std::max(1.0, 1.5 * scale);
+            const qreal inset = 1.0 * scale + penWidth / 2.0;
+            const qreal radius = 4.0 * scale;
+            painter.setPen(QPen(accent, penWidth));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(
+                bounds.adjusted(inset, inset, -inset, -inset), radius, radius);
+        }
+        else
+        {
+            const qreal barWidth = std::max(2.0, 3.0 * scale);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(accent);
+            painter.drawRect(QRectF(0, 0, barWidth, bounds.height()));
+        }
+        painter.restore();
+    }
     if (ctx.preferences.showHighlights && this->message_->autoModReview)
     {
         const bool selected =

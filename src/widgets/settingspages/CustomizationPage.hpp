@@ -138,6 +138,7 @@ private:
     QSlider *alternateMessageOpacity_{};
     QSlider *alternateMessageContrast_{};
     QSlider *highlightOpacityAdjustment_{};
+    QComboBox *highlightStyle_{};
     QCheckBox *roundChat_{};
     QSlider *chatCornerRadius_{};
     QCheckBox *chatBorder_{};

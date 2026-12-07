@@ -2390,6 +2390,13 @@ QWidget *CustomizationPage::buildChatTab()
 
     auto *highlights = new QGroupBox(u"Highlighted messages"_s);
     auto *highlightsForm = new QFormLayout(highlights);
+    this->highlightStyle_ = new QComboBox;
+    this->highlightStyle_->addItems(
+        {u"Filled (classic)"_s, u"Outline (Twitch web)"_s, u"Left bar"_s});
+    this->highlightStyle_->setToolTip(
+        u"Outline draws highlights like Twitch web: a faint tint inside a "
+        "colored border."_s);
+    highlightsForm->addRow(u"Style:"_s, this->highlightStyle_);
     highlightsForm->addRow(
         u"Opacity:"_s,
         makeOpacityAdjustmentSlider(&this->highlightOpacityAdjustment_));
@@ -2451,6 +2458,8 @@ QWidget *CustomizationPage::buildChatTab()
         }
     };
     QObject::connect(this->wallpaperMode_, &QComboBox::currentIndexChanged,
+                     this, update);
+    QObject::connect(this->highlightStyle_, &QComboBox::currentIndexChanged,
                      this, update);
     for (auto *slider :
          {this->wallpaperOpacity_, this->wallpaperZoom_,
@@ -3048,6 +3057,7 @@ void CustomizationPage::loadProfileIntoControls()
         this->profile_.alternateMessageContrast);
     this->highlightOpacityAdjustment_->setValue(
         this->profile_.highlightOpacityAdjustment);
+    this->highlightStyle_->setCurrentIndex(int(this->profile_.highlightStyle));
     this->roundChat_->setChecked(this->profile_.roundChat);
     this->chatCornerRadius_->setValue(this->profile_.chatCornerRadius);
     this->chatBorder_->setChecked(this->profile_.chatBorder);
@@ -3141,6 +3151,8 @@ void CustomizationPage::readControlsIntoProfile()
         this->alternateMessageContrast_->value();
     this->profile_.highlightOpacityAdjustment =
         this->highlightOpacityAdjustment_->value();
+    this->profile_.highlightStyle =
+        ThemeHighlightStyle(this->highlightStyle_->currentIndex());
     this->profile_.roundChat = this->roundChat_->isChecked();
     this->profile_.chatCornerRadius = this->chatCornerRadius_->value();
     this->profile_.chatBorder = this->chatBorder_->isChecked();

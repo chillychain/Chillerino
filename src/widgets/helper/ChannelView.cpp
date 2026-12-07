@@ -6278,6 +6278,7 @@ void ChannelView::drawMessages(QPainter &painter, const QRegion &area)
         .messageShadowOffset = appearance.messageShadowOffset(),
         .messageShadowBlur = appearance.messageShadowBlur,
         .highlightOpacityAdjustment = appearance.highlightOpacityAdjustment,
+        .highlightStyle = appearance.highlightStyle,
         .hoveredElement = this->hoveredLayoutElement_,
         .hoverAnimateOnly = this->hoverAnimateOnly_,
     };
