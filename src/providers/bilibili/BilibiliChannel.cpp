@@ -135,8 +135,15 @@ QString requestCookie()
     return {};
 }
 
+QString anonymousCookie()
+{
+    const auto &state = login();
+    return state.buvid.isEmpty() ? QString{} : u"buvid3="_s + state.buvid;
+}
+
 NetworkRequest bilibiliRequest(const QUrl &url,
-                               NetworkRequestType type = NetworkRequestType::Get)
+                               NetworkRequestType type = NetworkRequestType::Get,
+                               bool withLogin = true)
 {
     auto request = NetworkRequest(url, type)
                        .caller(appObject())
@@ -144,7 +151,7 @@ NetworkRequest bilibiliRequest(const QUrl &url,
                        .header("User-Agent", USER_AGENT)
                        .header("Referer", "https://live.bilibili.com/")
                        .header("Origin", "https://live.bilibili.com");
-    const auto cookie = requestCookie();
+    const auto cookie = withLogin ? requestCookie() : anonymousCookie();
     if (!cookie.isEmpty())
     {
         request = std::move(request).header("Cookie", cookie);
@@ -234,8 +241,18 @@ void ensureMixinKey(std::function<void()> then)
     }
     bilibiliRequest(QUrl(u"https://api.bilibili.com/x/web-interface/nav"_s))
         .onSuccess([then](const NetworkResult &result) {
-            const auto wbi =
-                result.parseJson()["data"_L1]["wbi_img"_L1].toObject();
+            const auto navData = result.parseJson()["data"_L1].toObject();
+            // The logged in account, straight from Bilibili
+            if (navData["isLogin"_L1].toBool() &&
+                !login().cookie.isEmpty())
+            {
+                const auto mid = navData["mid"_L1].toVariant().toLongLong();
+                if (mid != 0)
+                {
+                    login().uid = mid;
+                }
+            }
+            const auto wbi = navData["wbi_img"_L1].toObject();
             const auto raw = keyFromUrl(wbi["img_url"_L1].toString()) +
                              keyFromUrl(wbi["sub_url"_L1].toString());
             if (raw.size() >= 64)
@@ -705,6 +722,7 @@ bool BilibiliChannel::canReconnect() const
 
 void BilibiliChannel::reconnect()
 {
+    this->loginRefusedForChat_ = false;
     this->generation_++;
     this->heartbeat_.stop();
     this->socket_.close();
@@ -812,51 +830,9 @@ void BilibiliChannel::start()
                         {
                             return;
                         }
-                        const auto url = signedUrl(
-                            u"https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo"_s,
-                            {{u"id"_s, QString::number(self->roomID_)},
-                             {u"type"_s, u"0"_s},
-                             {u"web_location"_s, u"444.8"_s}});
-                        bilibiliRequest(url)
-                            .onSuccess([weak, generation](
-                                           const NetworkResult &result) {
-                                auto self = weak.lock();
-                                if (!self || self->generation_ != generation)
-                                {
-                                    return;
-                                }
-                                const auto json = result.parseJson();
-                                const auto data = json["data"_L1].toObject();
-                                const auto hosts =
-                                    data["host_list"_L1].toArray();
-                                if (json["code"_L1].toInt() != 0 ||
-                                    hosts.isEmpty())
-                                {
-                                    // Anonymous fallback still reads chat
-                                    self->connectChat(
-                                        self->roomID_, {},
-                                        u"broadcastlv.chat.bilibili.com"_s,
-                                        443);
-                                    return;
-                                }
-                                const auto host = hosts.at(0).toObject();
-                                self->connectChat(
-                                    self->roomID_,
-                                    data["token"_L1].toString(),
-                                    host["host"_L1].toString(),
-                                    host["wss_port"_L1].toInt(443));
-                            })
-                            .onError([weak, generation](const NetworkResult &) {
-                                auto self = weak.lock();
-                                if (self && self->generation_ == generation)
-                                {
-                                    self->connectChat(
-                                        self->roomID_, {},
-                                        u"broadcastlv.chat.bilibili.com"_s,
-                                        443);
-                                }
-                            })
-                            .execute();
+                        self->requestDanmuInfo(
+                            generation, BilibiliChannel::isLoggedIn() &&
+                                            !self->loginRefusedForChat_);
                     });
                 });
             })
@@ -873,13 +849,73 @@ void BilibiliChannel::start()
     });
 }
 
+void BilibiliChannel::requestDanmuInfo(quint64 generation, bool withLogin)
+{
+    const auto url = signedUrl(
+        u"https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo"_s,
+        {{u"id"_s, QString::number(this->roomID_)},
+         {u"type"_s, u"0"_s},
+         {u"web_location"_s, u"444.8"_s}});
+    auto weak = this->weakSelf();
+    auto failed = [weak, generation, withLogin](const QString &why) {
+        auto self = weak.lock();
+        if (!self || self->generation_ != generation)
+        {
+            return;
+        }
+        if (withLogin)
+        {
+            // Read chat without the login rather than not at all
+            self->notice(u"Bilibili didn't accept your login for chat (%1). "
+                         u"Showing chat without it; names may be hidden."_s
+                             .arg(why));
+            self->requestDanmuInfo(generation, false);
+            return;
+        }
+        self->retry(u"Couldn't get into Bilibili chat (%1). Retrying…"_s.arg(
+            why));
+    };
+    bilibiliRequest(url, NetworkRequestType::Get, withLogin)
+        .header("Referer",
+                u"https://live.bilibili.com/%1"_s.arg(this->getName()))
+        .onSuccess([weak, generation, withLogin,
+                    failed](const NetworkResult &result) {
+            auto self = weak.lock();
+            if (!self || self->generation_ != generation)
+            {
+                return;
+            }
+            const auto json = result.parseJson();
+            const auto data = json["data"_L1].toObject();
+            const auto hosts = data["host_list"_L1].toArray();
+            if (json["code"_L1].toInt() != 0 || hosts.isEmpty() ||
+                data["token"_L1].toString().isEmpty())
+            {
+                failed(u"code %1 %2"_s.arg(json["code"_L1].toInt())
+                           .arg(json["message"_L1].toString())
+                           .trimmed());
+                return;
+            }
+            const auto host = hosts.at(0).toObject();
+            self->connectChat(self->roomID_, data["token"_L1].toString(),
+                              host["host"_L1].toString(),
+                              host["wss_port"_L1].toInt(443), withLogin);
+        })
+        .onError([failed](const NetworkResult &result) {
+            failed(result.formatError());
+        })
+        .execute();
+}
+
 void BilibiliChannel::connectChat(qint64 roomID, const QString &token,
-                                  const QString &host, int port)
+                                  const QString &host, int port,
+                                  bool withLogin)
 {
     const auto generation = ++this->generation_;
     this->socket_.close();
     this->roomID_ = roomID;
     this->pendingToken_ = token;
+    this->chatUsesLogin_ = withLogin;
 
     WebSocketOptions options;
     options.url = QUrl(u"wss://%1:%2/sub"_s.arg(host).arg(port));
@@ -887,6 +923,11 @@ void BilibiliChannel::connectChat(qint64 roomID, const QString &token,
         {"User-Agent", USER_AGENT},
         {"Origin", "https://live.bilibili.com"},
     };
+    const auto cookie = withLogin ? requestCookie() : anonymousCookie();
+    if (!cookie.isEmpty())
+    {
+        options.headers.emplace_back("Cookie", cookie.toStdString());
+    }
     options.maxMessageBytes = 4 * 1024 * 1024;
     this->socket_ = sockets().createSocket(
         std::move(options),
@@ -900,9 +941,8 @@ void BilibiliChannel::socketOpened(quint64 generation)
         return;
     }
     QJsonObject auth{
-        {u"uid"_s, this->pendingToken_.isEmpty()
-                       ? qint64(0)
-                       : BilibiliChannel::loggedInUid()},
+        {u"uid"_s,
+         this->chatUsesLogin_ ? BilibiliChannel::loggedInUid() : qint64(0)},
         {u"roomid"_s, this->roomID_},
         {u"protover"_s, 2},
         {u"buvid"_s, login().buvid},
@@ -924,6 +964,17 @@ void BilibiliChannel::socketClosed(quint64 generation)
         return;
     }
     const bool wasConnected = this->connected_;
+    if (!wasConnected && this->chatUsesLogin_)
+    {
+        // Bilibili hung up before letting us in: try without the login
+        this->loginRefusedForChat_ = true;
+        this->notice(u"Bilibili's chat server wouldn't take your login. "
+                     u"Showing chat without it; names may be hidden. "
+                     u"Sending messages still uses your login."_s);
+        this->failures_ = 0;
+        this->retryTimer_.start(1000);
+        return;
+    }
     this->retry(wasConnected
                     ? u"Disconnected from Bilibili. Reconnecting…"_s
                     : u"Couldn't connect to Bilibili chat. Retrying…"_s);

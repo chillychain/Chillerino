@@ -74,8 +74,9 @@ public:
 
 private:
     void start();
+    void requestDanmuInfo(quint64 generation, bool withLogin);
     void connectChat(qint64 roomID, const QString &token,
-                     const QString &host, int port);
+                     const QString &host, int port, bool withLogin);
     void retry(const QString &error);
     void handlePackets(const QByteArray &data, int depth);
     void handleCommand(const QJsonObject &command);
@@ -98,6 +99,8 @@ private:
     int failures_ = 0;
     QString lastNotice_;
     QString pendingToken_;
+    bool chatUsesLogin_ = false;
+    bool loginRefusedForChat_ = false;
     /// Badges for the danmaku being built (set by addDanmaku)
     std::vector<std::pair<EmotePtr, MessageElementFlag>> pendingBadges_;
 
