@@ -12,6 +12,7 @@
 #include <QRect>
 #include <QRegion>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -23,6 +24,8 @@
 class QPainter;
 
 namespace chatterino {
+
+enum class MessageElementFlag : int64_t;
 
 struct AnimatedElementRegions {
     QRegion periodic;
