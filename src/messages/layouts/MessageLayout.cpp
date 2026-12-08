@@ -305,6 +305,17 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
         container.breakLine();
     }
 
+    // Chillerino: activity / mod actions card, with its category on top
+    if (!this->message_->cardLabel.isEmpty())
+    {
+        const auto font = getApp()->getFonts()->getFont(
+            FontStyle::ChatMediumBold, this->scale_ * 0.85F);
+        container.addElement(new MessageLabelLayoutElement(
+            this->message_->cardLabel, this->message_->cardColor, font,
+            this->scale_));
+        container.breakLine();
+    }
+
     // Chillerino: Twitch-web style labels on their own row above the message
     if (getSettings()->showMessageLabels && !hideClientNonce &&
         !this->message_->loginName.isEmpty() &&
@@ -729,7 +740,7 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
     }
 
     if (ctx.preferences.showHighlights && !ctx.isMentions &&
-        !this->hasMessageEffect() &&
+        !this->hasMessageEffect() && this->message_->cardLabel.isEmpty() &&
         ((this->message_->flags.has(MessageFlag::RedeemedChannelPointReward) &&
           !this->message_->usesTwitchGigantifyPresentation()) ||
          this->message_->flags.has(MessageFlag::RedeemedHighlight)) &&
@@ -1038,7 +1049,8 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
     // colored header row.
     // Chillerino: a message effect replaces the highlight look
     const bool messageEffect = this->hasMessageEffect();
-    if (messageEffect)
+    const bool isCard = !this->message_->cardLabel.isEmpty();
+    if (messageEffect || isCard)
     {
         highlightAccent.reset();
         backgroundColor = unhighlightedBackground;
@@ -1062,6 +1074,39 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
     }
 
     painter.fillRect(buffer->rect(), backgroundColor);
+    if (isCard)
+    {
+        // Twitch-style card: slightly raised, rounded, with a stripe in the
+        // category's color
+        const qreal scale = this->scale_;
+        const QRectF bounds(QPointF(), buffer->deviceIndependentSize());
+        const QRectF card = bounds.adjusted(3.0 * scale, 2.0 * scale,
+                                            -3.0 * scale, -2.0 * scale);
+        const bool dark = unhighlightedBackground.lightnessF() < 0.5;
+        const QColor mix = dark ? QColor(255, 255, 255) : QColor(0, 0, 0);
+        const qreal amount = dark ? 0.06 : 0.04;
+        const QColor cardBackground(
+            int(unhighlightedBackground.red() * (1 - amount) +
+                mix.red() * amount),
+            int(unhighlightedBackground.green() * (1 - amount) +
+                mix.green() * amount),
+            int(unhighlightedBackground.blue() * (1 - amount) +
+                mix.blue() * amount));
+        const qreal radius = 6.0 * scale;
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath shape;
+        shape.addRoundedRect(card, radius, radius);
+        painter.fillPath(shape, cardBackground);
+        painter.setClipPath(shape);
+        QColor stripe = this->message_->cardColor;
+        stripe.setAlpha(255);
+        painter.fillRect(
+            QRectF(card.left(), card.top(), 3.0 * scale, card.height()),
+            stripe);
+        painter.restore();
+    }
     if (drawHighlightBorder)
     {
         QColor accent = *highlightAccent;

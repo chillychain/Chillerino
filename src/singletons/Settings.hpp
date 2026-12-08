@@ -465,6 +465,12 @@ public:
     QSizeSetting predictionPopupSize = {"/appearance/popups/prediction", {}};
     QSizeSetting activityPopupSize = {"/appearance/popups/activity", {}};
     QSizeSetting modActionsPopupSize = {"/appearance/popups/modActions", {}};
+    // Chillerino: categories hidden by the windows' filter menus,
+    // comma-separated
+    QStringSetting activityHiddenCategories = {
+        "/appearance/popups/activityHiddenCategories", ""};
+    QStringSetting modActionsHiddenCategories = {
+        "/appearance/popups/modActionsHiddenCategories", ""};
     QSizeSetting editorPopupSize = {"/appearance/popups/editor", {}};
     QSizeSetting rewardsPopupSize = {"/appearance/popups/rewards", {}};
     QSizeSetting vanityPopupSize = {"/appearance/popups/vanity", {}};

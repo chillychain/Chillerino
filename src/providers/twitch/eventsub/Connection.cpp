@@ -64,6 +64,68 @@ concept CanHandleModMessage =
         handleModerateMessage(channel, time, event, action);
     };
 
+/// Chillerino: which filter of the mod actions window an action belongs to
+template <typename Action>
+ModActionKind modActionKindFor()
+{
+    using A = std::remove_cvref_t<Action>;
+    namespace cm = channel_moderate;
+    if constexpr (detail::AnyOf<A, cm::Ban, cm::Unban, cm::SharedChatBan,
+                                cm::SharedChatUnban>)
+    {
+        return ModActionKind::BanUnban;
+    }
+    else if constexpr (detail::AnyOf<A, cm::Timeout, cm::Untimeout,
+                                     cm::SharedChatTimeout,
+                                     cm::SharedChatUntimeout>)
+    {
+        return ModActionKind::TimeoutUntimeout;
+    }
+    else if constexpr (detail::AnyOf<A, cm::Delete, cm::SharedChatDelete>)
+    {
+        return ModActionKind::MessageDeletion;
+    }
+    else if constexpr (detail::AnyOf<A, cm::EmoteOnly, cm::EmoteOnlyOff,
+                                     cm::Followers, cm::FollowersOff,
+                                     cm::Uniquechat, cm::UniquechatOff,
+                                     cm::Slow, cm::SlowOff, cm::Subscribers,
+                                     cm::SubscribersOff>)
+    {
+        return ModActionKind::ChatMode;
+    }
+    else if constexpr (detail::AnyOf<A, cm::Raid, cm::Unraid>)
+    {
+        return ModActionKind::Raid;
+    }
+    else if constexpr (detail::AnyOf<A, cm::Vip, cm::Unvip, cm::Mod, cm::Unmod>)
+    {
+        return ModActionKind::ModVip;
+    }
+    else if constexpr (detail::AnyOf<
+                           A, cm::AddBlockedTerm, cm::AddPermittedTerm,
+                           cm::RemoveBlockedTerm, cm::RemovePermittedTerm>)
+    {
+        return ModActionKind::Terms;
+    }
+    else if constexpr (detail::AnyOf<A, cm::ApproveUnbanRequest,
+                                     cm::DenyUnbanRequest>)
+    {
+        return ModActionKind::UnbanRequest;
+    }
+    else if constexpr (std::is_same_v<A, cm::Warn>)
+    {
+        return ModActionKind::ChatWarning;
+    }
+    else if constexpr (std::is_same_v<A, cm::Clear>)
+    {
+        return ModActionKind::ClearChat;
+    }
+    else
+    {
+        return ModActionKind::None;
+    }
+}
+
 struct RecentRoleMod {
     QString key;
     QDateTime expiresAt;
@@ -395,6 +457,12 @@ void Connection::onChannelModerate(
                         payload.event.sourceBroadcasterUserID->qt();
                 }
                 makeModerateMessage(builder, payload.event, action);
+                builder->modAction =
+                    static_cast<uint8_t>(modActionKindFor<Action>());
+                if constexpr (requires { action.userLogin.qt(); })
+                {
+                    builder->modActionTarget = action.userLogin.qt();
+                }
                 auto msg = builder.release();
                 if constexpr (std::is_same_v<Action, channel_moderate::Mod>)
                 {

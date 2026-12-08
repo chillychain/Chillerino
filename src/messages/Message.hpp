@@ -38,6 +38,27 @@ enum class MessagePlatform : uint8_t {
 struct Message;
 using MessagePtr = std::shared_ptr<const Message>;
 using MessagePtrMut = std::shared_ptr<Message>;
+/// Chillerino: the kinds of mod actions Twitch's mod actions feed can filter
+enum class ModActionKind : uint8_t {
+    None = 0,
+    ChatWarning,
+    MessageDeletion,
+    AutoModLevel,
+    Terms,
+    Shoutout,
+    SuspiciousUser,
+    Roles,
+    GuestStar,
+    BanUnban,
+    Raid,
+    ModVip,
+    TimeoutUntimeout,
+    ChatMode,
+    UnbanRequest,
+    ClearChat,
+    AutoMod,
+};
+
 struct Message {
     Message();
     ~Message();
@@ -131,6 +152,17 @@ struct Message {
     /// Chillerino: Twitch bits message effect (IRC tag animation-id):
     /// "simmer" (Emote Party), "rainbow-eclipse" or "cosmic-abyss"
     QString messageEffect;
+    /// Chillerino: which kind of mod action this is (ModActionKind), so the
+    /// mod actions window can filter it like Twitch
+    uint8_t modAction = 0;
+    /// Chillerino: login of the user a mod action was taken on
+    QString modActionTarget;
+    /// Chillerino: Twitch's notice type (IRC msg-id, e.g. "charitydonation")
+    QString noticeType;
+    /// Chillerino: shown as a Twitch-style card with this label (activity and
+    /// mod actions windows)
+    QString cardLabel;
+    QColor cardColor;
     uint32_t bits{0};
     HelixAnnouncementColor announcementColor{HelixAnnouncementColor::Primary};
 

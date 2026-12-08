@@ -494,6 +494,47 @@ void TwitchIrcServer::initialize()
             });
         });
 
+    // Chillerino: shoutouts and unban requests
+    const auto routeToChannel = [this](const QJsonObject &payload,
+                                       bool isShoutout) {
+        const auto channelId = payload.value("channel_id").toString();
+        if (channelId.isEmpty())
+        {
+            return;
+        }
+        auto chan = this->getChannelOrEmptyByID(channelId);
+        const auto data = payload.value("data").toObject();
+        postToThread([chan, data, isShoutout] {
+            if (isAppAboutToQuit())
+            {
+                return;
+            }
+            auto *channel = dynamic_cast<TwitchChannel *>(chan.get());
+            if (channel == nullptr)
+            {
+                return;
+            }
+            if (isShoutout)
+            {
+                channel->handleShoutout(data);
+            }
+            else
+            {
+                channel->handleUnbanRequest(data);
+            }
+        });
+    };
+    this->signalHolder.managedConnect(
+        getApp()->getTwitchPubSub()->shoutout.updated,
+        [routeToChannel](const auto &payload) {
+            routeToChannel(payload, true);
+        });
+    this->signalHolder.managedConnect(
+        getApp()->getTwitchPubSub()->unbanRequest.updated,
+        [routeToChannel](const auto &payload) {
+            routeToChannel(payload, false);
+        });
+
     getSettings()->enableBTTVChannelEmotes.connect(
         [this] {
             this->reloadAllBTTVChannelEmotes();

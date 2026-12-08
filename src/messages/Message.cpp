@@ -236,6 +236,11 @@ std::shared_ptr<Message> Message::clone() const
     cloned->sharedChatSourceId = this->sharedChatSourceId;
     cloned->raidSourceName = this->raidSourceName;
     cloned->messageEffect = this->messageEffect;
+    cloned->modAction = this->modAction;
+    cloned->modActionTarget = this->modActionTarget;
+    cloned->noticeType = this->noticeType;
+    cloned->cardLabel = this->cardLabel;
+    cloned->cardColor = this->cardColor;
     cloned->platform = this->platform;
     cloned->clientDetection = this->clientDetection;
     cloned->emoteOnly = this->emoteOnly;

@@ -1640,6 +1640,8 @@ MessagePtr makeSuspiciousUserUpdate(
     builder->flags.set(MessageFlag::DoNotTriggerNotification,
                        MessageFlag::ModerationAction);
     builder->loginName = event.moderatorUserLogin.qt();
+    builder->modAction = static_cast<uint8_t>(ModActionKind::SuspiciousUser);
+    builder->modActionTarget = event.userLogin.qt();
 
     QString text;
     builder.appendUser(event.moderatorUserName, event.moderatorUserLogin, text);

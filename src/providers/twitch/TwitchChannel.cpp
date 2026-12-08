@@ -4073,6 +4073,11 @@ void TwitchChannel::refreshPubSub()
             {
                 getApp()->getTwitchPubSub()->listenToChatHighlights(
                     authUserId, roomId, auth.token);
+                // Chillerino: for the activity and mod actions windows
+                getApp()->getTwitchPubSub()->listenToShoutouts(roomId,
+                                                               auth.token);
+                getApp()->getTwitchPubSub()->listenToUnbanRequests(
+                    authUserId, roomId, auth.token);
             }
 
             if (getSettings()->enablePredictions)
@@ -4985,6 +4990,57 @@ void TwitchChannel::setActivePoll(std::optional<PollEvent> poll)
 
     this->lastPollUpdateAt_ = QDateTime::currentDateTimeUtc();
 
+    // Chillerino: poll started / ended, for the activity window
+    if (poll && !poll->id.isEmpty())
+    {
+        const bool active =
+            poll->status.isEmpty() || poll->status == QStringLiteral("ACTIVE");
+        const bool recent =
+            !poll->createdAt.isValid() ||
+            poll->createdAt.secsTo(QDateTime::currentDateTimeUtc()) < 120;
+        if (active && recent && poll->id != this->lastPollStartedId_)
+        {
+            this->lastPollStartedId_ = poll->id;
+            const auto text =
+                poll->createdByName.isEmpty()
+                    ? QStringLiteral("A poll started: \"%1\"").arg(poll->title)
+                    : QStringLiteral("%1 started a poll: \"%2\"")
+                          .arg(poll->createdByName, poll->title);
+            auto message =
+                std::const_pointer_cast<Message>(makeSystemMessage(text));
+            message->noticeType = QStringLiteral("poll_start");
+            this->addSideEvent(message);
+        }
+        else if (!active && poll->id != this->lastPollEndedId_ &&
+                 poll->id == this->lastPollStartedId_)
+        {
+            this->lastPollEndedId_ = poll->id;
+            const PollChoice *winner = nullptr;
+            for (const auto &choice : poll->choices)
+            {
+                if (!winner || choice.totalVotes > winner->totalVotes)
+                {
+                    winner = &choice;
+                }
+            }
+            auto text =
+                QStringLiteral("The poll \"%1\" ended").arg(poll->title);
+            if (winner && winner->totalVotes > 0)
+            {
+                text +=
+                    QStringLiteral(": \"%1\" won with %2 %3")
+                        .arg(winner->title, QString::number(winner->totalVotes),
+                             winner->totalVotes == 1 ? QStringLiteral("vote")
+                                                     : QStringLiteral("votes"));
+            }
+            text += '.';
+            auto message =
+                std::const_pointer_cast<Message>(makeSystemMessage(text));
+            message->noticeType = QStringLiteral("poll_end");
+            this->addSideEvent(message);
+        }
+    }
+
     {
         auto locked = this->activePoll_.access();
         if (poll && locked->has_value() && (*locked)->id == poll->id)
@@ -5557,6 +5613,40 @@ void TwitchChannel::handleRaidUpdate(const QJsonObject &payload)
 
     if (event.id.isEmpty() || event.targetId.isEmpty())
     {
+        return;
+    }
+
+    // Chillerino: the raid went through (or was canceled)
+    const auto raidType = payload.value("type").toString();
+    if (raidType == QStringLiteral("raid_go_v2"))
+    {
+        if (event.id != this->lastAnnouncedRaidId_)
+        {
+            this->lastAnnouncedRaidId_ = event.id;
+            const auto target = event.targetDisplayName.isEmpty()
+                                    ? event.targetLogin
+                                    : event.targetDisplayName;
+            const auto text =
+                event.viewerCount > 0
+                    ? QStringLiteral("Raided %1 with %2 %3.")
+                          .arg(target, localizeNumbers(event.viewerCount),
+                               event.viewerCount == 1
+                                   ? QStringLiteral("viewer")
+                                   : QStringLiteral("viewers"))
+                    : QStringLiteral("Raided %1.").arg(target);
+            MessageBuilder builder(systemMessage, text);
+            builder->flags.set(MessageFlag::RaidNotice);
+            builder->noticeType = QStringLiteral("raid_go");
+            builder->modAction = static_cast<uint8_t>(ModActionKind::Raid);
+            builder->modActionTarget = event.targetLogin;
+            this->addMessage(builder.release(), MessageContext::Original);
+        }
+        this->clearActiveRaid();
+        return;
+    }
+    if (raidType == QStringLiteral("raid_cancel_v2"))
+    {
+        this->clearActiveRaid();
         return;
     }
 
@@ -6821,6 +6911,86 @@ void TwitchChannel::rememberIncomingRaid(const QString &sourceChannelId,
         names->clear();
     }
     (*names)[sourceChannelId] = sourceDisplayName;
+}
+
+std::vector<MessagePtr> TwitchChannel::sideEvents() const
+{
+    return {this->sideEvents_.begin(), this->sideEvents_.end()};
+}
+
+void TwitchChannel::addSideEvent(const MessagePtr &message)
+{
+    assertInGuiThread();
+    if (!message)
+    {
+        return;
+    }
+    this->sideEvents_.push_back(message);
+    while (this->sideEvents_.size() > 200)
+    {
+        this->sideEvents_.pop_front();
+    }
+    this->sideEventAdded.invoke(message);
+}
+
+void TwitchChannel::handleShoutout(const QJsonObject &data)
+{
+    assertInGuiThread();
+
+    // {"targetLogin", "targetUserDisplayName", "sourceUserLogin",
+    //  "shoutoutID", ...} (same fields twitch.tv reads)
+    const auto id = data.value("shoutoutID").toString();
+    if (!id.isEmpty() && id == this->lastShoutoutId_)
+    {
+        return;
+    }
+    this->lastShoutoutId_ = id;
+
+    const auto targetLogin = data.value("targetLogin").toString();
+    auto targetName = data.value("targetUserDisplayName").toString();
+    if (targetName.isEmpty())
+    {
+        targetName = targetLogin;
+    }
+    const auto sourceLogin = data.value("sourceUserLogin").toString();
+    if (targetName.isEmpty())
+    {
+        return;
+    }
+
+    const auto text = sourceLogin.isEmpty()
+                          ? QStringLiteral("Shoutout to %1!").arg(targetName)
+                          : QStringLiteral("%1 gave a shoutout to %2.")
+                                .arg(sourceLogin, targetName);
+    auto message = std::const_pointer_cast<Message>(makeSystemMessage(text));
+    message->noticeType = QStringLiteral("shoutout");
+    message->modAction = static_cast<uint8_t>(ModActionKind::Shoutout);
+    message->modActionTarget = targetLogin;
+    message->loginName = sourceLogin;
+    this->addMessage(message, MessageContext::Original);
+}
+
+void TwitchChannel::handleUnbanRequest(const QJsonObject &data)
+{
+    assertInGuiThread();
+
+    // {"id", "requester_login", "requester_message", ...}
+    const auto login = data.value("requester_login").toString();
+    if (login.isEmpty())
+    {
+        return;
+    }
+    const auto note = data.value("requester_message").toString().trimmed();
+    const auto text =
+        note.isEmpty() ? QStringLiteral("%1 sent an unban request.").arg(login)
+                       : QStringLiteral("%1 sent an unban request: \"%2\"")
+                             .arg(login, note);
+    auto message = std::const_pointer_cast<Message>(makeSystemMessage(text));
+    message->flags.set(MessageFlag::ModerationAction);
+    message->noticeType = QStringLiteral("unban_request");
+    message->modAction = static_cast<uint8_t>(ModActionKind::UnbanRequest);
+    message->modActionTarget = login;
+    this->addSideEvent(message);
 }
 
 void TwitchChannel::handleChatHighlight(const QJsonObject &data)

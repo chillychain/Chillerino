@@ -30,6 +30,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -358,6 +359,15 @@ public:
     /// Chillerino: Twitch's creator chat highlight from PubSub
     /// (channel-chat-highlights). Marks raiders' messages.
     void handleChatHighlight(const QJsonObject &data);
+    /// Chillerino: a shoutout given in this channel (PubSub shoutout.<id>)
+    void handleShoutout(const QJsonObject &data);
+    /// Chillerino: a new unban request (PubSub channel-unban-requests)
+    void handleUnbanRequest(const QJsonObject &data);
+    /// Chillerino: events that only show in the activity and mod actions
+    /// windows (polls, unban requests), newest last
+    std::vector<MessagePtr> sideEvents() const;
+    void addSideEvent(const MessagePtr &message);
+    pajlada::Signals::Signal<const MessagePtr &> sideEventAdded;
     /// Marks a new message as from a raider if Twitch already said so
     void applyRaiderStatus(const MessagePtrMut &message) const;
     /// Remembers who raided us so raider labels can say "from <name>"
@@ -787,6 +797,11 @@ private:
     mutable UniqueAccess<QCache<QString, QString>> pendingRaiderMessages_;
     // Chillerino: raiding channel id -> display name
     UniqueAccess<std::unordered_map<QString, QString>> incomingRaiderNames_;
+    std::deque<MessagePtr> sideEvents_;
+    QString lastShoutoutId_;
+    QString lastAnnouncedRaidId_;
+    QString lastPollStartedId_;
+    QString lastPollEndedId_;
     UniqueAccess<RoomModes> roomModes;
     UniqueAccess<std::optional<PinnedMessage>> currentPin_;
     std::atomic<bool> pinnedMessageFetchInFlight_{false};

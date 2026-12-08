@@ -101,6 +101,8 @@ struct Line {
     QVariantMap tags;
     QString userText;
     QTime time = QTime::currentTime();
+    // Chillerino: Twitch's notice type, so the activity window can sort it
+    QString noticeType;
 };
 
 MessagePtr build(TwitchChannel &channel, const Line &line)
@@ -161,6 +163,7 @@ MessagePtr build(TwitchChannel &channel, const Line &line)
         builder->messageText += (needsColon ? ": " : " ") + userText;
     }
     builder->searchText = builder->messageText;
+    builder->noticeType = line.noticeType;
     return builder.release();
 }
 
@@ -314,7 +317,8 @@ void addFollow(TwitchChannel &channel, const QString &id, const QString &login,
     post(channel, {.user = {.id = id, .login = login, .displayName = name},
                    .action = "followed",
                    .type = EventType::Follow,
-                   .time = followedAt.toLocalTime().time()});
+                   .time = followedAt.toLocalTime().time(),
+                   .noticeType = QStringLiteral("follow")});
 }
 
 void addUserNotice(const Communi::IrcMessage &message, TwitchChannel &channel)
@@ -439,6 +443,7 @@ void addUserNotice(const Communi::IrcMessage &message, TwitchChannel &channel)
                                                     : MessageFlag::Subscription,
              .tags = tags.raw(),
              .userText = message.parameters().value(1),
+             .noticeType = kind,
          });
 }
 
@@ -468,6 +473,7 @@ void addCheer(const Communi::IrcPrivateMessage &message, TwitchChannel &channel)
              .amount = static_cast<double>(bits),
              .tags = tags.raw(),
              .userText = message.content(),
+             .noticeType = QStringLiteral("cheer"),
          });
 }
 
@@ -492,6 +498,7 @@ void addRedemption(const ChannelPointReward &reward, TwitchChannel &channel)
                       .type = EventType::Redemption,
                       .highlight = MessageFlag::RedeemedChannelPointReward,
                       .userText = reward.userInput,
+                      .noticeType = reward.id,
                   });
 }
 

@@ -100,6 +100,8 @@ void handleModerateMessage(
 
     builder.setMessageAndSearchText(text);
     builder->timeoutUser = action.userLogin.qt();
+    builder->modAction = static_cast<uint8_t>(ModActionKind::TimeoutUntimeout);
+    builder->modActionTarget = action.userLogin.qt();
 
     auto msg = builder.release();
     runInGuiThread([chan = chan->sharedFromThis(), msg, time] {
@@ -150,6 +152,8 @@ void handleModerateMessage(
 
     builder.setMessageAndSearchText(text);
     builder->timeoutUser = action.userLogin.qt();
+    builder->modAction = static_cast<uint8_t>(ModActionKind::BanUnban);
+    builder->modActionTarget = action.userLogin.qt();
 
     auto msg = builder.release();
     runInGuiThread([chan = chan->sharedFromThis(), msg, time] {

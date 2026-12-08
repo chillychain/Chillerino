@@ -304,7 +304,9 @@ void PubSubClient::handleMessageResponse(const PubSubMessageMessage &message)
         }
 
         const auto type = message.messageObject.value("type").toString();
-        if (type != "raid_update_v2")
+        // Chillerino: raid_go_v2 / raid_cancel_v2 end the raid
+        if (type != "raid_update_v2" && type != "raid_go_v2" &&
+            type != "raid_cancel_v2")
         {
             qCDebug(chatterinoPubSub) << "Invalid raid event type:" << type;
             return;
@@ -417,6 +419,36 @@ void PubSubClient::handleMessageResponse(const PubSubMessageMessage &message)
             }
             break;
         }
+    }
+    else if (message.topic.startsWith("shoutout."))
+    {
+        // Chillerino: {"type":"create","data":{"targetLogin":...,
+        // "sourceUserLogin":...,"shoutoutID":...}}
+        const auto type = message.messageObject.value("type").toString();
+        if (type != "create")
+        {
+            return;
+        }
+        QJsonObject payload;
+        payload["type"] = type;
+        payload["channel_id"] = message.topic.section('.', 1, 1);
+        payload["data"] = message.messageObject.value("data").toObject();
+        this->manager_.shoutout.updated.invoke(payload);
+    }
+    else if (message.topic.startsWith("channel-unban-requests."))
+    {
+        // Chillerino: {"type":"create_unban_request","data":{"id":...,
+        // "requester_login":...,"requester_message":...}}
+        const auto type = message.messageObject.value("type").toString();
+        if (type != "create_unban_request")
+        {
+            return;
+        }
+        QJsonObject payload;
+        payload["type"] = type;
+        payload["channel_id"] = message.topic.section('.', 2, 2);
+        payload["data"] = message.messageObject.value("data").toObject();
+        this->manager_.unbanRequest.updated.invoke(payload);
     }
     else if (message.topic.startsWith("channel-chat-highlights."))
     {

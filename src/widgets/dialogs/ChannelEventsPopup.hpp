@@ -3,8 +3,14 @@
 #include "widgets/DraggablePopup.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
+#include <QString>
 
 #include <memory>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+class QToolButton;
 
 namespace chatterino {
 
@@ -15,8 +21,13 @@ struct Message;
 using ChannelPtr = std::shared_ptr<Channel>;
 using MessagePtr = std::shared_ptr<const Message>;
 
-/// A separate window that follows one channel's activity feed (follows, subs,
-/// bits, raids, redemptions...) or its moderator actions
+namespace activityfeed {
+class Feed;
+}  // namespace activityfeed
+
+/// Chillerino: Twitch-style activity and mod actions windows. Every event is
+/// shown as a card with its category, and categories can be filtered like
+/// in Twitch's activity feed and mod actions widgets.
 class ChannelEventsPopup final : public DraggablePopup
 {
 public:
@@ -34,13 +45,34 @@ public:
 private:
     ChannelEventsPopup(Kind kind, ChannelPtr channel, Split *split);
 
+    void setUpHeader(class QVBoxLayout *layout);
     void setUpActivity();
     void setUpModActions();
+
+    void addEvent(const MessagePtr &message, const QString &category);
+    void replaceEvent(const MessagePtr &previous,
+                      const MessagePtr &replacement);
+    void refilter();
+    bool isHidden(const QString &category) const;
+    void setHidden(const QString &category, bool hidden);
+    void updateFilterButton();
+    void addEmptyNotice();
 
     Kind kind_;
     ChannelPtr source_;
     ChannelPtr shown_;
+    std::shared_ptr<activityfeed::Feed> feed_;
     ChannelView *view_ = nullptr;
+    QToolButton *filterButton_ = nullptr;
+
+    struct Event {
+        MessagePtr message;
+        QString category;
+        MessagePtr card;
+    };
+    std::vector<Event> events_;
+    bool emptyNoticeShown_ = false;
+
     pajlada::Signals::SignalHolder signalHolder_;
 };
 

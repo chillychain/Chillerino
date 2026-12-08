@@ -1247,8 +1247,12 @@ bool checkUsercardMessage(const QString &userName, const QString &userID,
                           message->messageText.split(" ").at(0).compare(
                               userName, Qt::CaseInsensitive) == 0;
 
+    // Chillerino: every mod action taken on this user (bans, timeouts,
+    // warnings, deletions, VIP/mod changes, unban requests, ...)
     bool isModAction =
-        message->timeoutUser.compare(userName, Qt::CaseInsensitive) == 0;
+        message->timeoutUser.compare(userName, Qt::CaseInsensitive) == 0 ||
+        (!message->modActionTarget.isEmpty() &&
+         message->modActionTarget.compare(userName, Qt::CaseInsensitive) == 0);
     bool isSelectedUser =
         message->loginName.compare(userName, Qt::CaseInsensitive) == 0;
 

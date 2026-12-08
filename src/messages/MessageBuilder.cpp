@@ -2529,6 +2529,8 @@ void MessageBuilder::parseMessageTags(Communi::TagsRef tags,
                                       TwitchChannel *channel, bool hasContent)
 {
     const auto [messageType, mirrored] = parseMessageType(tags);
+    // Chillerino: lets the activity and mod actions windows sort it
+    this->message().noticeType = messageType;
 
     if (!messageType.isEmpty())
     {

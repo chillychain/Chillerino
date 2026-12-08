@@ -78,6 +78,14 @@ public:
         Signal<const QJsonObject &> updated;
     } chatHighlight;
 
+    /// Chillerino: shoutouts and new unban requests (mods and broadcaster)
+    struct {
+        Signal<const QJsonObject &> updated;
+    } shoutout;
+    struct {
+        Signal<const QJsonObject &> updated;
+    } unbanRequest;
+
     void listenToChannelPointRewards(const QString &channelID);
 
     void listenToPinnedChatUpdates(const QString &channelID);
@@ -91,6 +99,9 @@ public:
     void listenToChatWarnings(const QString &userID, const QString &authToken);
     void listenToChatHighlights(const QString &userID, const QString &channelID,
                                 const QString &authToken);
+    void listenToShoutouts(const QString &channelID, const QString &authToken);
+    void listenToUnbanRequests(const QString &userID, const QString &channelID,
+                               const QString &authToken);
     void forgetUserAuthenticatedTopics(const QString &userID);
     void forgetOtherUserAuthenticatedTopics(const QString &activeUserID);
 
