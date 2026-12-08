@@ -383,11 +383,33 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
         }
     }
 
+    // Chillerino: a small gap under a Twitch-style announcement header, so
+    // the message can't reach into the header's colored row
+    const bool announcementHeaderGap =
+        getSettings()->twitchStyleAnnouncements &&
+        getSettings()->showAnnouncementHeader &&
+        this->message_->flags.has(MessageFlag::Announcement);
+    bool afterAnnouncementHeader = false;
+    bool announcementGapAdded = false;
+
     for (const auto &element : this->message_->elements)
     {
         if (hideClientNonce)
         {
             break;
+        }
+        if (announcementHeaderGap && afterAnnouncementHeader &&
+            !announcementGapAdded &&
+            !element->getFlags().has(MessageElementFlag::AnnouncementHeader))
+        {
+            container.addElement(
+                new SpacerLayoutElement(QSizeF(1, 4.0 * this->scale_)));
+            container.breakLine();
+            announcementGapAdded = true;
+        }
+        if (element->getFlags().has(MessageElementFlag::AnnouncementHeader))
+        {
+            afterAnnouncementHeader = true;
         }
         if (element->getFlags().has(
                 MessageElementFlag::AutoModReviewExpanded) &&
@@ -482,6 +504,10 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
     }
 
     container.endLayout();
+    this->announcementHeaderRect_ =
+        announcementGapAdded ? container.boundsOfElementsWith(
+                                   MessageElementFlag::AnnouncementHeader)
+                             : std::nullopt;
     this->height_ = container.getHeight();
     this->firstLineHeight_ = container.getFirstLineHeight();
     this->width_ = static_cast<int>(container.getWidth());
@@ -1177,11 +1203,15 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         painter.setRenderHint(QPainter::Antialiasing);
 
         // Colored header row behind the "Announcement" line
-        if (getSettings()->showAnnouncementHeader &&
-            this->container_->getLineCount() > 1)
+        if (this->announcementHeaderRect_)
         {
-            const qreal headerHeight = std::min<qreal>(
-                this->container_->getFirstLineHeight(), bounds.height());
+            // From the top of the header line to the middle of the gap
+            // under it
+            const qreal headerTop = std::max<qreal>(
+                0, this->announcementHeaderRect_->top() - 3.0 * scale);
+            const qreal headerBottom = std::min<qreal>(
+                this->announcementHeaderRect_->bottom() + 2.0 * scale,
+                bounds.height());
             QColor headerFrom = from;
             QColor headerTo = to;
             headerFrom.setAlphaF(0.38);
@@ -1193,8 +1223,9 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
             clip.addRoundedRect(bounds, 5.0 * scale, 5.0 * scale);
             painter.save();
             painter.setClipPath(clip);
-            painter.fillRect(QRectF(0, 0, bounds.width(), headerHeight),
-                             headerGradient);
+            painter.fillRect(
+                QRectF(0, headerTop, bounds.width(), headerBottom - headerTop),
+                headerGradient);
             painter.restore();
         }
 

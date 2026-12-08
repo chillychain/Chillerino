@@ -164,6 +164,7 @@ MessagePtr build(TwitchChannel &channel, const Line &line)
     }
     builder->searchText = builder->messageText;
     builder->noticeType = line.noticeType;
+    builder->loginName = user.login;
     return builder.release();
 }
 
@@ -319,6 +320,24 @@ void addFollow(TwitchChannel &channel, const QString &id, const QString &login,
                    .type = EventType::Follow,
                    .time = followedAt.toLocalTime().time(),
                    .noticeType = QStringLiteral("follow")});
+}
+
+MessagePtr buildFollow(TwitchChannel &channel, const QString &id,
+                       const QString &login, const QString &name,
+                       const QDateTime &followedAt)
+{
+    auto message =
+        build(channel, {.user = {.id = id, .login = login, .displayName = name},
+                        .action = "followed",
+                        .type = EventType::Follow,
+                        .time = followedAt.toLocalTime().time(),
+                        .noticeType = QStringLiteral("follow")});
+    if (message && !login.isEmpty())
+    {
+        auto mutableMessage = std::const_pointer_cast<Message>(message);
+        mutableMessage->loginName = login;
+    }
+    return message;
 }
 
 void addUserNotice(const Communi::IrcMessage &message, TwitchChannel &channel)

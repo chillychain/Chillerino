@@ -35,10 +35,12 @@ constexpr qsizetype MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 constexpr qsizetype INITIAL_RESPONSE_RESERVE = 64 * 1024;
 constexpr qsizetype MAX_GUI_DELIVERY_TEXT_CHARS = 64 * 1024;
 constexpr std::size_t MAX_PENDING_DELIVERY_MESSAGES = 5'000;
-constexpr std::uint8_t MAX_REQUEST_FAILURES = 6;
-constexpr std::uint8_t MAX_REBOOTSTRAPS = 1;
-constexpr std::uint8_t MAX_BOOTSTRAP_FAILURES = 3;
-constexpr int REQUEST_TIMEOUT_MS = 20'000;
+// Chillerino: ride out slow or flaky connections for longer before starting
+// over
+constexpr std::uint8_t MAX_REQUEST_FAILURES = 12;
+constexpr std::uint8_t MAX_REBOOTSTRAPS = 2;
+constexpr std::uint8_t MAX_BOOTSTRAP_FAILURES = 5;
+constexpr int REQUEST_TIMEOUT_MS = 35'000;
 constexpr std::chrono::milliseconds MIN_RATE_LIMIT_DELAY{30'000};
 constexpr std::chrono::milliseconds METADATA_POLL_INTERVAL{30'000};
 constexpr std::chrono::milliseconds METADATA_RETRY_INTERVAL{90'000};
@@ -394,12 +396,11 @@ void YouTubeInnertubeSession::retryBootstrap(const QString &detail)
         return;
     }
 
-    static constexpr std::array<std::chrono::seconds,
-                                MAX_BOOTSTRAP_FAILURES>
+    static constexpr std::array<std::chrono::seconds, MAX_BOOTSTRAP_FAILURES>
         BOOTSTRAP_BACKOFF{
-            std::chrono::seconds(1),
-            std::chrono::seconds(3),
-            std::chrono::seconds(10),
+            std::chrono::seconds(1),  std::chrono::seconds(3),
+            std::chrono::seconds(10), std::chrono::seconds(20),
+            std::chrono::seconds(30),
         };
     const auto index = std::min<std::size_t>(
         this->runtime_->bootstrapFailures - 1, BOOTSTRAP_BACKOFF.size() - 1);

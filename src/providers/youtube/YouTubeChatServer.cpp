@@ -441,19 +441,27 @@ void YouTubeChatServer::processResolveQueue()
                 }
                 if (!result)
                 {
-                    current->applyResolutionError(result.error());
                     if (!YouTubeApi::isConfigured())
                     {
+                        current->applyResolutionError(result.error());
                         return;
                     }
+                    // Chillerino: YouTube can be slow to answer. Keep trying
+                    // (2s, 4s, 8s, 16s, 32s, then every minute) instead of
+                    // giving up after three tries, and don't show an error
+                    // for a single slow answer.
                     auto &failures = self->resolveFailures_[source];
-                    failures = std::min<std::uint8_t>(failures + 1, 4);
-                    if (failures <= 3)
+                    failures = std::min<std::uint8_t>(failures + 1, 6);
+                    if (failures >= 2)
                     {
-                        const auto delay = std::chrono::seconds(
-                            1 << static_cast<unsigned>(failures));
-                        self->scheduleResolve(current, delay);
+                        current->applyResolutionError(result.error());
                     }
+                    const auto delay =
+                        failures >= 6
+                            ? std::chrono::seconds(60)
+                            : std::chrono::seconds(
+                                  1 << static_cast<unsigned>(failures));
+                    self->scheduleResolve(current, delay);
                     return;
                 }
                 self->resolveFailures_.erase(source);

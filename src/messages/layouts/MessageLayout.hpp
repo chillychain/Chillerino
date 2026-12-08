@@ -9,10 +9,12 @@
 #include "messages/layouts/MessageLayoutContainer.hpp"
 
 #include <QPixmap>
+#include <QRectF>
 #include <QRegion>
 
 #include <cinttypes>
 #include <memory>
+#include <optional>
 
 namespace chatterino {
 
@@ -100,6 +102,8 @@ private:
     void actuallyLayout(const MessageLayoutContext &ctx);
     // Chillerino: Twitch bits message effects
     bool hasMessageEffect() const;
+    // Chillerino: where the announcement header is, for its colored row
+    std::optional<QRectF> announcementHeaderRect_;
     void paintMessageEffect(QPainter &painter, const QRectF &rect) const;
     void updateBuffer(QPixmap *buffer, const MessagePaintContext &ctx);
     bool connectionMessageExpired(int delay) const;

@@ -24,9 +24,9 @@
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
-#include "providers/colors/ColorProvider.hpp"
 #include "providers/bttv/BttvLiveUpdates.hpp"
 #include "providers/bttv/liveupdates/BttvLiveUpdateMessages.hpp"
+#include "providers/colors/ColorProvider.hpp"
 #include "providers/emoji/Emojis.hpp"
 #include "providers/ffz/FfzBadges.hpp"
 #include "providers/ffz/FfzEmotes.hpp"
@@ -71,6 +71,7 @@
 #include <QStringBuilder>
 #include <QThread>
 #include <QTimer>
+#include <QUrlQuery>
 #include <rapidjson/document.h>
 
 #include <algorithm>
@@ -6911,6 +6912,71 @@ void TwitchChannel::rememberIncomingRaid(const QString &sourceChannelId,
         names->clear();
     }
     (*names)[sourceChannelId] = sourceDisplayName;
+}
+
+void TwitchChannel::fetchRecentFollowers(
+    std::function<void(std::vector<RecentFollower>, QString error)> callback)
+{
+    const auto room = this->roomId();
+    MoltorinoAuthToken auth;
+    if (!room.isEmpty() && !this->isReadingAnonymously() &&
+        !getApp()->getAccounts()->twitch.getCurrent()->isAnon())
+    {
+        auth = MoltorinoAuth::resolveModerationToken(room, this->getName());
+        if (!auth.hasToken() && this->hasModRights())
+        {
+            auth = MoltorinoAuth::resolveSelectedUserToken();
+        }
+    }
+    if (!auth.hasToken() || auth.clientId.isEmpty())
+    {
+        callback({}, u"Follows only show for the channel owner and its "
+                     "moderators, signed in to Chillerino's Twitch login."_s);
+        return;
+    }
+
+    QUrl url(u"https://api.twitch.tv/helix/channels/followers"_s);
+    url.setQuery(QUrlQuery{{u"broadcaster_id"_s, room}, {u"first"_s, u"20"_s}});
+    NetworkRequest(url, NetworkRequestType::Get)
+        .timeout(15000)
+        .maximumResponseSize(256 * 1024)
+        .header("Accept", "application/json")
+        .header("Authorization", "Bearer " + auth.token)
+        .header("Client-ID", auth.clientId)
+        .onSuccess([callback](const NetworkResult &result) {
+            const auto root = result.parseJson();
+            std::vector<RecentFollower> followers;
+            for (const auto &value : root.value("data").toArray())
+            {
+                const auto entry = value.toObject();
+                followers.push_back({
+                    .id = entry.value("user_id").toString(),
+                    .login = entry.value("user_login").toString(),
+                    .displayName = entry.value("user_name").toString(),
+                    .followedAt = QDateTime::fromString(
+                        entry.value("followed_at").toString(), Qt::ISODate),
+                });
+            }
+            if (followers.empty() && root.value("total").toInt() > 0)
+            {
+                callback({}, u"Twitch didn't share who followed. Chillerino's "
+                             "Twitch login needs the \"read followers\" "
+                             "permission (moderator:read:followers): sign "
+                             "in again to see follows."_s);
+                return;
+            }
+            callback(std::move(followers), {});
+        })
+        .onError([callback](const NetworkResult &result) {
+            auto message =
+                result.parseJson().value("message").toString().trimmed();
+            if (message.isEmpty())
+            {
+                message = result.formatError();
+            }
+            callback({}, u"Couldn't load follows from Twitch: "_s + message);
+        })
+        .execute();
 }
 
 std::vector<MessagePtr> TwitchChannel::sideEvents() const

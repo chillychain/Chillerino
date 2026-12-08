@@ -350,7 +350,7 @@ void requestPublicLivePage(const QUrl &url, PublicPageCallback callback)
     constexpr qsizetype MAX_PUBLIC_LIVE_PAGE_BYTES = 16 * 1024 * 1024;
     auto request =
         NetworkRequest(url, NetworkRequestType::Get)
-            .timeout(20000)
+            .timeout(45000)  // Chillerino: the live page is large and slow
             .maximumResponseSize(MAX_PUBLIC_LIVE_PAGE_BYTES)
             .followRedirects(true)
             .attribute(QNetworkRequest::CacheLoadControlAttribute,

@@ -158,6 +158,7 @@ private:
 
     std::uint64_t moderationGeneration_ = 0;
     bool resolutionErrorShown_ = false;
+    bool reconnectNoticePending_ = false;
     bool offlineNoticeShown_ = false;
     bool chatEndedMessageSeen_ = false;
     bool initialResolutionNoticeShown_ = false;

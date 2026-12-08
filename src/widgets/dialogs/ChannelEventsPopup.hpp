@@ -3,7 +3,9 @@
 #include "widgets/DraggablePopup.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
+#include <QSet>
 #include <QString>
+#include <QTimer>
 
 #include <memory>
 #include <unordered_map>
@@ -39,6 +41,9 @@ public:
     /// Opens the window, or brings it to the front if it's already open
     static void showPopup(Kind kind, const ChannelPtr &channel, Split *split);
 
+    /// Twitch, YouTube, Kick and TikTok channels
+    static bool supportsChannel(const ChannelPtr &channel);
+
     /// Bans, timeouts, deletions, chat mode changes and other mod actions
     static bool isModerationMessage(const MessagePtr &message);
 
@@ -57,6 +62,12 @@ private:
     void setHidden(const QString &category, bool hidden);
     void updateFilterButton();
     void addEmptyNotice();
+    void pollFollowers();
+
+    QSet<QString> seenFollowers_;
+    QTimer *followTimer_ = nullptr;
+    bool followersLoaded_ = false;
+    bool followErrorShown_ = false;
 
     Kind kind_;
     ChannelPtr source_;

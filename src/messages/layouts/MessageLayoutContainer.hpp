@@ -93,6 +93,8 @@ struct MessageLayoutContainer {
     qreal getHeight() const;
 
     int getFirstLineHeight() const;
+    /// Chillerino: the area covered by elements made with this flag
+    std::optional<QRectF> boundsOfElementsWith(MessageElementFlag flag) const;
 
     float getScale() const;
 

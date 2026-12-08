@@ -2,8 +2,10 @@
 
 #include "common/Channel.hpp"
 #include "messages/Message.hpp"
+#include "messages/MessageBuilder.hpp"
 #include "messages/MessageFlag.hpp"
 #include "providers/twitch/ActivityChannel.hpp"
+#include "providers/twitch/ActivityFeed.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
@@ -22,6 +24,7 @@
 #include <QWidgetAction>
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -110,16 +113,84 @@ const std::vector<EventCategory> &modCategories()
     return categories;
 }
 
-const std::vector<EventCategory> &categoriesFor(ChannelEventsPopup::Kind kind)
+/// What each platform has, in its own words (YouTube memberships, Kick's
+/// Kicks, TikTok gifts)
+std::vector<EventCategory> buildActivityCategories(Channel::Type platform)
 {
-    return kind == ChannelEventsPopup::Kind::Activity ? activityCategories()
-                                                      : modCategories();
+    auto rename = [](std::vector<EventCategory> list,
+                     std::initializer_list<std::pair<QString, QString>> keep) {
+        std::vector<EventCategory> result;
+        for (const auto &[id, name] : keep)
+        {
+            for (const auto &category : list)
+            {
+                if (category.id == id)
+                {
+                    auto copy = category;
+                    if (!name.isEmpty())
+                    {
+                        copy.name = name;
+                    }
+                    result.push_back(copy);
+                }
+            }
+        }
+        return result;
+    };
+    const auto &all = activityCategories();
+    switch (platform)
+    {
+        case Channel::Type::YouTube:
+            return rename(all, {{u"subs"_s, u"Memberships"_s},
+                                {u"gifted"_s, u"Gifted Memberships"_s},
+                                {u"tips"_s, u"Super Chats & Gifts"_s},
+                                {u"raids"_s, {}}});
+        case Channel::Type::Kick:
+            return rename(all, {{u"followers"_s, {}},
+                                {u"subs"_s, {}},
+                                {u"gifted"_s, {}},
+                                {u"tips"_s, u"Kicks"_s},
+                                {u"rewards"_s, {}},
+                                {u"raids"_s, u"Hosts & Raids"_s}});
+        case Channel::Type::TikTok:
+            return rename(all, {{u"followers"_s, {}},
+                                {u"shares"_s, {}},
+                                {u"tips"_s, u"Gifts"_s},
+                                {u"subs"_s, u"Subscriptions"_s}});
+        default: {
+            std::vector<EventCategory> twitch;
+            for (const auto &category : all)
+            {
+                if (category.id != u"tips"_s && category.id != u"shares"_s)
+                {
+                    twitch.push_back(category);
+                }
+            }
+            return twitch;
+        }
+    }
+}
+
+const std::vector<EventCategory> &categoriesFor(ChannelEventsPopup::Kind kind,
+                                                Channel::Type platform)
+{
+    if (kind == ChannelEventsPopup::Kind::ModActions)
+    {
+        return modCategories();
+    }
+    static std::map<Channel::Type, std::vector<EventCategory>> cache;
+    auto it = cache.find(platform);
+    if (it == cache.end())
+    {
+        it = cache.emplace(platform, buildActivityCategories(platform)).first;
+    }
+    return it->second;
 }
 
 const EventCategory *findCategory(ChannelEventsPopup::Kind kind,
-                                  const QString &id)
+                                  Channel::Type platform, const QString &id)
 {
-    for (const auto &category : categoriesFor(kind))
+    for (const auto &category : categoriesFor(kind, platform))
     {
         if (category.id == id)
         {
@@ -389,6 +460,24 @@ TwitchChannel *asTwitch(const ChannelPtr &channel)
 
 }  // namespace
 
+bool ChannelEventsPopup::supportsChannel(const ChannelPtr &channel)
+{
+    if (!channel || channel->isEmpty())
+    {
+        return false;
+    }
+    switch (channel->getType())
+    {
+        case Channel::Type::Twitch:
+        case Channel::Type::YouTube:
+        case Channel::Type::Kick:
+        case Channel::Type::TikTok:
+            return true;
+        default:
+            return false;
+    }
+}
+
 bool ChannelEventsPopup::isModerationMessage(const MessagePtr &message)
 {
     if (!message)
@@ -406,7 +495,7 @@ bool ChannelEventsPopup::isModerationMessage(const MessagePtr &message)
 void ChannelEventsPopup::showPopup(Kind kind, const ChannelPtr &channel,
                                    Split *split)
 {
-    if (!channel || channel->isEmpty())
+    if (!supportsChannel(channel))
     {
         return;
     }
@@ -538,7 +627,8 @@ void ChannelEventsPopup::setUpHeader(QVBoxLayout *layout)
     std::vector<std::pair<QString, QCheckBox *>> boxes;
     auto *showAll = menu->addAction(u"Show everything"_s);
     menu->addSeparator();
-    for (const auto &category : categoriesFor(this->kind_))
+    for (const auto &category :
+         categoriesFor(this->kind_, this->source_->getType()))
     {
         auto *box = addCheckBox(
             category.icon + u"  "_s + category.name,
@@ -622,6 +712,21 @@ void ChannelEventsPopup::setUpActivity()
             });
     }
 
+    // Follows: the most recent ones when the window opens, then a check every
+    // minute, in case Twitch's live follow events don't arrive
+    if (asTwitch(this->source_) != nullptr)
+    {
+        this->followTimer_ = new QTimer(this);
+        this->followTimer_->setInterval(60'000);
+        QObject::connect(this->followTimer_, &QTimer::timeout, this, [this] {
+            this->pollFollowers();
+        });
+        this->followTimer_->start();
+        QTimer::singleShot(0, this, [this] {
+            this->pollFollowers();
+        });
+    }
+
     // Activity the feed doesn't post: hype trains, predictions, shoutouts,
     // outgoing raids, mod anniversaries, combos
     this->signalHolder_.managedConnect(
@@ -696,9 +801,106 @@ void ChannelEventsPopup::setUpModActions()
         });
 }
 
+void ChannelEventsPopup::pollFollowers()
+{
+    auto *twitch = asTwitch(this->source_);
+    if (twitch == nullptr)
+    {
+        return;
+    }
+    twitch->fetchRecentFollowers(
+        [self = QPointer(this), source = this->source_](
+            std::vector<TwitchChannel::RecentFollower> followers,
+            const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            auto *channel = asTwitch(source);
+            if (channel == nullptr)
+            {
+                return;
+            }
+            if (!error.isEmpty())
+            {
+                if (!self->followErrorShown_)
+                {
+                    self->followErrorShown_ = true;
+                    auto notice = std::const_pointer_cast<Message>(
+                        makeSystemMessage(error));
+                    notice->noticeType = u"follow_error"_s;
+                    self->addEvent(notice, u"followers"_s);
+                }
+                // Asking again won't help until the login changes
+                if (self->followTimer_ != nullptr)
+                {
+                    self->followTimer_->setInterval(10 * 60'000);
+                }
+                return;
+            }
+
+            const bool firstLoad = !self->followersLoaded_;
+            self->followersLoaded_ = true;
+            // Twitch lists the newest first
+            for (auto it = followers.rbegin(); it != followers.rend(); ++it)
+            {
+                const auto key = it->login.toLower();
+                if (key.isEmpty() || self->seenFollowers_.contains(key))
+                {
+                    continue;
+                }
+                self->seenFollowers_.insert(key);
+                auto message =
+                    activityfeed::buildFollow(*channel, it->id, it->login,
+                                              it->displayName, it->followedAt);
+                if (!message)
+                {
+                    continue;
+                }
+                if (it->followedAt.isValid())
+                {
+                    std::const_pointer_cast<Message>(message)
+                        ->serverReceivedTime = it->followedAt.toLocalTime();
+                }
+                self->addEvent(message, u"followers"_s);
+            }
+            if (firstLoad)
+            {
+                // put the earlier follows in time order with everything else
+                std::stable_sort(self->events_.begin(), self->events_.end(),
+                                 [](const Event &a, const Event &b) {
+                                     return a.message->serverReceivedTime <
+                                            b.message->serverReceivedTime;
+                                 });
+                self->refilter();
+            }
+        });
+}
+
 void ChannelEventsPopup::addEvent(const MessagePtr &message,
                                   const QString &category)
 {
+    // a follow can arrive both live and from the follower list
+    if (category == u"followers"_s && !message->loginName.isEmpty() &&
+        message->noticeType == u"follow"_s)
+    {
+        const auto key = message->loginName.toLower();
+        if (this->seenFollowers_.contains(key) &&
+            std::ranges::none_of(this->events_,
+                                 [&](const Event &event) {
+                                     return event.message == message;
+                                 }) &&
+            std::ranges::any_of(this->events_, [&](const Event &event) {
+                return event.category == u"followers"_s &&
+                       event.message->loginName.compare(
+                           key, Qt::CaseInsensitive) == 0;
+            }))
+        {
+            return;
+        }
+        this->seenFollowers_.insert(key);
+    }
+
     for (const auto &event : this->events_)
     {
         if (event.message == message)
@@ -710,7 +912,8 @@ void ChannelEventsPopup::addEvent(const MessagePtr &message,
     Event event{message, category, nullptr};
     if (!this->isHidden(category))
     {
-        if (const auto *info = findCategory(this->kind_, category))
+        if (const auto *info =
+                findCategory(this->kind_, this->source_->getType(), category))
         {
             auto card = message->clone();
             card->cardLabel = info->icon + u"  "_s + info->name;
@@ -748,7 +951,8 @@ void ChannelEventsPopup::replaceEvent(const MessagePtr &previous,
         event.category = modCategoryOf(*replacement);
         if (event.card)
         {
-            const auto *info = findCategory(this->kind_, event.category);
+            const auto *info = findCategory(
+                this->kind_, this->source_->getType(), event.category);
             auto card = replacement->clone();
             if (info)
             {
@@ -779,7 +983,8 @@ void ChannelEventsPopup::refilter()
         {
             continue;
         }
-        const auto *info = findCategory(this->kind_, event.category);
+        const auto *info =
+            findCategory(this->kind_, this->source_->getType(), event.category);
         if (!info)
         {
             continue;
@@ -799,16 +1004,43 @@ void ChannelEventsPopup::refilter()
 
 void ChannelEventsPopup::addEmptyNotice()
 {
-    this->shown_->addSystemMessage(
-        this->kind_ == Kind::Activity
-            ? u"Subs, gifted subs, bits, raids, follows, redemptions, "
-              "Power-ups, hype trains, polls, predictions, shoutouts and "
-              "watch streaks in this channel will show up here. Use Filter to "
-              "choose which."_s
-            : u"Bans, timeouts, warnings, deleted messages, chat mode changes, "
-              "VIP and mod changes, raids, shoutouts, unban requests and other "
-              "mod actions in this channel will show up here. Use Filter to "
-              "choose which."_s);
+    QString text;
+    const bool activity = this->kind_ == Kind::Activity;
+    switch (this->source_->getType())
+    {
+        case Channel::Type::YouTube:
+            text = activity ? u"Super Chats, Super Stickers, memberships, "
+                              "gifted memberships, gifts and raids in this "
+                              "channel will show up here."_s
+                            : u"Hidden users, timeouts, deleted messages and "
+                              "YouTube's own moderation notices in this "
+                              "channel will show up here."_s;
+            break;
+        case Channel::Type::Kick:
+            text = activity ? u"Follows, subs, gifted subs, Kicks, reward "
+                              "requests, hosts and raids in this channel will "
+                              "show up here."_s
+                            : u"Bans, timeouts and other mod actions in this "
+                              "channel will show up here."_s;
+            break;
+        case Channel::Type::TikTok:
+            text = activity ? u"Follows, shares, gifts and subscriptions in "
+                              "this LIVE will show up here."_s
+                            : u"Mod actions in this LIVE will show up here."_s;
+            break;
+        default:
+            text = activity
+                       ? u"Subs, gifted subs, bits, raids, follows, "
+                         "redemptions, Power-ups, hype trains, polls, "
+                         "predictions, shoutouts and watch streaks in this "
+                         "channel will show up here."_s
+                       : u"Bans, timeouts, warnings, deleted messages, chat "
+                         "mode changes, VIP and mod changes, raids, "
+                         "shoutouts, unban requests and other mod actions in "
+                         "this channel will show up here."_s;
+            break;
+    }
+    this->shown_->addSystemMessage(text + u" Use Filter to choose which."_s);
     this->emptyNoticeShown_ = true;
 }
 
@@ -847,7 +1079,8 @@ void ChannelEventsPopup::updateFilterButton()
         return;
     }
     int hidden = 0;
-    for (const auto &category : categoriesFor(this->kind_))
+    for (const auto &category :
+         categoriesFor(this->kind_, this->source_->getType()))
     {
         if (this->isHidden(category.id))
         {

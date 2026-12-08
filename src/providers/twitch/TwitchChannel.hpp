@@ -366,6 +366,17 @@ public:
     /// Chillerino: events that only show in the activity and mod actions
     /// windows (polls, unban requests), newest last
     std::vector<MessagePtr> sideEvents() const;
+    /// Chillerino: the channel's most recent followers, newest first, for
+    /// the activity window. Needs the owner's or a moderator's login.
+    struct RecentFollower {
+        QString id;
+        QString login;
+        QString displayName;
+        QDateTime followedAt;
+    };
+    void fetchRecentFollowers(
+        std::function<void(std::vector<RecentFollower>, QString error)>
+            callback);
     void addSideEvent(const MessagePtr &message);
     pajlada::Signals::Signal<const MessagePtr &> sideEventAdded;
     /// Marks a new message as from a raider if Twitch already said so

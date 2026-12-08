@@ -25,6 +25,10 @@ namespace activityfeed {
 
 void addFollow(TwitchChannel &channel, const QString &id, const QString &login,
                const QString &name, const QDateTime &followedAt);
+/// Chillerino: a follow line like addFollow's, without posting it anywhere
+MessagePtr buildFollow(TwitchChannel &channel, const QString &id,
+                       const QString &login, const QString &name,
+                       const QDateTime &followedAt);
 void addUserNotice(const Communi::IrcMessage &message, TwitchChannel &channel);
 void addCheer(const Communi::IrcPrivateMessage &message,
               TwitchChannel &channel);

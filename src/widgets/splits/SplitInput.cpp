@@ -5554,8 +5554,15 @@ void SplitInput::bindChannelPoints(TwitchChannel *channel)
         this->clearChannelPointsDisplay();
         this->predictionButtonWanted_ = false;
         this->pollButtonWanted_ = false;
-        this->activityPopupButtonWanted_ = false;
-        this->modActionsPopupButtonWanted_ = false;
+        // Chillerino: YouTube, Kick and TikTok events are public, so their
+        // windows are there for everyone
+        const bool otherPlatform =
+            this->split_ != nullptr && ChannelEventsPopup::supportsChannel(
+                                           this->split_->getSelectedChannel());
+        this->activityPopupButtonWanted_ =
+            getSettings()->showActivityPopupButton && otherPlatform;
+        this->modActionsPopupButtonWanted_ =
+            getSettings()->showModActionsPopupButton && otherPlatform;
         this->updateActionRowCompactness();
         return;
     }

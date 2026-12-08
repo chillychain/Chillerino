@@ -713,7 +713,17 @@ void YouTubeChannel::applyResolutionError(const QString &error)
         return;
     }
     this->resolutionErrorShown_ = true;
-    this->addSystemMessage(u"could not connect to YouTube: "_s + error);
+    this->reconnectNoticePending_ = true;
+    // Chillerino: plainer wording, and say that it keeps trying
+    auto reason = error;
+    if (reason == u"TimeoutError"_s ||
+        reason.contains(u"timed out"_s, Qt::CaseInsensitive) ||
+        reason.contains(u"timeout"_s, Qt::CaseInsensitive))
+    {
+        reason = u"YouTube took too long to answer"_s;
+    }
+    this->addSystemMessage(u"Couldn't connect to YouTube: "_s + reason +
+                           u". Retrying automatically..."_s);
 }
 
 void YouTubeChannel::receiveMessages(
@@ -1360,6 +1370,12 @@ void YouTubeChannel::setConnectionState(bool connected, const QString &detail)
                 {"text", connected ? "Chat connected" : "Chat disconnected"}});
     if (connected)
     {
+        // Chillerino: say so when it recovers after an error
+        if (this->reconnectNoticePending_)
+        {
+            this->reconnectNoticePending_ = false;
+            this->addSystemMessage(u"Reconnected to YouTube."_s);
+        }
         this->resolutionErrorShown_ = false;
         this->offlineNoticeShown_ = false;
         if (this->disconnectNoticePending_)

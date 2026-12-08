@@ -811,6 +811,22 @@ int MessageLayoutContainer::getFirstLineHeight() const
     return static_cast<int>(std::ceil(this->lines_[0].rect.bottom() + (MARGIN.bottom() * this->scale_)));
 }
 
+std::optional<QRectF> MessageLayoutContainer::boundsOfElementsWith(
+    MessageElementFlag flag) const
+{
+    std::optional<QRectF> bounds;
+    for (const auto &element : this->elements_)
+    {
+        if (!element->getCreator().getFlags().has(flag))
+        {
+            continue;
+        }
+        const auto rect = element->getRect();
+        bounds = bounds ? bounds->united(rect) : rect;
+    }
+    return bounds;
+}
+
 float MessageLayoutContainer::getScale() const
 {
     return this->scale_;
