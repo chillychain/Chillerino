@@ -6959,10 +6959,12 @@ void TwitchChannel::fetchRecentFollowers(
             }
             if (followers.empty() && root.value("total").toInt() > 0)
             {
-                callback({}, u"Twitch didn't share who followed. Chillerino's "
-                             "Twitch login needs the \"read followers\" "
-                             "permission (moderator:read:followers): sign "
-                             "in again to see follows."_s);
+                callback({}, QStringLiteral(
+                                 "Twitch didn't share who followed. "
+                                 "Chillerino's Twitch login needs the 'read "
+                                 "followers' permission "
+                                 "(moderator:read:followers): sign in again "
+                                 "to see follows."));
                 return;
             }
             callback(std::move(followers), {});
