@@ -70,45 +70,49 @@ ModActionKind modActionKindFor()
 {
     using A = std::remove_cvref_t<Action>;
     namespace cm = channel_moderate;
-    if constexpr (detail::AnyOf<A, cm::Ban, cm::Unban, cm::SharedChatBan,
-                                cm::SharedChatUnban>)
+    if constexpr (chatterino::eventsub::detail::AnyOf<A, cm::Ban, cm::Unban,
+                                                      cm::SharedChatBan,
+                                                      cm::SharedChatUnban>)
     {
         return ModActionKind::BanUnban;
     }
-    else if constexpr (detail::AnyOf<A, cm::Timeout, cm::Untimeout,
-                                     cm::SharedChatTimeout,
-                                     cm::SharedChatUntimeout>)
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::Timeout, cm::Untimeout, cm::SharedChatTimeout,
+                           cm::SharedChatUntimeout>)
     {
         return ModActionKind::TimeoutUntimeout;
     }
-    else if constexpr (detail::AnyOf<A, cm::Delete, cm::SharedChatDelete>)
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::Delete, cm::SharedChatDelete>)
     {
         return ModActionKind::MessageDeletion;
     }
-    else if constexpr (detail::AnyOf<A, cm::EmoteOnly, cm::EmoteOnlyOff,
-                                     cm::Followers, cm::FollowersOff,
-                                     cm::Uniquechat, cm::UniquechatOff,
-                                     cm::Slow, cm::SlowOff, cm::Subscribers,
-                                     cm::SubscribersOff>)
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::EmoteOnly, cm::EmoteOnlyOff, cm::Followers,
+                           cm::FollowersOff, cm::Uniquechat, cm::UniquechatOff,
+                           cm::Slow, cm::SlowOff, cm::Subscribers,
+                           cm::SubscribersOff>)
     {
         return ModActionKind::ChatMode;
     }
-    else if constexpr (detail::AnyOf<A, cm::Raid, cm::Unraid>)
+    else if constexpr (chatterino::eventsub::detail::AnyOf<A, cm::Raid,
+                                                           cm::Unraid>)
     {
         return ModActionKind::Raid;
     }
-    else if constexpr (detail::AnyOf<A, cm::Vip, cm::Unvip, cm::Mod, cm::Unmod>)
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::Vip, cm::Unvip, cm::Mod, cm::Unmod>)
     {
         return ModActionKind::ModVip;
     }
-    else if constexpr (detail::AnyOf<
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
                            A, cm::AddBlockedTerm, cm::AddPermittedTerm,
                            cm::RemoveBlockedTerm, cm::RemovePermittedTerm>)
     {
         return ModActionKind::Terms;
     }
-    else if constexpr (detail::AnyOf<A, cm::ApproveUnbanRequest,
-                                     cm::DenyUnbanRequest>)
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::ApproveUnbanRequest, cm::DenyUnbanRequest>)
     {
         return ModActionKind::UnbanRequest;
     }
