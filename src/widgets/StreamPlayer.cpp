@@ -575,31 +575,32 @@ void StreamPlayerWindow::createPlayer()
     QStringList lavfOptions;
     if (getSettings()->streamPlayerLowLatencyStart)
     {
-        // Start at the newest part of the stream, not a few parts back. With
-        // prefetch, the last listed part hasn't started yet, so start at the
-        // one being made now.
+        // Start near the newest part of the stream, not a few parts back.
+        // With prefetch, the last two listed parts are still being made, so
+        // start at the last finished one: it downloads straight away and
+        // gives a cushion, then the reducer trims the delay down.
         const bool prefetch = getSettings()->streamPlayerPrefetch &&
                               (this->platform_ == StreamPlatform::Twitch ||
                                this->platform_ == StreamPlatform::Kick);
-        lavfOptions.append(prefetch ? u"live_start_index=-2"_s
+        lavfOptions.append(prefetch ? u"live_start_index=-3"_s
                                     : u"live_start_index=-1"_s);
     }
     if (lowLatencyMode)
     {
-        // Like mpv's low-latency profile, minus the single decoding thread
-        // (which makes 1080p60 stutter)
-        lavfOptions.append(u"fflags=+nobuffer"_s);
-        set("audio-buffer", u"0.05"_s);
-        set("video-latency-hacks", u"yes"_s);
+        // Quicker start-up only. The rest of mpv's low-latency profile (tiny
+        // audio buffer, no frame queue, unbuffered reading) made playback
+        // choppy, and the cushion below matters more for smoothness.
         set("interpolation", u"no"_s);
         set("demuxer-lavf-analyzeduration", u"0.5"_s);
-        set("stream-buffer-size", u"4k"_s);
-        set("cache-pause-wait", u"0.5"_s);
     }
     if (!lavfOptions.isEmpty())
     {
         set("demuxer-lavf-o", lavfOptions.join(u','));
     }
+    // After stopping to load, wait for a second of video before playing on,
+    // so it doesn't play frame by frame as video trickles in
+    set("cache-pause-initial", u"yes"_s);
+    set("cache-pause-wait", u"1"_s);
 
     if (api.initialize(this->mpv_) < 0)
     {
@@ -1336,6 +1337,7 @@ void StreamPlayerWindow::playVariant(int index)
     }
     this->catchingUp_ = false;
     this->currentSpeed_ = 1.0;
+    this->rebuilding_ = false;
     this->setDouble("speed", 1.0);
 
     // Twitch and Kick: the playlist goes through the low-latency rewriter
@@ -1688,6 +1690,7 @@ void StreamPlayerWindow::reduceLatency(double buffered,
             this->setDouble("speed", 1.0);
         }
         this->catchingUp_ = false;
+        this->rebuilding_ = false;
         return;
     }
 
@@ -1706,9 +1709,39 @@ void StreamPlayerWindow::reduceLatency(double buffered,
                                      settings->streamPlayerTargetDelay, 2.0))
                  : targetBuffer;
     const double behind = useDelay ? *delay : buffered;
-    constexpr double keepBuffered = 0.5;
+    // Video kept ready so playback stays smooth: playing right at the live
+    // edge with almost nothing buffered makes it choppy
+    constexpr double keepBuffered = 1.0;
     const double spare =
         useDelay ? buffered - keepBuffered : buffered - targetBuffer;
+
+    // Too little ready: play a touch slower (the sound stays normal) until
+    // the cushion is back
+    if (useDelay)
+    {
+        if (!this->rebuilding_ && buffered < keepBuffered * 0.6)
+        {
+            this->rebuilding_ = true;
+        }
+        else if (this->rebuilding_ && buffered >= keepBuffered)
+        {
+            this->rebuilding_ = false;
+        }
+    }
+    else
+    {
+        this->rebuilding_ = false;
+    }
+    if (this->rebuilding_)
+    {
+        this->catchingUp_ = false;
+        if (std::abs(this->currentSpeed_ - 0.97) >= 0.005)
+        {
+            this->currentSpeed_ = 0.97;
+            this->setDouble("speed", 0.97);
+        }
+        return;
+    }
 
     // Far behind, or just picked up after stopping to load: skip ahead
     const bool recovering =

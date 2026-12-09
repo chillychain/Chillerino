@@ -2431,9 +2431,7 @@ MoltorinoPage::MoltorinoPage()
 
     SettingWidget::checkbox("Low-latency player settings",
                             s.streamPlayerLowLatencyMode)
-        ->setTooltip("Smaller buffers inside the player and a quicker start, "
-                     "for about half a second to a second less delay. Turn off "
-                     "if the stream stutters on your connection. Applies to "
+        ->setTooltip("A quicker start when opening a stream. Applies to "
                      "players opened afterwards.")
         ->addTo(*view);
 

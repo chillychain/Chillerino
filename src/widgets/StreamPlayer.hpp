@@ -120,6 +120,8 @@ private:
     /// Set when playback resumes after stopping to load
     QElapsedTimer stallRecovery_;
     bool wasStalled_ = false;
+    /// Playing slightly slower to build the buffer back up
+    bool rebuilding_ = false;
     /// Low-latency playlist rewriter (Twitch and Kick)
     LowLatencyHlsProxy *proxy_ = nullptr;
     bool usingProxy_ = false;
