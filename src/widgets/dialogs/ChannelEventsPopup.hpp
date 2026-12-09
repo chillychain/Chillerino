@@ -115,6 +115,10 @@ public:
     /// Bans, timeouts, deletions, chat mode changes and other mod actions
     static bool isModerationMessage(const MessagePtr &message);
 
+    /// Chillerino: the feed with its Filter button, for a Mod View panel
+    static QWidget *createPanel(Kind kind, const ChannelPtr &channel,
+                                Split *split, QWidget *parent);
+
 private:
     ChannelEventsPopup(Kind kind, ChannelPtr channel, Split *split);
 

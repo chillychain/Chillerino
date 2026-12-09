@@ -42,6 +42,10 @@ public:
     static void showFor(StreamPlatform platform, const QString &source);
     /// The player for a chat, or false if it can't play that kind of chat
     static bool showForChannel(const Channel &channel);
+    /// Chillerino: a player inside another window (a Mod View panel), or
+    /// nullptr if that kind of chat can't be played
+    static StreamPlayerWindow *createEmbedded(const Channel &channel,
+                                              QWidget *parent);
 
     ~StreamPlayerWindow() override;
 
@@ -58,7 +62,9 @@ private:
         QString ytdlFormat;
     };
 
-    StreamPlayerWindow(StreamPlatform platform, QString login);
+    StreamPlayerWindow(StreamPlatform platform, QString login,
+                       QWidget *embedParent = nullptr);
+    bool embedded_ = false;
 
     void createPlayer();
     void startStream();

@@ -48,6 +48,7 @@ public:
 
 protected:
     void themeChangedEvent() override;
+    void prepareForEmbedding() override;
     void scaleChangedEvent(float scale) override;
     void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -74,6 +75,9 @@ private:
     void updateCountdownLabel();
     void updateCountdownTimer();
     bool isBroadcasterView() const;
+    /// Chillerino: End / Delete / New poll buttons for mods and broadcasters
+    void buildManageBar(const TwitchChannel::PollEvent &poll, bool votingOpen);
+    void endPoll(bool deletePoll);
 
     std::shared_ptr<TwitchChannel> channel_;
     std::optional<TwitchChannel::PollEvent> currentPoll_;
@@ -84,6 +88,9 @@ private:
     QLabel *headerTitleLabel_{};
     QLabel *headerSubtitleLabel_{};
     Button *pinButton_{};
+    QPushButton *modToggleButton_{};
+    /// Mods switch between managing the poll and voting in it
+    bool modVoteView_ = false;
     SvgButton *closeButton_{};
     QScrollArea *scrollArea_{};
     QWidget *activeWidget_{};

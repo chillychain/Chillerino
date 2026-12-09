@@ -1018,6 +1018,8 @@ set(SOURCE_FILES
         widgets/dialogs/ClipBrowser.hpp
         widgets/StreamPlayer.cpp
         widgets/StreamPlayer.hpp
+        widgets/ModViewWindow.cpp
+        widgets/ModViewWindow.hpp
         widgets/dialogs/SolrinoEmoteBrowser.cpp
         widgets/dialogs/SolrinoEmoteBrowser.hpp
         widgets/dialogs/SolrinoTools.cpp

@@ -48,6 +48,7 @@ public:
 
 protected:
     void themeChangedEvent() override;
+    void prepareForEmbedding() override;
     void scaleChangedEvent(float scale) override;
     void showEvent(QShowEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;

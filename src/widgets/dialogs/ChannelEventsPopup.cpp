@@ -1257,6 +1257,81 @@ ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
     this->view_->setChannel(this->events_);
 }
 
+namespace {
+
+class ChannelEventsPanel : public QWidget
+{
+public:
+    ChannelEventsPanel(ChannelEventsKind kind, const ChannelPtr &channel,
+                       Split *split, QWidget *parent)
+        : QWidget(parent)
+        , events_(ChannelEventsChannel::create(kind, channel))
+    {
+        auto *layout = new QVBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+
+        auto *header = new QWidget(this);
+        header->setObjectName(u"channelEventsPanelHeader"_s);
+        auto *row = new QHBoxLayout(header);
+        row->setContentsMargins(6, 3, 6, 3);
+        const auto *theme = getTheme();
+        header->setStyleSheet(
+            u"#channelEventsPanelHeader { background: %1; }"
+            "QToolButton { color: %3; background: transparent; border: 1px "
+            "solid %2; border-radius: 4px; padding: 1px 8px; }"
+            "QToolButton:hover { background: %2; }"
+            "QToolButton::menu-indicator { image: none; }"_s.arg(
+                theme->splits.header.background.name(),
+                theme->splits.header.border.name(),
+                theme->splits.header.text.name()));
+        row->addStretch(1);
+        this->filterButton_ = new QToolButton(header);
+        this->filterButton_->setPopupMode(QToolButton::InstantPopup);
+        this->filterButton_->setToolTip(u"Choose which events show"_s);
+        auto *menu = new QMenu(this->filterButton_);
+        this->events_->addFilterActions(menu);
+        this->filterButton_->setMenu(menu);
+        row->addWidget(this->filterButton_);
+        layout->addWidget(header);
+        this->updateFilterButton();
+        this->signalHolder_.managedConnect(this->events_->filterChanged,
+                                           [this] {
+                                               this->updateFilterButton();
+                                           });
+
+        auto *view = new ChannelView(
+            this, split, ChannelView::Context::None,
+            sanitizeScrollbackLimit(
+                getSettings()->scrollbackSplitLimit.getValue()));
+        view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        layout->addWidget(view, 1);
+        view->setSourceChannel(channel);
+        view->setChannel(this->events_);
+    }
+
+private:
+    void updateFilterButton()
+    {
+        const int hidden = this->events_->hiddenCategoryCount();
+        this->filterButton_->setText(
+            hidden == 0 ? u"Filter \u25BE"_s
+                        : u"Filter (%1 hidden) \u25BE"_s.arg(hidden));
+    }
+
+    std::shared_ptr<ChannelEventsChannel> events_;
+    QToolButton *filterButton_ = nullptr;
+    pajlada::Signals::SignalHolder signalHolder_;
+};
+
+}  // namespace
+
+QWidget *ChannelEventsPopup::createPanel(Kind kind, const ChannelPtr &channel,
+                                         Split *split, QWidget *parent)
+{
+    return new ChannelEventsPanel(kind, channel, split, parent);
+}
+
 void ChannelEventsPopup::updateFilterButton()
 {
     if (this->filterButton_ == nullptr)

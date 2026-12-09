@@ -54,6 +54,7 @@
 #include "widgets/helper/CommonTexts.hpp"
 #include "widgets/helper/NotebookTab.hpp"
 #include "widgets/Label.hpp"
+#include "widgets/ModViewWindow.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
@@ -150,10 +151,16 @@ void addEventsSplitActions(QMenu *menu, const ChannelPtr &source, Split *split)
 {
     menu->addAction("Open Mod View", split,
                     [source] {
+                        ModViewWindow::showFor(source);
+                    })
+        ->setToolTip("A Twitch-style Mod View window. Every panel can be "
+                     "dragged, docked, tabbed, resized, floated or hidden.");
+    menu->addAction("Open Mod View as a tab", split,
+                    [source] {
                         openModViewTab(source);
                     })
         ->setToolTip("A new tab with mod actions, chat, the activity feed and "
-                     "AutoMod side by side, like Twitch's Mod View.");
+                     "AutoMod side by side.");
     menu->addAction(
         "Open activity feed in a new split", split, [source, split] {
             openEventsSplit(ChannelEventsKind::Activity, source, split);

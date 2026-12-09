@@ -24,8 +24,19 @@ public:
     DraggablePopup(bool closeAutomatically, QWidget *parent);
     ~DraggablePopup() override;
 
+    /// Chillerino: moves the popup's content out so it can live in another
+    /// window (a Mod View panel). The popup itself stays hidden and keeps
+    /// running the content; delete it together with the panel.
+    QWidget *takeContentForEmbedding();
+    bool isEmbedded() const;
+
 protected:
     enum class ResizeMode { Setting, Always };
+
+    /// Called once when the content is taken: hide close and pin buttons
+    virtual void prepareForEmbedding()
+    {
+    }
 
     void enableResize(QSizeSetting &setting, QSize defaultSize = {},
                       bool rememberSize = true,
@@ -63,6 +74,7 @@ private:
     QTimer saveSizeTimer_;
 
     bool isMoving_ = false;
+    bool embedded_ = false;
 
     bool closeAutomatically_ = false;
 

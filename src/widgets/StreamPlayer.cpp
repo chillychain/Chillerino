@@ -1,23 +1,23 @@
 #include "widgets/StreamPlayer.hpp"
 
+#include "Application.hpp"
 #include "common/Channel.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "controllers/commands/CommandContext.hpp"
-#include "Application.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChatServer.hpp"
-#include "providers/twitch/TwitchIrcServer.hpp"
-#include "widgets/splits/Split.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
+#include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
-#include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "util/Twitch.hpp"
+#include "widgets/splits/Split.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -26,7 +26,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QStandardPaths>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -41,6 +40,7 @@
 #include <QRegularExpression>
 #include <QSlider>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #ifdef Q_OS_WIN
@@ -269,15 +270,63 @@ bool StreamPlayerWindow::showForChannel(const Channel &channel)
     }
 }
 
-StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login)
-    : QWidget(nullptr, Qt::Window)
+StreamPlayerWindow *StreamPlayerWindow::createEmbedded(const Channel &channel,
+                                                       QWidget *parent)
+{
+    std::optional<StreamPlatform> platform;
+    switch (channel.getType())
+    {
+        case Channel::Type::Twitch:
+            platform = StreamPlatform::Twitch;
+            break;
+        case Channel::Type::Kick:
+            platform = StreamPlatform::Kick;
+            break;
+        case Channel::Type::YouTube:
+            platform = StreamPlatform::YouTube;
+            break;
+        case Channel::Type::TikTok:
+            platform = StreamPlatform::TikTok;
+            break;
+        case Channel::Type::Bilibili:
+            platform = StreamPlatform::Bilibili;
+            break;
+        default:
+            return nullptr;
+    }
+    const auto name = *platform == StreamPlatform::YouTube
+                          ? channel.getName().trimmed()
+                          : channel.getName().trimmed().toLower();
+    auto *player = new StreamPlayerWindow(*platform, name, parent);
+    QPointer<StreamPlayerWindow> weak = player;
+    // The video needs its own native window, which exists once it's shown
+    QTimer::singleShot(0, player, [weak] {
+        if (weak)
+        {
+            weak->createPlayer();
+        }
+    });
+    return player;
+}
+
+StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login,
+                                       QWidget *embedParent)
+    : QWidget(embedParent, embedParent != nullptr ? Qt::Widget : Qt::Window)
     , platform_(platform)
     , login_(std::move(login))
+    , embedded_(embedParent != nullptr)
 {
-    this->setAttribute(Qt::WA_DeleteOnClose);
+    if (!this->embedded_)
+    {
+        this->setAttribute(Qt::WA_DeleteOnClose);
+        this->resize(854, 520);
+        this->setMinimumSize(320, 220);
+    }
+    else
+    {
+        this->setMinimumSize(160, 110);
+    }
     this->setWindowTitle(this->login_ + u" - Chillerino player"_s);
-    this->resize(854, 520);
-    this->setMinimumSize(320, 220);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -405,6 +454,14 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login)
     QObject::connect(this->fullscreen_, &QPushButton::clicked, this, [this] {
         this->isFullScreen() ? this->showNormal() : this->showFullScreen();
     });
+    if (this->embedded_)
+    {
+        // In a Mod View panel: the panel is the window, and chat is its own
+        // panel
+        this->onTop_->hide();
+        this->fullscreen_->hide();
+        this->chat_->hide();
+    }
 
     this->ticker_.setInterval(TICK_MS);
     QObject::connect(&this->ticker_, &QTimer::timeout, this, [this] {
@@ -439,7 +496,7 @@ void StreamPlayerWindow::closeEvent(QCloseEvent *event)
 
 void StreamPlayerWindow::keyPressEvent(QKeyEvent *event)
 {
-    if (event->key() == Qt::Key_F)
+    if (event->key() == Qt::Key_F && !this->embedded_)
     {
         this->isFullScreen() ? this->showNormal() : this->showFullScreen();
         return;
@@ -528,7 +585,7 @@ void StreamPlayerWindow::createPlayer()
     }
 
     this->ticker_.start();
-    if (getSettings()->streamPlayerShowChat)
+    if (getSettings()->streamPlayerShowChat && !this->embedded_)
     {
         this->chat_->setChecked(true);
     }
@@ -1541,6 +1598,10 @@ void StreamPlayerWindow::setStatus(const QString &text)
 
 void StreamPlayerWindow::applyAlwaysOnTop()
 {
+    if (this->embedded_)
+    {
+        return;
+    }
 #ifdef Q_OS_WIN
     // Changed through Windows directly: changing Qt's window flags would
     // rebuild the window and cut off the video

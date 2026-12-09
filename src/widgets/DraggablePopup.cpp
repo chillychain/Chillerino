@@ -193,8 +193,39 @@ QSize DraggablePopup::preferredSize(QSize fallback) const
     return this->customSize_.boundedTo(QSize(10000, 10000)) * this->scale();
 }
 
+QWidget *DraggablePopup::takeContentForEmbedding()
+{
+    auto *content = this->getLayoutContainer();
+    if (content == this)
+    {
+        // No separate content widget without the custom window frame
+        return nullptr;
+    }
+    if (this->embedded_)
+    {
+        return content;
+    }
+    this->embedded_ = true;
+    this->closeAutomatically_ = false;
+    this->windowDeactivateAction = WindowDeactivateAction::Nothing;
+    this->prepareForEmbedding();
+    content->setParent(nullptr);
+    content->setMinimumSize(0, 0);
+    content->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    return content;
+}
+
+bool DraggablePopup::isEmbedded() const
+{
+    return this->embedded_;
+}
+
 void DraggablePopup::applyPopupSize(QSize suggestedSize)
 {
+    if (this->embedded_)
+    {
+        return;
+    }
     if (this->isMaximized() || this->isFullScreen() || this->isMinimized())
     {
         return;
