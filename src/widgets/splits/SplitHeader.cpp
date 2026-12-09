@@ -44,20 +44,22 @@
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/ChannelEventsPopup.hpp"
-#include "widgets/dialogs/ClipBrowser.hpp"
-#include "widgets/StreamPlayer.hpp"
 #include "widgets/dialogs/ChannelManagementDialog.hpp"
 #include "widgets/dialogs/ChatAutomationDialog.hpp"
+#include "widgets/dialogs/ClipBrowser.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
 #include "widgets/helper/AutoModReviewBar.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/CommonTexts.hpp"
+#include "widgets/helper/NotebookTab.hpp"
 #include "widgets/Label.hpp"
+#include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
+#include "widgets/StreamPlayer.hpp"
 #include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
-#include "widgets/dialogs/SolrinoTools.hpp"
 
 #include <QDrag>
 #include <QFontMetrics>
@@ -97,8 +99,61 @@ void openEventsSplit(ChannelEventsKind kind, const ChannelPtr &source,
         newSplit, {.relativeSplit = split, .direction = SplitDirection::Right});
 }
 
+// Chillerino: Mod View, a tab laid out like Twitch's: mod actions on the
+// left, chat in the middle, activity feed and AutoMod on the right
+void openModViewTab(const ChannelPtr &source)
+{
+    auto &notebook = getApp()->getWindows()->getMainWindow().getNotebook();
+    auto *container = notebook.addPage(true);
+
+    auto *chat = new Split(container);
+    chat->setChannel(source);
+    const bool twitch = source->getType() == Channel::Type::Twitch;
+    if (twitch && source->hasModRights())
+    {
+        chat->setModerationMode(true);
+    }
+    container->insertSplit(chat);
+
+    auto *modActions = new Split(container);
+    modActions->setChannel(IndirectChannel(
+        ChannelEventsChannel::create(ChannelEventsKind::ModActions, source)));
+    container->insertSplit(
+        modActions, {.relativeSplit = chat, .direction = SplitDirection::Left});
+
+    auto *activity = new Split(container);
+    activity->setChannel(IndirectChannel(
+        ChannelEventsChannel::create(ChannelEventsKind::Activity, source)));
+    container->insertSplit(
+        activity, {.relativeSplit = chat, .direction = SplitDirection::Right});
+
+    if (twitch)
+    {
+        auto *automod = new Split(container);
+        automod->setChannel(getApp()->getTwitch()->getAutomodChannel());
+        automod->setAutoModChannelFilter(source->getName());
+        container->insertSplit(automod, {.relativeSplit = activity,
+                                         .direction = SplitDirection::Below});
+    }
+
+    if (auto *tab = container->getTab())
+    {
+        const auto name = source->getLocalizedName().isEmpty()
+                              ? source->getName()
+                              : source->getLocalizedName();
+        tab->setCustomTitle(QStringLiteral("Mod View: ") + name);
+    }
+    chat->setFocus(Qt::OtherFocusReason);
+}
+
 void addEventsSplitActions(QMenu *menu, const ChannelPtr &source, Split *split)
 {
+    menu->addAction("Open Mod View", split,
+                    [source] {
+                        openModViewTab(source);
+                    })
+        ->setToolTip("A new tab with mod actions, chat, the activity feed and "
+                     "AutoMod side by side, like Twitch's Mod View.");
     menu->addAction(
         "Open activity feed in a new split", split, [source, split] {
             openEventsSplit(ChannelEventsKind::Activity, source, split);
