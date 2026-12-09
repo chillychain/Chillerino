@@ -590,12 +590,19 @@ void StreamPlayerWindow::createPlayer()
         // Quicker start-up only. The rest of mpv's low-latency profile (tiny
         // audio buffer, no frame queue, unbuffered reading) made playback
         // choppy, and the cushion below matters more for smoothness.
-        set("interpolation", u"no"_s);
         set("demuxer-lavf-analyzeduration", u"0.5"_s);
     }
     if (!lavfOptions.isEmpty())
     {
         set("demuxer-lavf-o", lavfOptions.join(u','));
+    }
+    if (getSettings()->streamPlayerSmoothMotion)
+    {
+        // Time frames to the monitor's refresh rate and stretch the sound a
+        // touch instead, so playback is even and speeding up to catch up
+        // doesn't make motion jerky
+        set("video-sync", u"display-resample"_s);
+        set("interpolation", u"no"_s);
     }
     // After stopping to load, wait for a second of video before playing on,
     // so it doesn't play frame by frame as video trickles in
@@ -1735,11 +1742,7 @@ void StreamPlayerWindow::reduceLatency(double buffered,
     if (this->rebuilding_)
     {
         this->catchingUp_ = false;
-        if (std::abs(this->currentSpeed_ - 0.97) >= 0.005)
-        {
-            this->currentSpeed_ = 0.97;
-            this->setDouble("speed", 0.97);
-        }
+        this->applySpeed(0.97);
         return;
     }
 
@@ -1777,10 +1780,19 @@ void StreamPlayerWindow::reduceLatency(double buffered,
         // A little faster the further behind it is
         speed = std::clamp(1.03 + (behind - goal) * 0.03, 1.02, maxSpeed);
     }
-    if (std::abs(speed - this->currentSpeed_) >= 0.005)
+    this->applySpeed(speed);
+}
+
+void StreamPlayerWindow::applySpeed(double target)
+{
+    // Ease into speed changes, so they're hard to notice
+    constexpr double step = 0.01;
+    const double next = this->currentSpeed_ +
+                        std::clamp(target - this->currentSpeed_, -step, step);
+    if (std::abs(next - this->currentSpeed_) >= 0.001)
     {
-        this->currentSpeed_ = speed;
-        this->setDouble("speed", speed);
+        this->currentSpeed_ = next;
+        this->setDouble("speed", next);
     }
 }
 

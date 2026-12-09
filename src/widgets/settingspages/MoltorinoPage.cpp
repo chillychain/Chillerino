@@ -2429,6 +2429,13 @@ MoltorinoPage::MoltorinoPage()
                      "you get no ads anyway. Applies when a stream starts.")
         ->addTo(*view);
 
+    SettingWidget::checkbox("Smooth motion", s.streamPlayerSmoothMotion)
+        ->setTooltip("Time the video to your monitor's refresh rate, so "
+                     "motion is even and speeding up to catch up isn't "
+                     "noticeable. Turn off if video and sound drift apart on "
+                     "your PC. Applies to players opened afterwards.")
+        ->addTo(*view);
+
     SettingWidget::checkbox("Low-latency player settings",
                             s.streamPlayerLowLatencyMode)
         ->setTooltip("A quicker start when opening a stream. Applies to "

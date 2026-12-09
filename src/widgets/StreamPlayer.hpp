@@ -101,6 +101,8 @@ private:
     void setDouble(const char *name, double value);
     double getDouble(const char *name, double fallback) const;
     bool getFlag(const char *name) const;
+    /// Moves the playback speed toward this, a little at a time
+    void applySpeed(double target);
 
     StreamPlatform platform_ = StreamPlatform::Twitch;
     QString login_;

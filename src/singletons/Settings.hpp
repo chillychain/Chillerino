@@ -1417,6 +1417,9 @@ public:
     BoolSetting streamPlayerPrefetch{"/chillerino/player/prefetch", true};
     /// Twitch: leave ad parts out (shows a wait screen during the break)
     BoolSetting streamPlayerSkipAds{"/chillerino/player/skipAds", false};
+    /// Time video to the monitor's refresh rate (smoother catch-up)
+    BoolSetting streamPlayerSmoothMotion{"/chillerino/player/smoothMotion",
+                                         true};
     /// Smaller player buffers and quicker start-up
     BoolSetting streamPlayerLowLatencyMode{"/chillerino/player/lowLatencyMode",
                                            true};
