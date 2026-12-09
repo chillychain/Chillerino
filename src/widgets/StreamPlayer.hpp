@@ -86,7 +86,8 @@ private:
     void retryLater(const QString &status);
     void tick();
     void handleEvents();
-    void reduceLatency(double buffered, std::optional<double> delay);
+    void reduceLatency(double buffered, std::optional<double> delay,
+                       bool hold = false);
     /// Seconds behind live, when the playlist has time stamps
     std::optional<double> currentDelay(double buffered) const;
     void setStatus(const QString &text);
@@ -122,6 +123,10 @@ private:
     /// Low-latency playlist rewriter (Twitch and Kick)
     LowLatencyHlsProxy *proxy_ = nullptr;
     bool usingProxy_ = false;
+    // Ad breaks
+    double lastGoodDelay_ = 2.0;
+    bool wasInAd_ = false;
+    bool adStatusShown_ = false;
 
     QTimer ticker_;
     QTimer retry_;

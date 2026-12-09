@@ -2418,6 +2418,17 @@ MoltorinoPage::MoltorinoPage()
                      "like the Twitch website. Applies when a stream starts.")
         ->addTo(*view);
 
+    SettingWidget::checkbox("Hide Twitch ads (wait out ad breaks instead)",
+                            s.streamPlayerSkipAds)
+        ->setTooltip("Leave Twitch's ads out of the video. Twitch doesn't send "
+                     "the stream during an ad break, so you see a countdown "
+                     "until it comes back instead of the ad. This likely goes "
+                     "against Twitch's terms, the streamer isn't paid for ads "
+                     "you don't see, and it can stop working if Twitch changes "
+                     "how ads are marked. With Turbo or a sub to the channel "
+                     "you get no ads anyway. Applies when a stream starts.")
+        ->addTo(*view);
+
     SettingWidget::checkbox("Low-latency player settings",
                             s.streamPlayerLowLatencyMode)
         ->setTooltip("Smaller buffers inside the player and a quicker start, "

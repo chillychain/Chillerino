@@ -1415,6 +1415,8 @@ public:
         "/chillerino/player/latencyReducer", true};
     /// Twitch/Kick: play low-latency parts while they're still being made
     BoolSetting streamPlayerPrefetch{"/chillerino/player/prefetch", true};
+    /// Twitch: leave ad parts out (shows a wait screen during the break)
+    BoolSetting streamPlayerSkipAds{"/chillerino/player/skipAds", false};
     /// Smaller player buffers and quicker start-up
     BoolSetting streamPlayerLowLatencyMode{"/chillerino/player/lowLatencyMode",
                                            true};

@@ -1,11 +1,13 @@
 #include "widgets/helper/LowLatencyHlsProxy.hpp"
 
+#include <QHash>
 #include <QHostAddress>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 
@@ -48,7 +50,8 @@ LowLatencyHlsProxy::LowLatencyHlsProxy(QObject *parent)
 
 LowLatencyHlsProxy::~LowLatencyHlsProxy() = default;
 
-QString LowLatencyHlsProxy::start(const QUrl &upstream, bool prefetch)
+QString LowLatencyHlsProxy::start(const QUrl &upstream, bool prefetch,
+                                  bool skipAds)
 {
     if (!this->server_->isListening() &&
         !this->server_->listen(QHostAddress::LocalHost, 0))
@@ -57,8 +60,12 @@ QString LowLatencyHlsProxy::start(const QUrl &upstream, bool prefetch)
     }
     this->upstream_ = upstream;
     this->prefetch_ = prefetch;
+    this->skipAds_ = skipAds;
     this->edge_ = {};
     this->hasPrefetch_ = false;
+    this->adBreaks_.clear();
+    this->sequenceMap_.clear();
+    this->nextSequence_ = -1;
     ++this->generation_;
     // A new address for each stream, so a late request for the old one
     // can't mix them up
@@ -78,15 +85,68 @@ void LowLatencyHlsProxy::stop()
     this->hasPrefetch_ = false;
 }
 
+QDateTime LowLatencyHlsProxy::serverNow() const
+{
+    return QDateTime::currentDateTimeUtc().addMSecs(
+        static_cast<qint64>(this->clockOffset_ * 1000));
+}
+
 std::optional<double> LowLatencyHlsProxy::liveEdgeAge() const
 {
     if (!this->edge_.isValid())
     {
         return std::nullopt;
     }
-    const auto now = QDateTime::currentDateTimeUtc().addMSecs(
-        static_cast<qint64>(this->clockOffset_ * 1000));
-    return std::max(0.0, double(this->edge_.msecsTo(now)) / 1000.0);
+    return std::max(0.0,
+                    double(this->edge_.msecsTo(this->serverNow())) / 1000.0);
+}
+
+std::optional<LowLatencyHlsProxy::AdState> LowLatencyHlsProxy::adAt(
+    double behindSeconds) const
+{
+    const auto at = this->serverNow().addMSecs(
+        -static_cast<qint64>(std::max(0.0, behindSeconds) * 1000));
+    for (const auto &ad : this->adBreaks_)
+    {
+        if (ad.start <= at && at < ad.end)
+        {
+            return AdState{
+                .secondsLeft = double(at.msecsTo(ad.end)) / 1000.0,
+                .length = double(ad.start.msecsTo(ad.end)) / 1000.0,
+            };
+        }
+    }
+    return std::nullopt;
+}
+
+bool LowLatencyHlsProxy::skipsAds() const
+{
+    return this->skipAds_;
+}
+
+void LowLatencyHlsProxy::noteAdBreak(const QDateTime &start,
+                                     const QDateTime &end)
+{
+    if (!start.isValid() || !end.isValid() || end <= start)
+    {
+        return;
+    }
+    for (auto &ad : this->adBreaks_)
+    {
+        // The same break again, or parts of it seen one at a time
+        if (start <= ad.end.addSecs(1) && ad.start <= end.addSecs(1))
+        {
+            ad.start = std::min(ad.start, start);
+            ad.end = std::max(ad.end, end);
+            return;
+        }
+    }
+    this->adBreaks_.push_back({start, end});
+    // Forget breaks from more than ten minutes ago
+    const auto cutoff = this->serverNow().addSecs(-600);
+    std::erase_if(this->adBreaks_, [&](const AdBreak &ad) {
+        return ad.end < cutoff;
+    });
 }
 
 bool LowLatencyHlsProxy::hasPrefetch() const
@@ -202,16 +262,30 @@ void LowLatencyHlsProxy::respond(QTcpSocket *socket, const QByteArray &path)
 
 QByteArray LowLatencyHlsProxy::rewrite(const QByteArray &playlist)
 {
-    const auto lines = QString::fromUtf8(playlist).split(u'\n');
-    QStringList out;
+    struct Segment {
+        QStringList tags;
+        QString uri;
+        double duration = 2.0;
+        QString title;
+        QDateTime start;
+        bool ad = false;
+    };
+
+    static const QRegularExpression attributePattern(
+        uR"re(([A-Z0-9-]+)=("[^"]*"|[^,]*))re"_s);
+
+    QStringList header;
+    QStringList pendingTags;
+    std::vector<Segment> segments;
     QStringList prefetch;
+    qint64 mediaSequence = 0;
     double duration = 2.0;
-    double lastDuration = 2.0;
+    QString title;
     QDateTime pendingTime;
     QDateTime lastStart;
-    bool sawSegment = false;
+    double lastDuration = 2.0;
 
-    for (auto line : lines)
+    for (auto line : QString::fromUtf8(playlist).split(u'\n'))
     {
         line = line.trimmed();
         if (line.isEmpty())
@@ -224,57 +298,243 @@ QByteArray LowLatencyHlsProxy::rewrite(const QByteArray &playlist)
             prefetch.append(line.mid(line.indexOf(u':') + 1).trimmed());
             continue;
         }
+        if (line.startsWith(u"#EXT-X-MEDIA-SEQUENCE:"_s))
+        {
+            mediaSequence = line.mid(22).trimmed().toLongLong();
+            continue;
+        }
+        if (line.startsWith(u"#EXTM3U"_s) ||
+            line.startsWith(u"#EXT-X-VERSION"_s) ||
+            line.startsWith(u"#EXT-X-TARGETDURATION"_s) ||
+            line.startsWith(u"#EXT-X-PLAYLIST-TYPE"_s) ||
+            line.startsWith(u"#EXT-X-INDEPENDENT-SEGMENTS"_s) ||
+            line.startsWith(u"#EXT-X-SERVER-CONTROL"_s) ||
+            line.startsWith(u"#EXT-X-TWITCH-"_s))
+        {
+            header.append(line);
+            continue;
+        }
+        if (line.startsWith(u"#EXT-X-DATERANGE:"_s))
+        {
+            // Twitch marks ad breaks like this
+            QHash<QString, QString> attributes;
+            auto it = attributePattern.globalMatch(line.mid(17));
+            while (it.hasNext())
+            {
+                const auto match = it.next();
+                auto value = match.captured(2);
+                if (value.startsWith(u'"'))
+                {
+                    value = value.mid(1, value.size() - 2);
+                }
+                attributes.insert(match.captured(1), value);
+            }
+            if (attributes.value(u"CLASS"_s) == u"twitch-stitched-ad"_s ||
+                attributes.value(u"ID"_s).startsWith(u"stitched-ad-"_s))
+            {
+                const auto start = QDateTime::fromString(
+                    attributes.value(u"START-DATE"_s), Qt::ISODateWithMs);
+                bool ok = false;
+                auto length = attributes.value(u"DURATION"_s).toDouble(&ok);
+                if (!ok || length <= 0)
+                {
+                    length =
+                        attributes.value(u"PLANNED-DURATION"_s).toDouble(&ok);
+                }
+                if (!ok || length <= 0)
+                {
+                    length = 30;
+                }
+                this->noteAdBreak(
+                    start, start.addMSecs(static_cast<qint64>(length * 1000)));
+            }
+            pendingTags.append(line);
+            continue;
+        }
         if (line.startsWith(u"#EXTINF:"_s))
         {
             bool ok = false;
-            const auto value =
-                line.mid(8).section(u',', 0, 0).trimmed().toDouble(&ok);
+            const auto info = line.mid(8);
+            const auto value = info.section(u',', 0, 0).trimmed().toDouble(&ok);
             if (ok && value > 0)
             {
                 duration = value;
             }
+            title = info.section(u',', 1);
+            pendingTags.append(line);
+            continue;
         }
-        else if (line.startsWith(u"#EXT-X-PROGRAM-DATE-TIME:"_s))
+        if (line.startsWith(u"#EXT-X-PROGRAM-DATE-TIME:"_s))
         {
             pendingTime = QDateTime::fromString(line.mid(25).trimmed(),
                                                 Qt::ISODateWithMs);
+            pendingTags.append(line);
+            continue;
         }
-        else if (!line.startsWith(u'#'))
+        if (line.startsWith(u'#'))
         {
-            // A part of the video: make its address absolute, because the
-            // player now sees the playlist at a local address
-            line = this->upstream_.resolved(QUrl(line)).toString();
-            if (pendingTime.isValid())
-            {
-                lastStart = pendingTime;
-            }
-            else if (lastStart.isValid())
-            {
-                lastStart = lastStart.addMSecs(
-                    static_cast<qint64>(lastDuration * 1000));
-            }
-            pendingTime = {};
-            lastDuration = duration;
-            sawSegment = true;
+            pendingTags.append(line);
+            continue;
         }
-        out.append(line);
+
+        // A part of the video. Its address is made absolute, because the
+        // player now sees the playlist at a local address.
+        Segment segment;
+        segment.tags = std::move(pendingTags);
+        pendingTags = {};
+        segment.uri = this->upstream_.resolved(QUrl(line)).toString();
+        segment.duration = duration;
+        segment.title = title;
+        if (pendingTime.isValid())
+        {
+            lastStart = pendingTime;
+        }
+        else if (lastStart.isValid())
+        {
+            lastStart =
+                lastStart.addMSecs(static_cast<qint64>(lastDuration * 1000));
+        }
+        segment.start = lastStart;
+        lastDuration = duration;
+        pendingTime = {};
+        title.clear();
+        segments.push_back(std::move(segment));
     }
 
-    this->hasPrefetch_ = !prefetch.isEmpty();
-    double ahead = 0;
-    if (this->prefetch_ && sawSegment)
+    // Which parts are ads: Twitch's ad parts are titled "Amazon...", and the
+    // ad break markers cover their times
+    for (auto &segment : segments)
     {
-        // Insert before an end marker, if there is one
-        const auto endIndex = out.indexOf(u"#EXT-X-ENDLIST"_s);
-        auto insertAt = endIndex >= 0 ? endIndex : out.size();
-        for (const auto &uri : prefetch)
+        segment.ad = segment.title.contains(u"Amazon"_s);
+        if (segment.ad && segment.start.isValid())
         {
-            out.insert(insertAt++,
-                       u"#EXTINF:%1,"_s.arg(lastDuration, 0, 'f', 3));
-            out.insert(insertAt++,
-                       this->upstream_.resolved(QUrl(uri)).toString());
-            ahead += lastDuration;
+            this->noteAdBreak(segment.start,
+                              segment.start.addMSecs(static_cast<qint64>(
+                                  segment.duration * 1000)));
         }
+    }
+    for (auto &segment : segments)
+    {
+        if (!segment.ad && segment.start.isValid())
+        {
+            for (const auto &ad : this->adBreaks_)
+            {
+                if (ad.start <= segment.start && segment.start < ad.end)
+                {
+                    segment.ad = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    const bool endsInAd = !segments.empty() && segments.back().ad;
+    this->hasPrefetch_ = !prefetch.isEmpty() && !endsInAd;
+    const bool usePrefetch = this->prefetch_ && this->hasPrefetch_;
+    const double prefetchDuration = lastDuration;
+
+    QStringList out;
+    double ahead = 0;
+    if (!this->skipAds_)
+    {
+        out += header;
+        out.append(u"#EXT-X-MEDIA-SEQUENCE:%1"_s.arg(mediaSequence));
+        for (const auto &segment : segments)
+        {
+            out += segment.tags;
+            out.append(segment.uri);
+        }
+        if (usePrefetch)
+        {
+            for (const auto &uri : prefetch)
+            {
+                out.append(
+                    u"#EXTINF:%1,live"_s.arg(prefetchDuration, 0, 'f', 3));
+                out.append(this->upstream_.resolved(QUrl(uri)).toString());
+                ahead += prefetchDuration;
+            }
+        }
+    }
+    else
+    {
+        // Leave the ad parts out. The player keeps track of parts by number,
+        // so the parts it gets are renumbered without gaps.
+        if (this->nextSequence_ < 0)
+        {
+            this->nextSequence_ = mediaSequence;
+        }
+        auto numberFor = [this](qint64 upstream) {
+            auto it = this->sequenceMap_.find(upstream);
+            if (it != this->sequenceMap_.end())
+            {
+                return it->second;
+            }
+            const auto number = this->nextSequence_++;
+            this->sequenceMap_.emplace(upstream, number);
+            return number;
+        };
+
+        QStringList body;
+        std::optional<qint64> first;
+        bool skippedBefore = false;
+        for (size_t i = 0; i < segments.size(); ++i)
+        {
+            const auto upstream = mediaSequence + static_cast<qint64>(i);
+            const auto &segment = segments[i];
+            const bool known = this->sequenceMap_.contains(upstream);
+            if (segment.ad && !known)
+            {
+                skippedBefore = true;
+                continue;
+            }
+            const auto number = numberFor(upstream);
+            if (!first)
+            {
+                first = number;
+            }
+            if (skippedBefore &&
+                !segment.tags.contains(u"#EXT-X-DISCONTINUITY"_s))
+            {
+                // The video jumps where the ads were
+                body.append(u"#EXT-X-DISCONTINUITY"_s);
+            }
+            skippedBefore = false;
+            for (const auto &tag : segment.tags)
+            {
+                if (!tag.startsWith(u"#EXT-X-DATERANGE"_s))
+                {
+                    body.append(tag);
+                }
+            }
+            body.append(segment.uri);
+        }
+        if (usePrefetch && !skippedBefore)
+        {
+            const auto base =
+                mediaSequence + static_cast<qint64>(segments.size());
+            for (qsizetype j = 0; j < prefetch.size(); ++j)
+            {
+                const auto number = numberFor(base + j);
+                if (!first)
+                {
+                    first = number;
+                }
+                body.append(
+                    u"#EXTINF:%1,live"_s.arg(prefetchDuration, 0, 'f', 3));
+                body.append(
+                    this->upstream_.resolved(QUrl(prefetch[j])).toString());
+                ahead += prefetchDuration;
+            }
+        }
+        // Forget numbers that have scrolled out of the playlist
+        std::erase_if(this->sequenceMap_, [&](const auto &entry) {
+            return entry.first < mediaSequence - 50;
+        });
+
+        out += header;
+        out.append(u"#EXT-X-MEDIA-SEQUENCE:%1"_s.arg(
+            first.value_or(this->nextSequence_)));
+        out += body;
     }
 
     if (lastStart.isValid())

@@ -255,11 +255,12 @@ IndirectChannel SplitDescriptor::decodeChannel() const
             {
                 return Channel::getEmpty();
             }
-            return IndirectChannel(
-                ChannelEventsChannel::create(this->eventsKind == u"modActions"
-                                                 ? ChannelEventsKind::ModActions
-                                                 : ChannelEventsKind::Activity,
-                                             spec->resolve()));
+            return IndirectChannel(ChannelEventsChannel::create(
+                this->eventsKind == u"modActions"
+                    ? ChannelEventsKind::ModActions
+                : this->eventsKind == u"stream" ? ChannelEventsKind::Stream
+                                                : ChannelEventsKind::Activity,
+                spec->resolve()));
         }
         case Channel::Type::TwitchActivity:
             if (auto feed = std::dynamic_pointer_cast<activityfeed::Feed>(

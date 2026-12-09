@@ -1351,7 +1351,9 @@ void StreamPlayerWindow::playVariant(int index)
             this->proxy_ = new LowLatencyHlsProxy(this);
         }
         const auto local = this->proxy_->start(
-            QUrl(url), getSettings()->streamPlayerPrefetch.getValue());
+            QUrl(url), getSettings()->streamPlayerPrefetch.getValue(),
+            this->platform_ == StreamPlatform::Twitch &&
+                getSettings()->streamPlayerSkipAds.getValue());
         if (!local.isEmpty())
         {
             url = local;
@@ -1391,11 +1393,50 @@ void StreamPlayerWindow::tick()
         this->stallRecovery_.start();
     }
     this->wasStalled_ = stalled;
-    const auto delay =
-        buffered >= 0 ? this->currentDelay(buffered) : std::nullopt;
+    auto delay = buffered >= 0 ? this->currentDelay(buffered) : std::nullopt;
+
+    // Ad breaks: say so, don't speed through them, and jump back to live
+    // once they're over
+    std::optional<LowLatencyHlsProxy::AdState> ad;
+    if (this->usingProxy_ && this->proxy_ != nullptr)
+    {
+        // Leaving ads out means waiting for live video to come back;
+        // otherwise the ad shows when the player gets to it
+        ad = this->proxy_->adAt(
+            this->proxy_->skipsAds() ? 0.0 : this->lastGoodDelay_);
+    }
+    const bool inAd = ad.has_value();
+    if (!inAd && delay)
+    {
+        this->lastGoodDelay_ = *delay;
+    }
+    if (this->wasInAd_ && !inAd)
+    {
+        this->stallRecovery_.start();
+    }
+    this->wasInAd_ = inAd;
+    if (inAd)
+    {
+        const int left = std::max(0, int(std::ceil(ad->secondsLeft)));
+        const auto clock =
+            u"%1:%2"_s.arg(left / 60).arg(left % 60, 2, 10, QChar(u'0'));
+        this->setStatus(this->proxy_->skipsAds()
+                            ? u"Ad break: the stream comes back in about "_s +
+                                  clock
+                            : u"Ad break · "_s + clock + u" left"_s);
+        this->adStatusShown_ = true;
+        // The ad's time stamps would throw the delay off
+        delay = std::nullopt;
+    }
+    else if (this->adStatusShown_)
+    {
+        this->adStatusShown_ = false;
+        this->setStatus({});
+    }
+
     if (buffered >= 0)
     {
-        this->reduceLatency(buffered, delay);
+        this->reduceLatency(buffered, delay, inAd);
     }
 
     // Look for captions every couple of seconds
@@ -1635,10 +1676,10 @@ std::optional<double> StreamPlayerWindow::currentDelay(double buffered) const
 }
 
 void StreamPlayerWindow::reduceLatency(double buffered,
-                                       std::optional<double> delay)
+                                       std::optional<double> delay, bool hold)
 {
     auto *settings = getSettings();
-    if (!settings->streamPlayerLatencyReducer ||
+    if (hold || !settings->streamPlayerLatencyReducer ||
         this->pause_->text() != u"Pause"_s)
     {
         if (this->currentSpeed_ != 1.0)

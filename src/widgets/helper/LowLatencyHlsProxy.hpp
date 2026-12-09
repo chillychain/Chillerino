@@ -6,7 +6,9 @@
 #include <QString>
 #include <QUrl>
 
+#include <map>
 #include <optional>
+#include <vector>
 
 class QNetworkAccessManager;
 class QTcpServer;
@@ -34,7 +36,7 @@ public:
 
     /// Starts serving this media playlist. Returns the local address to
     /// play, or an empty string if the local server couldn't start.
-    QString start(const QUrl &upstream, bool prefetch);
+    QString start(const QUrl &upstream, bool prefetch, bool skipAds = false);
     void stop();
 
     /// Seconds between now and the newest video in the latest playlist (0
@@ -45,11 +47,22 @@ public:
     /// Whether the latest playlist had low-latency parts
     bool hasPrefetch() const;
 
+    struct AdState {
+        double secondsLeft = 0;
+        double length = 0;
+    };
+    /// The Twitch ad break at the moment `behindSeconds` behind live, if any
+    std::optional<AdState> adAt(double behindSeconds) const;
+    /// Whether ad parts are being left out of the playlist
+    bool skipsAds() const;
+
 private:
     void onNewConnection();
     void onReadyRead(QTcpSocket *socket);
     void respond(QTcpSocket *socket, const QByteArray &path);
     QByteArray rewrite(const QByteArray &playlist);
+    void noteAdBreak(const QDateTime &start, const QDateTime &end);
+    QDateTime serverNow() const;
     void updateClock(const QByteArray &dateHeader);
 
     QTcpServer *server_ = nullptr;
@@ -58,6 +71,18 @@ private:
     bool prefetch_ = true;
     int generation_ = 0;
     QByteArray path_;
+
+    // Ads
+    struct AdBreak {
+        QDateTime start;
+        QDateTime end;
+    };
+    bool skipAds_ = false;
+    std::vector<AdBreak> adBreaks_;
+    /// When skipping ads: Twitch's part numbers to the numbers the player
+    /// sees, which have no gaps where ads were left out
+    std::map<qint64, qint64> sequenceMap_;
+    qint64 nextSequence_ = -1;
 
     // Live edge, in the server's clock
     QDateTime edge_;

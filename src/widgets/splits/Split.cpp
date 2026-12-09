@@ -18,6 +18,7 @@
 #include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
+#include "providers/seventv/SeventvMyEmotes.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/twitch/ActivityChannel.hpp"
 #include "providers/twitch/ChannelManagement.hpp"
@@ -38,6 +39,7 @@
 #include "util/MultiChannel.hpp"
 #include "util/StreamLink.hpp"
 #include "widgets/ChatterListWidget.hpp"
+#include "widgets/dialogs/ChannelEventsPopup.hpp"
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 #include "widgets/dialogs/SelectChannelFiltersDialog.hpp"
 #include "widgets/dialogs/UserInfoPopup.hpp"
@@ -45,9 +47,12 @@
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/DebugPopup.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/PinnedMessageBanner.hpp"
 #include "widgets/helper/PollBanner.hpp"
+#include "widgets/helper/PredictionBanner.hpp"
 #include "widgets/helper/ResizingTextEdit.hpp"
 #include "widgets/helper/SearchPopup.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/OverlayWindow.hpp"
 #include "widgets/Scrollbar.hpp"
@@ -55,12 +60,9 @@
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/splits/SplitHeader.hpp"
 #include "widgets/splits/SplitInput.hpp"
-#include "widgets/helper/PinnedMessageBanner.hpp"
-#include "widgets/helper/PredictionBanner.hpp"
 #include "widgets/splits/SplitOverlay.hpp"
+#include "widgets/StreamPlayer.hpp"
 #include "widgets/Window.hpp"
-#include "providers/seventv/SeventvMyEmotes.hpp"
-#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QApplication>
 #include <QDateTime>
@@ -74,8 +76,8 @@
 #include <QMovie>
 #include <QPainter>
 #include <QSet>
-#include <QVector>
 #include <QVBoxLayout>
+#include <QVector>
 
 #include <functional>
 #include <optional>
@@ -1744,7 +1746,10 @@ void Split::showEvent(QShowEvent *event)
         this->shortcutsActive_ = true;
     }
     this->ensureHeader();
-    this->ensureInput();
+    if (this->streamPlayer_ == nullptr)
+    {
+        this->ensureInput();
+    }
     BaseWidget::showEvent(event);
     this->scheduleDeferredTwitchRefresh(!shouldUseColdTwitchFeatureDelay());
     this->refreshSelectedYouTube();
@@ -2656,6 +2661,63 @@ ChannelPtr Split::getSelectedChannel() const
     return chan;
 }
 
+void Split::updateStreamPlayer()
+{
+    auto events =
+        std::dynamic_pointer_cast<ChannelEventsChannel>(this->channel_.get());
+    const bool wantPlayer =
+        events && events->kind() == ChannelEventsKind::Stream;
+    if (!wantPlayer)
+    {
+        if (this->streamPlayer_ != nullptr)
+        {
+            delete this->streamPlayer_.data();
+            this->streamPlayerFor_ = nullptr;
+        }
+        this->view_->show();
+        return;
+    }
+    if (this->streamPlayer_ != nullptr &&
+        this->streamPlayerFor_ == events.get())
+    {
+        return;
+    }
+    if (this->streamPlayer_ != nullptr)
+    {
+        delete this->streamPlayer_.data();
+    }
+    this->streamPlayerFor_ = events.get();
+    auto *player = StreamPlayerWindow::createEmbedded(*events->source(), this);
+    if (player == nullptr)
+    {
+        this->view_->show();
+        events->addSystemMessage(
+            QStringLiteral("This channel's stream can't be played."));
+        return;
+    }
+    this->streamPlayer_ = player;
+    this->vbox_->insertWidget(this->vbox_->indexOf(this->view_), player, 1);
+    this->view_->hide();
+}
+
+bool Split::event(QEvent *event)
+{
+    // The video draws into its own window, which doesn't survive the split
+    // moving somewhere else, so the player starts over there
+    if (event->type() == QEvent::ParentChange && this->streamPlayer_ != nullptr)
+    {
+        QTimer::singleShot(0, this, [this] {
+            if (this->streamPlayer_ != nullptr)
+            {
+                delete this->streamPlayer_.data();
+                this->streamPlayerFor_ = nullptr;
+                this->updateStreamPlayer();
+            }
+        });
+    }
+    return BaseWidget::event(event);
+}
+
 void Split::setChannel(IndirectChannel newChannel)
 {
     solrino::fadeChange(this->view_);
@@ -2669,13 +2731,19 @@ void Split::setChannel(IndirectChannel newChannel)
         this->autoModReviewBar_->setActive(false);
     }
     this->view_->setChannel(newChannel.get());
+    this->updateStreamPlayer();
+    const bool isStream = this->streamPlayer_ != nullptr;
     if (isAutoMod)
     {
         this->ensureAutoModReviewBar()->setActive(true);
     }
-    else if (this->isVisible())
+    else if (this->isVisible() && !isStream)
     {
         this->ensureInput();
+    }
+    if (this->input_ != nullptr)
+    {
+        this->input_->setVisible(!isStream);
     }
     if (isAutoMod)
     {

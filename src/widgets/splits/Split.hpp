@@ -145,8 +145,14 @@ protected:
 
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    bool event(QEvent *event) override;
 
 private:
+    /// Chillerino: a "Stream" split shows the player instead of messages
+    void updateStreamPlayer();
+    QPointer<QWidget> streamPlayer_;
+    const Channel *streamPlayerFor_ = nullptr;
+
     SplitHeader *ensureHeader();
     AutoModReviewBar *ensureAutoModReviewBar();
     SplitOverlay *ensureOverlay();

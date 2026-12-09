@@ -530,9 +530,18 @@ ChannelEventsChannel::ChannelEventsChannel(ChannelEventsKind kind,
     const auto name = this->source_->getLocalizedName().isEmpty()
                           ? this->source_->getName()
                           : this->source_->getLocalizedName();
-    this->title_ = (kind == ChannelEventsKind::Activity ? u"Activity: "_s
-                                                        : u"Mod actions: "_s) +
-                   name;
+    switch (kind)
+    {
+        case ChannelEventsKind::Activity:
+            this->title_ = u"Activity: "_s + name;
+            break;
+        case ChannelEventsKind::ModActions:
+            this->title_ = u"Mod actions: "_s + name;
+            break;
+        case ChannelEventsKind::Stream:
+            this->title_ = u"Stream: "_s + name;
+            break;
+    }
 }
 
 ChannelEventsChannel::~ChannelEventsChannel() = default;
@@ -559,6 +568,11 @@ const QString &ChannelEventsChannel::getLocalizedName() const
 
 void ChannelEventsChannel::setUp()
 {
+    if (this->kind_ == ChannelEventsKind::Stream)
+    {
+        // The split shows the player instead of messages
+        return;
+    }
     if (!ChannelEventsPopup::supportsChannel(this->source_))
     {
         this->addSystemMessage(

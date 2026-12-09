@@ -122,6 +122,15 @@ void openModViewTab(const ChannelPtr &source)
     container->insertSplit(
         modActions, {.relativeSplit = chat, .direction = SplitDirection::Left});
 
+    // The stream above mod actions, like Twitch
+    {
+        auto *stream = new Split(container);
+        stream->setChannel(IndirectChannel(
+            ChannelEventsChannel::create(ChannelEventsKind::Stream, source)));
+        container->insertSplit(stream, {.relativeSplit = modActions,
+                                        .direction = SplitDirection::Above});
+    }
+
     auto *activity = new Split(container);
     activity->setChannel(IndirectChannel(
         ChannelEventsChannel::create(ChannelEventsKind::Activity, source)));
@@ -1032,8 +1041,11 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     if (auto events = std::dynamic_pointer_cast<ChannelEventsChannel>(
             this->split_->getChannel()))
     {
-        auto *eventsMenu = menu->addMenu("Show events");
-        events->addFilterActions(eventsMenu);
+        if (events->kind() != ChannelEventsKind::Stream)
+        {
+            auto *eventsMenu = menu->addMenu("Show events");
+            events->addFilterActions(eventsMenu);
+        }
     }
     solrino::addToolsMenu(menu.get(), this->split_);
     menu->addSeparator();
@@ -1053,6 +1065,13 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                             StreamPlayerWindow::showForChannel(*selected);
                         })
             ->setToolTip("Play the stream in a separate window.");
+        menu->addAction("Watch in a new split", this->split_,
+                        [selected, split = this->split_] {
+                            openEventsSplit(ChannelEventsKind::Stream, selected,
+                                            split);
+                        })
+            ->setToolTip("Play the stream in a split next to this one, in "
+                         "this tab.");
     }
 
     if (twitchChannel || kickChannel || youtubeChannel ||
@@ -1148,6 +1167,13 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                             })
                 ->setToolTip("Play the stream in a separate window, with the "
                              "latency reducer from Settings > Chillerino.");
+            menu->addAction("Watch in a new split", this->split_,
+                            [selected, split = this->split_] {
+                                openEventsSplit(ChannelEventsKind::Stream,
+                                                selected, split);
+                            })
+                ->setToolTip("Play the stream in a split next to this one, in "
+                             "this tab.");
 
             menu->addAction(
                 "Browse clips...", this->split_,

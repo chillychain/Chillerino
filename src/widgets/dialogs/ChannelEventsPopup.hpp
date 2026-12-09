@@ -31,6 +31,8 @@ class Feed;
 enum class ChannelEventsKind {
     Activity,
     ModActions,
+    /// A split showing the channel's stream in the player
+    Stream,
 };
 
 /// Chillerino: a channel's activity (subs, bits, raids, follows, ...) or mod
