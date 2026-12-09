@@ -54,6 +54,11 @@ protected:
 
 private:
     void updateUi();
+    /// Chillerino: new vote counts for the poll already shown; updates the
+    /// numbers and bars without rebuilding the window (which flickered).
+    /// False if the window needs a full rebuild instead.
+    bool updateVotesInPlace(const TwitchChannel::PollEvent &previous,
+                            const TwitchChannel::PollEvent &poll);
     void refreshStyle();
     void refreshHeader();
     void buildCreateUi();
@@ -89,6 +94,7 @@ private:
     QWidget *voteOutcomesPanel_{};
     QLabel *countdownLabel_{};
     QTimer *countdownTimer_{};
+    qint64 lastChannelPointBalance_ = -1;
 
     QString draftTitle_;
     QStringList draftChoices_;

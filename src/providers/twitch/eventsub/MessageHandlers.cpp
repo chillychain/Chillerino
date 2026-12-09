@@ -101,6 +101,7 @@ void handleModerateMessage(
     builder.setMessageAndSearchText(text);
     builder->timeoutUser = action.userLogin.qt();
     builder->modAction = static_cast<uint8_t>(ModActionKind::TimeoutUntimeout);
+    builder->modActionName = QStringLiteral("timeout");
     builder->modActionTarget = action.userLogin.qt();
 
     auto msg = builder.release();
@@ -153,6 +154,7 @@ void handleModerateMessage(
     builder.setMessageAndSearchText(text);
     builder->timeoutUser = action.userLogin.qt();
     builder->modAction = static_cast<uint8_t>(ModActionKind::BanUnban);
+    builder->modActionName = QStringLiteral("ban");
     builder->modActionTarget = action.userLogin.qt();
 
     auto msg = builder.release();

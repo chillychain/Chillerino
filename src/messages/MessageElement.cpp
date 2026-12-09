@@ -1343,8 +1343,16 @@ void BadgeElement::addToContainer(MessageLayoutContainer &container,
         return;
     }
 
+    // Chillerino: some Twitch badges (creator campaign rewards) only come in
+    // larger images, so keep every Twitch badge at the standard 18px height
+    auto size = image->size();
+    if (!this->twitchBadgeSetID_.isEmpty() && size.height() > 18.0)
+    {
+        size *= 18.0 / size.height();
+    }
+
     container.addElement(
-        this->makeImageLayoutElement(image, image->size() * badgeScale));
+        this->makeImageLayoutElement(image, size * badgeScale));
 }
 
 EmotePtr BadgeElement::getEmote() const

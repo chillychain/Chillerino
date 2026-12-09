@@ -82,6 +82,10 @@ struct SplitDescriptor {
     MultiChannelIndicatorMode mcIndicator = MultiChannelIndicatorMode::None;
     uint32_t mcIndex = 0;
 
+    // Chillerino: activity feed / mod actions split
+    QString eventsKind;
+    QJsonObject eventsSource;
+
     static void loadFromJSON(SplitDescriptor &descriptor,
                              const QJsonObject &root, const QJsonObject &data);
 

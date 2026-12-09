@@ -130,6 +130,97 @@ ModActionKind modActionKindFor()
     }
 }
 
+/// Chillerino: the exact action, for filters
+template <typename Action>
+QString modActionNameFor()
+{
+    using A = std::remove_cvref_t<Action>;
+    namespace cm = channel_moderate;
+    if constexpr (chatterino::eventsub::detail::AnyOf<A, cm::Ban,
+                                                      cm::SharedChatBan>)
+    {
+        return QStringLiteral("ban");
+    }
+    else if constexpr (chatterino::eventsub::detail::AnyOf<A, cm::Unban,
+                                                           cm::SharedChatUnban>)
+    {
+        return QStringLiteral("unban");
+    }
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::Timeout, cm::SharedChatTimeout>)
+    {
+        return QStringLiteral("timeout");
+    }
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::Untimeout, cm::SharedChatUntimeout>)
+    {
+        return QStringLiteral("untimeout");
+    }
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::Delete, cm::SharedChatDelete>)
+    {
+        return QStringLiteral("delete");
+    }
+    else if constexpr (std::is_same_v<A, cm::Warn>)
+    {
+        return QStringLiteral("warn");
+    }
+    else if constexpr (std::is_same_v<A, cm::Vip>)
+    {
+        return QStringLiteral("vip");
+    }
+    else if constexpr (std::is_same_v<A, cm::Unvip>)
+    {
+        return QStringLiteral("unvip");
+    }
+    else if constexpr (std::is_same_v<A, cm::Mod>)
+    {
+        return QStringLiteral("mod");
+    }
+    else if constexpr (std::is_same_v<A, cm::Unmod>)
+    {
+        return QStringLiteral("unmod");
+    }
+    else if constexpr (std::is_same_v<A, cm::Raid>)
+    {
+        return QStringLiteral("raid");
+    }
+    else if constexpr (std::is_same_v<A, cm::Unraid>)
+    {
+        return QStringLiteral("unraid");
+    }
+    else if constexpr (std::is_same_v<A, cm::ApproveUnbanRequest>)
+    {
+        return QStringLiteral("approve_unban_request");
+    }
+    else if constexpr (std::is_same_v<A, cm::DenyUnbanRequest>)
+    {
+        return QStringLiteral("deny_unban_request");
+    }
+    else if constexpr (std::is_same_v<A, cm::Clear>)
+    {
+        return QStringLiteral("clear");
+    }
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::AddBlockedTerm, cm::AddPermittedTerm,
+                           cm::RemoveBlockedTerm, cm::RemovePermittedTerm>)
+    {
+        return QStringLiteral("terms");
+    }
+    else if constexpr (chatterino::eventsub::detail::AnyOf<
+                           A, cm::EmoteOnly, cm::EmoteOnlyOff, cm::Followers,
+                           cm::FollowersOff, cm::Uniquechat, cm::UniquechatOff,
+                           cm::Slow, cm::SlowOff, cm::Subscribers,
+                           cm::SubscribersOff>)
+    {
+        return QStringLiteral("chat_mode");
+    }
+    else
+    {
+        return {};
+    }
+}
+
 struct RecentRoleMod {
     QString key;
     QDateTime expiresAt;
@@ -334,6 +425,56 @@ void Connection::onChannelFollow(
     });
 }
 
+void Connection::onChannelShoutoutCreate(
+    const lib::messages::Metadata &metadata,
+    const lib::payload::channel_shoutout_create::v1::Payload &payload)
+{
+    (void)metadata;
+    const auto &event = payload.event;
+    runInGuiThread([room = event.broadcasterUserID.qt(),
+                    moderator = event.moderatorUserName.qt().isEmpty()
+                                    ? event.moderatorUserLogin.qt()
+                                    : event.moderatorUserName.qt(),
+                    targetLogin = event.toBroadcasterUserLogin.qt(),
+                    targetName = event.toBroadcasterUserName.qt(),
+                    viewers = event.viewerCount] {
+        if (!tryGetApp() || isAppAboutToQuit())
+        {
+            return;
+        }
+        auto channel = std::dynamic_pointer_cast<TwitchChannel>(
+            getApp()->getTwitch()->getChannelOrEmptyByID(room));
+        if (channel)
+        {
+            channel->handleShoutoutGiven(moderator, targetLogin, targetName,
+                                         viewers);
+        }
+    });
+}
+
+void Connection::onChannelShoutoutReceive(
+    const lib::messages::Metadata &metadata,
+    const lib::payload::channel_shoutout_receive::v1::Payload &payload)
+{
+    (void)metadata;
+    const auto &event = payload.event;
+    runInGuiThread([room = event.broadcasterUserID.qt(),
+                    fromLogin = event.fromBroadcasterUserLogin.qt(),
+                    fromName = event.fromBroadcasterUserName.qt(),
+                    viewers = event.viewerCount] {
+        if (!tryGetApp() || isAppAboutToQuit())
+        {
+            return;
+        }
+        auto channel = std::dynamic_pointer_cast<TwitchChannel>(
+            getApp()->getTwitch()->getChannelOrEmptyByID(room));
+        if (channel)
+        {
+            channel->handleShoutoutReceived(fromLogin, fromName, viewers);
+        }
+    });
+}
+
 void Connection::onChannelBan(
     const lib::messages::Metadata &metadata,
     const lib::payload::channel_ban::v1::Payload &payload)
@@ -463,6 +604,7 @@ void Connection::onChannelModerate(
                 makeModerateMessage(builder, payload.event, action);
                 builder->modAction =
                     static_cast<uint8_t>(modActionKindFor<Action>());
+                builder->modActionName = modActionNameFor<Action>();
                 if constexpr (requires { action.userLogin.qt(); })
                 {
                     builder->modActionTarget = action.userLogin.qt();

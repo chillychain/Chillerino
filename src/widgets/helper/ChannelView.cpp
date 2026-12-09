@@ -6,6 +6,8 @@
 
 #include "Application.hpp"
 #include "common/Common.hpp"
+#include "common/network/NetworkRequest.hpp"
+#include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/automod/AutoModReviewController.hpp"
@@ -28,7 +30,6 @@
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
-#include "providers/twitch/AccountAgeCache.hpp"
 #include "providers/colors/ColorProvider.hpp"
 #include "providers/emoji/Emojis.hpp"
 #include "providers/kick/KickAccount.hpp"
@@ -37,10 +38,12 @@
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/links/LinkInfo.hpp"
 #include "providers/links/LinkResolver.hpp"
+#include "providers/seventv/SeventvMyEmotes.hpp"
 #include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
 #include "providers/tiktok/TikTokMessageBuilder.hpp"
 #include "providers/translation/Translator.hpp"
+#include "providers/twitch/AccountAgeCache.hpp"
 #include "providers/twitch/ActivityChannel.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -67,12 +70,15 @@
 #include "util/Twitch.hpp"
 #include "util/Variant.hpp"
 #include "widgets/buttons/LabelButton.hpp"
+#include "widgets/dialogs/ChannelEventsPopup.hpp"
 #include "widgets/dialogs/ModerationReportDialog.hpp"
 #include "widgets/dialogs/ReplyThreadPopup.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
+#include "widgets/dialogs/SolrinoTools.hpp"
 #include "widgets/dialogs/UserInfoPopup.hpp"
 #include "widgets/helper/ScrollbarHighlight.hpp"
 #include "widgets/helper/SearchPopup.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/Split.hpp"
@@ -80,11 +86,6 @@
 #include "widgets/splits/SplitInput.hpp"
 #include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
-#include "widgets/dialogs/SolrinoTools.hpp"
-#include "providers/seventv/SeventvMyEmotes.hpp"
-#include "common/network/NetworkRequest.hpp"
-#include "common/network/NetworkResult.hpp"
-#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <magic_enum/magic_enum_flags.hpp>
 #include <QApplication>
@@ -3471,6 +3472,11 @@ ChannelPtr ChannelView::inferChannel(const Message &msg,
         {
             return source;
         }
+    }
+    // Chillerino: activity feed / mod actions splits act for their channel
+    if (auto *events = dynamic_cast<ChannelEventsChannel *>(base.get()))
+    {
+        base = events->source();
     }
     auto *mc = dynamic_cast<MultiChannel *>(base.get());
     if (!mc)

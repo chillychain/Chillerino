@@ -378,6 +378,10 @@ PollDialog::PollDialog(TwitchChannel *channel, QWidget *parent)
     this->headerTitleLabel_->setObjectName("PollHeaderTitle");
     this->headerSubtitleLabel_ = new QLabel("", this->headerWidget_);
     this->headerSubtitleLabel_->setObjectName("PollHeaderSubtitle");
+    // Chillerino: the whole header (apart from its buttons) drags the window
+    this->headerWidget_->setProperty("chillerinoDragHandle", true);
+    this->headerTitleLabel_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    this->headerSubtitleLabel_->setAttribute(Qt::WA_TransparentForMouseEvents);
     headerTextLayout->addWidget(this->headerTitleLabel_);
     headerTextLayout->addWidget(this->headerSubtitleLabel_);
     headerLayout->addLayout(headerTextLayout, 1);
@@ -443,6 +447,14 @@ PollDialog::PollDialog(TwitchChannel *channel, QWidget *parent)
         }));
     this->managedConnections_.emplace_back(
         this->channel_->channelPointsChanged.connect([this] {
+            // Chillerino: the balance is checked often; only rebuild when
+            // it actually changed (rebuilding every time flickered)
+            const auto balance = this->channel_->channelPointBalance();
+            if (balance == this->lastChannelPointBalance_)
+            {
+                return;
+            }
+            this->lastChannelPointBalance_ = balance;
             if (this->currentPoll_ &&
                 this->currentPoll_->channelPointsVotingEnabled &&
                 !this->isBroadcasterView())
@@ -538,6 +550,17 @@ void PollDialog::setPoll(const std::optional<TwitchChannel::PollEvent> &poll)
         this->suppressSelectedChoiceOutline_ = false;
     }
 
+    // Chillerino: just new vote counts? update them without a rebuild
+    if (samePoll && this->currentPoll_ && poll &&
+        this->updateVotesInPlace(*this->currentPoll_, *poll))
+    {
+        this->currentPoll_ = poll;
+        this->pollSnapshotAt_ = QDateTime::currentDateTimeUtc();
+        this->refreshHeader();
+        this->updateCountdownLabel();
+        return;
+    }
+
     this->currentPoll_ = poll;
     this->pollSnapshotAt_ = QDateTime::currentDateTimeUtc();
     if (!this->currentPoll_)
@@ -565,6 +588,120 @@ void PollDialog::setPoll(const std::optional<TwitchChannel::PollEvent> &poll)
     this->refreshHeader();
     this->updateUi();
     this->updateCountdownTimer();
+}
+
+bool PollDialog::updateVotesInPlace(const TwitchChannel::PollEvent &previous,
+                                    const TwitchChannel::PollEvent &poll)
+{
+    if (this->voteOutcomesPanel_ == nullptr ||
+        previous.status.compare(poll.status, Qt::CaseInsensitive) != 0 ||
+        previous.choices.size() != poll.choices.size() ||
+        previous.selfVotes.size() != poll.selfVotes.size())
+    {
+        return false;
+    }
+
+    auto leaders = [](const TwitchChannel::PollEvent &event) {
+        int max = 0;
+        for (const auto &choice : event.choices)
+        {
+            max = std::max(max, choice.totalVotes);
+        }
+        QStringList ids;
+        if (event.totalVotes > 0)
+        {
+            for (const auto &choice : event.choices)
+            {
+                if (choice.totalVotes == max)
+                {
+                    ids.append(choice.id);
+                }
+            }
+        }
+        return std::pair{ids, max};
+    };
+    const auto [oldLeaders, oldMax] = leaders(previous);
+    const auto [newLeaders, newMax] = leaders(poll);
+    const QLocale locale;
+    // The leader's colors and the width of the vote count column only
+    // change with a rebuild
+    if (oldLeaders != newLeaders ||
+        locale.toString(std::max(99, oldMax)).size() !=
+            locale.toString(std::max(99, newMax)).size())
+    {
+        return false;
+    }
+    for (size_t i = 0; i < poll.choices.size(); ++i)
+    {
+        if (previous.choices[i].id != poll.choices[i].id)
+        {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < poll.selfVotes.size(); ++i)
+    {
+        if (previous.selfVotes[i].choiceId != poll.selfVotes[i].choiceId)
+        {
+            return false;
+        }
+    }
+
+    for (const auto &choice : poll.choices)
+    {
+        auto *votes = this->findChild<QLabel *>("PollVotes_" + choice.id);
+        auto *pct = this->findChild<QLabel *>("PollPct_" + choice.id);
+        if (votes == nullptr || pct == nullptr)
+        {
+            return false;
+        }
+        votes->setText(locale.toString(choice.totalVotes));
+        const int percent = poll.totalVotes > 0
+                                ? static_cast<int>((choice.totalVotes * 100.0) /
+                                                   poll.totalVotes)
+                                : 0;
+        pct->setText(QString::number(percent) + "%");
+
+        PollChoiceButton *row = nullptr;
+        for (auto *parent = pct->parentWidget(); parent != nullptr;
+             parent = parent->parentWidget())
+        {
+            if ((row = dynamic_cast<PollChoiceButton *>(parent)) != nullptr)
+            {
+                break;
+            }
+        }
+        if (row == nullptr)
+        {
+            continue;
+        }
+        const double target =
+            poll.totalVotes > 0
+                ? std::clamp(choice.totalVotes / double(poll.totalVotes), 0.0,
+                             1.0)
+                : 0.0;
+        const double start =
+            this->pollChoiceFillProgress_.value(choice.id, target);
+        if (qFuzzyCompare(start + 1.0, target + 1.0))
+        {
+            continue;
+        }
+        auto *fillAnimation = new QVariantAnimation(row);
+        fillAnimation->setDuration(420);
+        fillAnimation->setEasingCurve(pollChoiceFillCurve());
+        fillAnimation->setStartValue(start);
+        fillAnimation->setEndValue(target);
+        QObject::connect(
+            fillAnimation, &QVariantAnimation::valueChanged, row,
+            [this, row, choiceId = choice.id](const QVariant &value) {
+                row->setFillProgress(value.toDouble());
+                this->pollChoiceFillProgress_.insert(choiceId,
+                                                     value.toDouble());
+            });
+        QObject::connect(fillAnimation, &QVariantAnimation::finished,
+                         fillAnimation, &QObject::deleteLater);
+        fillAnimation->start();
+    }
+    return true;
 }
 
 void PollDialog::themeChangedEvent()

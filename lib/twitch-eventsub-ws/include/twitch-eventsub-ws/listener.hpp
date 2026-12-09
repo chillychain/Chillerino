@@ -10,6 +10,7 @@
 #include "twitch-eventsub-ws/payloads/channel-chat-user-message-update-v1.hpp"
 #include "twitch-eventsub-ws/payloads/channel-follow-v2.hpp"
 #include "twitch-eventsub-ws/payloads/channel-moderate-v2.hpp"
+#include "twitch-eventsub-ws/payloads/channel-shoutout-v1.hpp"
 #include "twitch-eventsub-ws/payloads/channel-suspicious-user-message-v1.hpp"
 #include "twitch-eventsub-ws/payloads/channel-suspicious-user-update-v1.hpp"
 #include "twitch-eventsub-ws/payloads/channel-update-v1.hpp"
@@ -41,6 +42,19 @@ public:
     // Subscription types
     virtual void onChannelFollow(const messages::Metadata &,
                                  const payload::channel_follow::v2::Payload &)
+    {
+    }
+
+    // Chillerino: shoutouts given and received
+    virtual void onChannelShoutoutCreate(
+        const messages::Metadata &,
+        const payload::channel_shoutout_create::v1::Payload &)
+    {
+    }
+
+    virtual void onChannelShoutoutReceive(
+        const messages::Metadata &,
+        const payload::channel_shoutout_receive::v1::Payload &)
     {
     }
 

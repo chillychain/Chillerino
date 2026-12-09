@@ -4004,6 +4004,7 @@ void TwitchChannel::refreshPubSub()
     }
 
     this->refreshActivityFollows();
+    this->refreshShoutoutSubscriptions();
 
     auto resetEventSubHandles = [this] {
         this->eventSubChannelModerateHandle.reset();
@@ -5639,6 +5640,7 @@ void TwitchChannel::handleRaidUpdate(const QJsonObject &payload)
             builder->flags.set(MessageFlag::RaidNotice);
             builder->noticeType = QStringLiteral("raid_go");
             builder->modAction = static_cast<uint8_t>(ModActionKind::Raid);
+            builder->modActionName = QStringLiteral("raid");
             builder->modActionTarget = event.targetLogin;
             this->addMessage(builder.release(), MessageContext::Original);
         }
@@ -7021,21 +7023,129 @@ void TwitchChannel::handleShoutout(const QJsonObject &data)
         targetName = targetLogin;
     }
     const auto sourceLogin = data.value("sourceUserLogin").toString();
-    if (targetName.isEmpty())
+    this->handleShoutoutGiven(sourceLogin, targetLogin, targetName, 0);
+}
+
+void TwitchChannel::handleShoutoutGiven(const QString &moderator,
+                                        const QString &targetLogin,
+                                        const QString &targetName,
+                                        int viewerCount)
+{
+    assertInGuiThread();
+
+    const auto name = targetName.isEmpty() ? targetLogin : targetName;
+    if (name.isEmpty())
     {
         return;
     }
+    // PubSub and EventSub can both report the same shoutout
+    const auto now = QDateTime::currentDateTime();
+    if (targetLogin.compare(this->lastShoutoutTarget_, Qt::CaseInsensitive) ==
+            0 &&
+        this->lastShoutoutAt_.isValid() &&
+        this->lastShoutoutAt_.secsTo(now) < 120)
+    {
+        return;
+    }
+    this->lastShoutoutTarget_ = targetLogin;
+    this->lastShoutoutAt_ = now;
 
-    const auto text = sourceLogin.isEmpty()
-                          ? QStringLiteral("Shoutout to %1!").arg(targetName)
-                          : QStringLiteral("%1 gave a shoutout to %2.")
-                                .arg(sourceLogin, targetName);
+    auto text =
+        moderator.isEmpty()
+            ? QStringLiteral("Shoutout to %1!").arg(name)
+            : QStringLiteral("%1 gave a shoutout to %2.").arg(moderator, name);
+    if (viewerCount > 0)
+    {
+        text.chop(1);
+        text += QStringLiteral(" (%1 %2).")
+                    .arg(localizeNumbers(viewerCount),
+                         viewerCount == 1 ? QStringLiteral("viewer")
+                                          : QStringLiteral("viewers"));
+    }
     auto message = std::const_pointer_cast<Message>(makeSystemMessage(text));
     message->noticeType = QStringLiteral("shoutout");
     message->modAction = static_cast<uint8_t>(ModActionKind::Shoutout);
+    message->modActionName = QStringLiteral("shoutout");
     message->modActionTarget = targetLogin;
-    message->loginName = sourceLogin;
+    message->loginName = moderator.toLower();
     this->addMessage(message, MessageContext::Original);
+}
+
+void TwitchChannel::handleShoutoutReceived(const QString &fromLogin,
+                                           const QString &fromName,
+                                           int viewerCount)
+{
+    assertInGuiThread();
+
+    const auto name = fromName.isEmpty() ? fromLogin : fromName;
+    if (name.isEmpty())
+    {
+        return;
+    }
+    auto text = QStringLiteral("%1 gave %2 a shoutout!")
+                    .arg(name, this->getDisplayName().isEmpty()
+                                   ? this->getName()
+                                   : this->getDisplayName());
+    if (viewerCount > 0)
+    {
+        text += QStringLiteral(" They were live with %1 %2.")
+                    .arg(localizeNumbers(viewerCount),
+                         viewerCount == 1 ? QStringLiteral("viewer")
+                                          : QStringLiteral("viewers"));
+    }
+    auto message = std::const_pointer_cast<Message>(makeSystemMessage(text));
+    message->noticeType = QStringLiteral("shoutout_received");
+    message->loginName = fromLogin;
+    // only in the activity window, like Twitch's activity feed
+    this->addSideEvent(message);
+}
+
+void TwitchChannel::refreshShoutoutSubscriptions()
+{
+    MoltorinoAuthToken auth;
+    const auto room = this->roomId();
+    if (!room.isEmpty() && !this->isReadingAnonymously() &&
+        !getApp()->getAccounts()->twitch.getCurrent()->isAnon() &&
+        (this->isMod() || this->isBroadcaster()))
+    {
+        auth = MoltorinoAuth::resolveModerationToken(room, this->getName());
+        if (!auth.hasToken() && this->hasModRights())
+        {
+            auth = MoltorinoAuth::resolveSelectedUserToken();
+        }
+    }
+    if (!auth.hasToken() || auth.legacy || auth.userId.isEmpty() ||
+        auth.clientId.isEmpty())
+    {
+        this->eventSubShoutoutCreateHandle_.reset();
+        this->eventSubShoutoutReceiveHandle_.reset();
+        return;
+    }
+
+    auto makeHelix = [&] {
+        auto helix = std::make_shared<Helix>();
+        helix->update(auth.clientId, auth.token);
+        return helix;
+    };
+    // needs the moderator:read:shoutouts (or manage) permission
+    this->eventSubShoutoutCreateHandle_ = getApp()->getEventSub()->subscribe({
+        .subscriptionType = "channel.shoutout.create",
+        .subscriptionVersion = "1",
+        .ownerTwitchUserID = auth.userId,
+        .conditions = {{"broadcaster_user_id", room},
+                       {"moderator_user_id", auth.userId}},
+        .clientID = auth.clientId,
+        .helix = makeHelix(),
+    });
+    this->eventSubShoutoutReceiveHandle_ = getApp()->getEventSub()->subscribe({
+        .subscriptionType = "channel.shoutout.receive",
+        .subscriptionVersion = "1",
+        .ownerTwitchUserID = auth.userId,
+        .conditions = {{"broadcaster_user_id", room},
+                       {"moderator_user_id", auth.userId}},
+        .clientID = auth.clientId,
+        .helix = makeHelix(),
+    });
 }
 
 void TwitchChannel::handleUnbanRequest(const QJsonObject &data)
@@ -7057,6 +7167,7 @@ void TwitchChannel::handleUnbanRequest(const QJsonObject &data)
     message->flags.set(MessageFlag::ModerationAction);
     message->noticeType = QStringLiteral("unban_request");
     message->modAction = static_cast<uint8_t>(ModActionKind::UnbanRequest);
+    message->modActionName = QStringLiteral("unban_request");
     message->modActionTarget = login;
     this->addSideEvent(message);
 }

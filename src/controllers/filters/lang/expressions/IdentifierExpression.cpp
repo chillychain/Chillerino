@@ -114,6 +114,42 @@ bool flagAccessor(RunContext ctx)
     return ctx.message->flags.has(Flag);
 }
 
+// Chillerino: helpers for the activity and mod action filter terms
+bool noticeIs(RunContext ctx, std::initializer_list<QStringView> types)
+{
+    for (const auto &type : types)
+    {
+        if (ctx.message->noticeType == type)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool modActionIs(RunContext ctx, QStringView name)
+{
+    return ctx.message->modActionName == name;
+}
+
+bool systemTextHas(RunContext ctx, QStringView text)
+{
+    return ctx.message->flags.has(MessageFlag::System) &&
+           ctx.message->messageText.contains(text, Qt::CaseInsensitive);
+}
+
+/// Bans, timeouts and their undos from IRC or YouTube don't record the exact
+/// action, so go by their flags and wording
+bool looksLike(RunContext ctx, MessageFlag flag, QStringView word,
+               QStringView notWord = {})
+{
+    const auto &text = ctx.message->messageText;
+    return ctx.message->modActionName.isEmpty() &&
+           ctx.message->flags.has(flag) &&
+           text.contains(word, Qt::CaseInsensitive) &&
+           (notWord.isEmpty() || !text.contains(notWord, Qt::CaseInsensitive));
+}
+
 using AccessorMap = std::map<QString, std::pair<Type, Accessor>>;
 const AccessorMap &accessorMap()
 {
@@ -395,6 +431,160 @@ const AccessorMap &accessorMap()
             u"flags.announcement"_s,
             {Type::Bool, flagAccessor<MessageFlag::Announcement>},
         },
+
+        // Chillerino: activity
+        {u"flags.follow"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"follow"});
+          }}},
+        {u"flags.gift_sub"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"subgift", u"anonsubgift"});
+          }}},
+        {u"flags.gift_bomb"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"submysterygift", u"anonsubmysterygift"});
+          }}},
+        {u"flags.raid_incoming"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"raid"});
+          }}},
+        {u"flags.raid_outgoing"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"raid_go"}) || modActionIs(ctx, u"raid");
+          }}},
+        {u"flags.raider"_s, {Type::Bool, flagAccessor<MessageFlag::Raider>}},
+        {u"flags.returning_chatter"_s,
+         {Type::Bool, flagAccessor<MessageFlag::ReturningChatter>}},
+        {u"flags.shoutout_incoming"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"shoutout_received"});
+          }}},
+        {u"flags.shoutout_outgoing"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"shoutout"});
+          }}},
+        {u"flags.hype_train"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return systemTextHas(ctx, u"hype train");
+          }}},
+        {u"flags.poll"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"poll_start", u"poll_end"});
+          }}},
+        {u"flags.prediction"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return systemTextHas(ctx, u"prediction");
+          }}},
+        {u"flags.power_up"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return !ctx.message->messageEffect.isEmpty() ||
+                     ctx.message->flags.has(MessageFlag::GigantifiedEmote) ||
+                     noticeIs(ctx, {u"animated-message",
+                                    u"gigantified-emote-message"});
+          }}},
+        {u"flags.charity_donation"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"charitydonation"});
+          }}},
+        {u"flags.combo"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return ctx.message->noticeType.startsWith(u"onetap") ||
+                     ctx.message->noticeType.contains(u"combo");
+          }}},
+        {u"flags.mod_anniversary"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return noticeIs(ctx, {u"modiversary"});
+          }}},
+        {u"message.effect"_s,
+         {Type::String, memberAccessor<&Message::messageEffect>}},
+
+        // Chillerino: mod actions
+        {u"flags.ban"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"ban") ||
+                     looksLike(ctx, MessageFlag::Timeout, u"banned",
+                               u"unbanned");
+          }}},
+        {u"flags.unban"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"unban") ||
+                     looksLike(ctx, MessageFlag::Untimeout, u"unbanned");
+          }}},
+        {u"flags.timeout"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"timeout") ||
+                     looksLike(ctx, MessageFlag::Timeout, u"timed out",
+                               u"untimed");
+          }}},
+        {u"flags.untimeout"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"untimeout") ||
+                     looksLike(ctx, MessageFlag::Untimeout, u"untimed");
+          }}},
+        {u"flags.message_deleted"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"delete") ||
+                     looksLike(ctx, MessageFlag::ModerationAction, u"deleted");
+          }}},
+        {u"flags.warning"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"warn");
+          }}},
+        {u"flags.chat_mode_change"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"chat_mode");
+          }}},
+        {u"flags.mod_vip_change"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              const auto &name = ctx.message->modActionName;
+              return name == u"vip" || name == u"unvip" || name == u"mod" ||
+                     name == u"unmod";
+          }}},
+        {u"flags.terms_change"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"terms");
+          }}},
+        {u"flags.unban_request"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              const auto &name = ctx.message->modActionName;
+              return name == u"unban_request" ||
+                     name == u"approve_unban_request" ||
+                     name == u"deny_unban_request";
+          }}},
+        {u"flags.suspicious_user_update"_s,
+         {Type::Bool,
+          [](RunContext ctx) {
+              return modActionIs(ctx, u"suspicious_user");
+          }}},
+        {u"flags.clear_chat"_s,
+         {Type::Bool, flagAccessor<MessageFlag::ClearChat>}},
+        {u"mod.target"_s,
+         {Type::String, memberAccessor<&Message::modActionTarget>}},
         {
             u"flags.emote_only"_s,
             {Type::Bool, memberAccessor<&Message::emoteOnly>},

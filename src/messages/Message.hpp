@@ -157,8 +157,16 @@ struct Message {
     uint8_t modAction = 0;
     /// Chillerino: login of the user a mod action was taken on
     QString modActionTarget;
+    /// Chillerino: the exact mod action ("ban", "unban", "timeout",
+    /// "untimeout", "delete", "warn", "vip", "unvip", "mod", "unmod", "raid",
+    /// "unraid", "chat_mode", "terms", "clear", "approve_unban_request",
+    /// "deny_unban_request", "unban_request", "shoutout", "suspicious_user")
+    QString modActionName;
     /// Chillerino: Twitch's notice type (IRC msg-id, e.g. "charitydonation")
     QString noticeType;
+    /// Chillerino: the bulk gift ("gift bomb") an individual gifted sub
+    /// belongs to (IRC tag msg-param-community-gift-id)
+    QString communityGiftId;
     /// Chillerino: shown as a Twitch-style card with this label (activity and
     /// mod actions windows)
     QString cardLabel;

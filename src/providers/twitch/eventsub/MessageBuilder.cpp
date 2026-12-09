@@ -1641,6 +1641,7 @@ MessagePtr makeSuspiciousUserUpdate(
                        MessageFlag::ModerationAction);
     builder->loginName = event.moderatorUserLogin.qt();
     builder->modAction = static_cast<uint8_t>(ModActionKind::SuspiciousUser);
+    builder->modActionName = QStringLiteral("suspicious_user");
     builder->modActionTarget = event.userLogin.qt();
 
     QString text;

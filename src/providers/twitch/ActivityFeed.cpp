@@ -165,6 +165,15 @@ MessagePtr build(TwitchChannel &channel, const Line &line)
     builder->searchText = builder->messageText;
     builder->noticeType = line.noticeType;
     builder->loginName = user.login;
+    // Chillerino: when it happened, for ordering the activity window
+    builder->serverReceivedTime =
+        QDateTime(QDate::currentDate(),
+                  line.time.isValid() ? line.time : QTime::currentTime());
+    if (builder->serverReceivedTime > QDateTime::currentDateTime().addSecs(60))
+    {
+        // a time "later today" means it happened yesterday
+        builder->serverReceivedTime = builder->serverReceivedTime.addDays(-1);
+    }
     return builder.release();
 }
 

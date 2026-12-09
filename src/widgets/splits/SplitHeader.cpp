@@ -80,6 +80,36 @@ namespace {
 
 using namespace chatterino;
 
+// Chillerino: open the activity feed or mod actions as their own split,
+// next to this one
+void openEventsSplit(ChannelEventsKind kind, const ChannelPtr &source,
+                     Split *split)
+{
+    auto *container = dynamic_cast<SplitContainer *>(split->parentWidget());
+    if (container == nullptr)
+    {
+        return;
+    }
+    auto *newSplit = new Split(container);
+    newSplit->setChannel(
+        IndirectChannel(ChannelEventsChannel::create(kind, source)));
+    container->insertSplit(
+        newSplit, {.relativeSplit = split, .direction = SplitDirection::Right});
+}
+
+void addEventsSplitActions(QMenu *menu, const ChannelPtr &source, Split *split)
+{
+    menu->addAction(
+        "Open activity feed in a new split", split, [source, split] {
+            openEventsSplit(ChannelEventsKind::Activity, source, split);
+        });
+    menu->addAction("Open mod actions in a new split", split, [source, split] {
+        openEventsSplit(ChannelEventsKind::ModActions, source, split);
+    });
+}
+
+using namespace chatterino;
+
 /// The width of the standard button.
 constexpr const int BUTTON_WIDTH = 28;
 
@@ -937,6 +967,12 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     menu->addAction("Set filters",
                     h->getDisplaySequence(HotkeyCategory::Split, "pickFilters"),
                     this->split_, &Split::setFiltersDialog);
+    if (auto events = std::dynamic_pointer_cast<ChannelEventsChannel>(
+            this->split_->getChannel()))
+    {
+        auto *eventsMenu = menu->addMenu("Show events");
+        events->addFilterActions(eventsMenu);
+    }
     solrino::addToolsMenu(menu.get(), this->split_);
     menu->addSeparator();
 
@@ -1010,6 +1046,7 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                                     ChannelEventsPopup::Kind::ModActions,
                                     selected, parent);
                             });
+            addEventsSplitActions(menu, selected, this->split_);
         }
 
         if (twitchChannel)
@@ -1040,6 +1077,7 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                                         ChannelEventsPopup::Kind::ModActions,
                                         selected, parent);
                                 });
+                addEventsSplitActions(menu, selected, this->split_);
             }
 
             menu->addAction("Watch in Chillerino player", this->split_,

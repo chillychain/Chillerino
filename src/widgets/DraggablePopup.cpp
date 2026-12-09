@@ -30,6 +30,12 @@ bool isInteractiveDragTarget(QWidget *widget, const QWidget *popup)
     for (auto *current = widget; current != nullptr && current != popup;
          current = current->parentWidget())
     {
+        // Chillerino: a header marked as a drag handle always drags, even
+        // inside a container that tracks the mouse
+        if (current->property("chillerinoDragHandle").toBool())
+        {
+            return false;
+        }
         const bool tooltipLabel =
             dynamic_cast<const Label *>(current) != nullptr &&
             dynamic_cast<const MarkdownLabel *>(current) == nullptr;

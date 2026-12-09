@@ -8,6 +8,7 @@
 #include "common/Args.hpp"
 #include "common/Channel.hpp"
 #include "common/QLogging.hpp"
+#include "widgets/dialogs/ChannelEventsPopup.hpp"
 #ifndef Q_OS_MACOS
 #    include "controllers/tray/TrayController.hpp"
 #endif
@@ -1366,6 +1367,22 @@ void WindowManager::encodeChannel(IndirectChannel channel, QJsonObject &obj)
         case Channel::Type::TwitchAutomod:
         case Channel::Type::Firehose:
             break;
+        case Channel::Type::ChannelEvents: {
+            if (auto events = std::dynamic_pointer_cast<ChannelEventsChannel>(
+                    channel.get()))
+            {
+                obj.insert("eventsKind",
+                           events->kind() == ChannelEventsKind::Activity
+                               ? "activity"
+                               : "modActions");
+                if (auto spec =
+                        activityfeed::Feed::sourceSpec(events->source()))
+                {
+                    obj.insert("eventsSource", spec->descriptor().toJson());
+                }
+            }
+            break;
+        }
         case Channel::Type::TwitchActivity: {
             if (auto feed = std::dynamic_pointer_cast<activityfeed::Feed>(
                     channel.get()))

@@ -69,6 +69,8 @@ public:
         Bilibili,
         /// Chillerino: Lurkology's live sample of all Twitch chat
         Firehose,
+        /// Chillerino: activity feed or mod actions shown in a split
+        ChannelEvents,
     };
 
     explicit Channel(const QString &name, Type type);
@@ -265,6 +267,8 @@ constexpr magic_enum::customize::customize_t
             return "bilibili";
         case Type::Firehose:
             return "firehose";
+        case Type::ChannelEvents:
+            return "channelEvents";
 
         case Type::None:
         case Type::Direct:

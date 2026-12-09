@@ -19,6 +19,8 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPointer>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidgetAction>
@@ -74,7 +76,8 @@ const std::vector<EventCategory> &activityCategories()
         {u"predictions"_s, u"Predictions"_s, u"◎"_s, QColor(0x38, 0x7a, 0xff)},
         {u"raids"_s, u"Raids"_s, u"⚑"_s, QColor(0xff, 0xc4, 0x00)},
         {u"rewards"_s, u"Reward Requests"_s, u"◉"_s, QColor(0x00, 0xb5, 0xad)},
-        {u"shoutouts"_s, u"Shoutouts"_s, u"✪"_s, QColor(0x91, 0x47, 0xff)},
+        {u"shoutouts"_s, u"Shoutouts Received"_s, u"✪"_s,
+         QColor(0x91, 0x47, 0xff)},
         {u"subs"_s, u"Subs"_s, u"★"_s, QColor(0x91, 0x47, 0xff)},
         {u"watchstreaks"_s, u"Watch Streaks"_s, u"⟳"_s,
          QColor(0x00, 0xc8, 0xaf)},
@@ -94,7 +97,8 @@ const std::vector<EventCategory> &modCategories()
          QColor(0xeb, 0x04, 0x00)},
         {u"terms"_s, u"Blocked and Permitted Terms"_s, u"⊘"_s,
          QColor(0xa9, 0x70, 0xff)},
-        {u"shoutouts"_s, u"Shoutouts"_s, u"✪"_s, QColor(0x91, 0x47, 0xff)},
+        {u"shoutouts"_s, u"Shoutouts Given"_s, u"✪"_s,
+         QColor(0x91, 0x47, 0xff)},
         {u"suspicious"_s, u"Suspicious Users"_s, u"⚐"_s,
          QColor(0xff, 0x82, 0x80)},
         {u"bans"_s, u"Bans and Unbans"_s, u"⛔"_s, QColor(0xeb, 0x04, 0x00)},
@@ -223,17 +227,19 @@ QString activityCategoryOfChat(const Message &message)
     if (flags.hasAny(MessageFlag::ConnectionNotice, MessageFlag::Debug,
                      MessageFlag::ModerationAction, MessageFlag::Timeout))
     {
-        // shoutouts are also mod actions
-        if (message.noticeType != u"shoutout"_s)
-        {
-            return {};
-        }
+        return {};
     }
 
     const auto &notice = message.noticeType;
-    if (notice == u"shoutout"_s)
+    // Like Twitch: shoutouts this channel received are activity, shoutouts it
+    // gave are mod actions
+    if (notice == u"shoutout_received"_s)
     {
         return u"shoutouts"_s;
+    }
+    if (notice == u"shoutout"_s || message.modAction != 0)
+    {
+        return {};
     }
     if (notice == u"raid_go"_s || notice == u"raid"_s ||
         flags.has(MessageFlag::RaidNotice))
@@ -251,6 +257,17 @@ QString activityCategoryOfChat(const Message &message)
     if (notice == u"charitydonation"_s)
     {
         return u"charity"_s;
+    }
+    // Gift bombs: show the one "is gifting N subs" message, not a message per
+    // recipient (same as the live activity feed)
+    if (notice == u"submysterygift"_s || notice == u"anonsubmysterygift"_s)
+    {
+        return u"gifted"_s;
+    }
+    if ((notice == u"subgift"_s || notice == u"anonsubgift"_s) &&
+        !message.communityGiftId.isEmpty())
+    {
+        return {};
     }
     if (notice.startsWith(u"onetap"_s) || notice.contains(u"combo"_s))
     {
@@ -492,81 +509,64 @@ bool ChannelEventsPopup::isModerationMessage(const MessagePtr &message)
            flags.has(MessageFlag::ClearChat);
 }
 
-void ChannelEventsPopup::showPopup(Kind kind, const ChannelPtr &channel,
-                                   Split *split)
+// ChannelEventsChannel
+
+std::shared_ptr<ChannelEventsChannel> ChannelEventsChannel::create(
+    ChannelEventsKind kind, ChannelPtr source)
 {
-    if (!supportsChannel(channel))
-    {
-        return;
-    }
-
-    auto &keys = popupKeys();
-    std::erase_if(keys, [](const auto &entry) {
-        return entry.first.isNull();
-    });
-    for (const auto &[popup, key] : keys)
-    {
-        if (key.kind == kind && key.channel == channel.get())
-        {
-            popup->show();
-            popup->raise();
-            popup->activateWindow();
-            return;
-        }
-    }
-
-    auto *popup = new ChannelEventsPopup(kind, channel, split);
-    keys.emplace_back(popup, PopupKey{kind, channel.get()});
-
-    QPoint center = QCursor::pos();
-    if (split != nullptr && split->window() != nullptr)
-    {
-        center = split->window()->geometry().center();
-    }
-    popup->show();
-    const auto size = popup->size();
-    popup->showAndMoveTo(center - QPoint(size.width() / 2, size.height() / 2),
-                         widgets::BoundsChecking::DesiredPosition);
-    popup->raise();
-    popup->activateWindow();
+    auto channel =
+        std::make_shared<ChannelEventsChannel>(kind, std::move(source));
+    channel->setUp();
+    return channel;
 }
 
-ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
-                                       Split *split)
-    : DraggablePopup(false, split)
+ChannelEventsChannel::ChannelEventsChannel(ChannelEventsKind kind,
+                                           ChannelPtr source)
+    : Channel(source ? source->getName() : QString{},
+              Channel::Type::ChannelEvents)
     , kind_(kind)
-    , source_(std::move(channel))
+    , source_(source ? std::move(source) : Channel::getEmpty())
 {
-    this->setAttribute(Qt::WA_DeleteOnClose);
     const auto name = this->source_->getLocalizedName().isEmpty()
                           ? this->source_->getName()
                           : this->source_->getLocalizedName();
-    this->setWindowTitle(
-        (kind == Kind::Activity ? u"Activity Feed - "_s : u"Mod Actions - "_s) +
-        name);
-    this->enableResize(kind == Kind::Activity
-                           ? getSettings()->activityPopupSize
-                           : getSettings()->modActionsPopupSize,
-                       DEFAULT_POPUP_SIZE);
+    this->title_ = (kind == ChannelEventsKind::Activity ? u"Activity: "_s
+                                                        : u"Mod actions: "_s) +
+                   name;
+}
 
-    auto *container = this->getLayoutContainer();
-    auto *layout = new QVBoxLayout(container);
-    layout->setContentsMargins(1, 1, 1, 1);
-    layout->setSpacing(0);
+ChannelEventsChannel::~ChannelEventsChannel() = default;
 
-    this->setUpHeader(layout);
+ChannelEventsKind ChannelEventsChannel::kind() const
+{
+    return this->kind_;
+}
 
-    this->view_ =
-        new ChannelView(this, split, ChannelView::Context::None,
-                        sanitizeScrollbackLimit(
-                            getSettings()->scrollbackSplitLimit.getValue()));
-    this->view_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    layout->addWidget(this->view_);
+const ChannelPtr &ChannelEventsChannel::source() const
+{
+    return this->source_;
+}
 
-    this->shown_ = std::make_shared<Channel>(this->source_->getName(),
-                                             Channel::Type::None);
+const QString &ChannelEventsChannel::getDisplayName() const
+{
+    return this->title_;
+}
 
-    if (kind == Kind::Activity)
+const QString &ChannelEventsChannel::getLocalizedName() const
+{
+    return this->title_;
+}
+
+void ChannelEventsChannel::setUp()
+{
+    if (!ChannelEventsPopup::supportsChannel(this->source_))
+    {
+        this->addSystemMessage(
+            u"This channel doesn't have an activity feed or mod actions."_s);
+        return;
+    }
+
+    if (this->kind_ == ChannelEventsKind::Activity)
     {
         this->setUpActivity();
     }
@@ -574,85 +574,151 @@ ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
     {
         this->setUpModActions();
     }
+    // Chat history and window-only events (polls, unban requests) in the
+    // order they happened
+    std::stable_sort(this->events_.begin(), this->events_.end(),
+                     [](const Event &a, const Event &b) {
+                         return a.message->serverReceivedTime <
+                                b.message->serverReceivedTime;
+                     });
+
+    // Filters are shared by every window and split of the same kind
+    std::weak_ptr<ChannelEventsChannel> weak =
+        std::static_pointer_cast<ChannelEventsChannel>(
+            this->shared_from_this());
+    hiddenSetting(this->kind_)
+        .connectSimple(
+            [weak](auto) {
+                if (auto self = weak.lock())
+                {
+                    self->refilter();
+                    self->filterChanged.invoke();
+                }
+            },
+            this->connections_, false);
 
     this->refilter();
-    this->view_->setSourceChannel(this->source_);
-    this->view_->setChannel(this->shown_);
 }
 
-void ChannelEventsPopup::setUpHeader(QVBoxLayout *layout)
+std::vector<std::pair<QString, QString>> ChannelEventsChannel::filterOptions()
+    const
 {
-    auto *header = new QWidget(this);
-    header->setObjectName(u"channelEventsHeader"_s);
-    auto *row = new QHBoxLayout(header);
-    row->setContentsMargins(10, 6, 6, 6);
-    row->setSpacing(6);
+    std::vector<std::pair<QString, QString>> options;
+    for (const auto &category :
+         categoriesFor(this->kind_, this->source_->getType()))
+    {
+        options.emplace_back(category.id,
+                             category.icon + u"  "_s + category.name);
+    }
+    return options;
+}
 
-    const auto *theme = getTheme();
-    header->setStyleSheet(
-        u"#channelEventsHeader { background: %1; border-bottom: 1px solid %2; }"
-        "QLabel { color: %3; font-weight: 600; }"
-        "QToolButton { color: %3; background: transparent; border: 1px solid "
-        "%2; border-radius: 4px; padding: 2px 8px; }"
-        "QToolButton:hover { background: %2; }"
-        "QToolButton::menu-indicator { image: none; }"_s.arg(
-            theme->splits.header.background.name(),
-            theme->splits.header.border.name(),
-            theme->splits.header.text.name()));
+bool ChannelEventsChannel::isCategoryHidden(const QString &id) const
+{
+    return hiddenSetting(this->kind_)
+        .getValue()
+        .split(',', Qt::SkipEmptyParts)
+        .contains(id);
+}
 
-    auto *title = new QLabel(
-        this->kind_ == Kind::Activity ? u"Activity Feed"_s : u"Mod Actions"_s,
-        header);
-    row->addWidget(title);
-    row->addStretch(1);
+void ChannelEventsChannel::setCategoryHidden(const QString &id, bool hidden)
+{
+    auto &setting = hiddenSetting(this->kind_);
+    auto list = setting.getValue().split(',', Qt::SkipEmptyParts);
+    if (hidden == list.contains(id))
+    {
+        return;
+    }
+    if (hidden)
+    {
+        list.append(id);
+    }
+    else
+    {
+        list.removeAll(id);
+    }
+    setting.setValue(list.join(','));
+}
 
-    this->filterButton_ = new QToolButton(header);
-    this->filterButton_->setPopupMode(QToolButton::InstantPopup);
-    this->filterButton_->setToolTip(u"Choose which events show"_s);
-    auto *menu = new QMenu(this->filterButton_);
+void ChannelEventsChannel::showAllCategories()
+{
+    auto &setting = hiddenSetting(this->kind_);
+    auto list = setting.getValue().split(',', Qt::SkipEmptyParts);
+    for (const auto &[id, label] : this->filterOptions())
+    {
+        list.removeAll(id);
+    }
+    setting.setValue(list.join(','));
+}
 
+int ChannelEventsChannel::hiddenCategoryCount() const
+{
+    int hidden = 0;
+    for (const auto &[id, label] : this->filterOptions())
+    {
+        if (this->isCategoryHidden(id))
+        {
+            ++hidden;
+        }
+    }
+    return hidden;
+}
+
+void ChannelEventsChannel::addFilterActions(QMenu *menu)
+{
+    std::weak_ptr<ChannelEventsChannel> weak =
+        std::static_pointer_cast<ChannelEventsChannel>(
+            this->shared_from_this());
+    std::vector<QCheckBox *> boxes;
+    auto *showAll = menu->addAction(u"Show everything"_s);
+    menu->addSeparator();
     // Check boxes keep the menu open while picking several categories
-    auto addCheckBox = [this, menu](const QString &text, auto onToggle,
-                                    bool checked) {
-        auto *box = new QCheckBox(text, menu);
-        box->setChecked(checked);
+    for (const auto &[id, label] : this->filterOptions())
+    {
+        auto *box = new QCheckBox(label, menu);
+        box->setChecked(!this->isCategoryHidden(id));
         box->setStyleSheet(u"QCheckBox { padding: 3px 10px; }"_s);
         auto *action = new QWidgetAction(menu);
         action->setDefaultWidget(box);
         menu->addAction(action);
-        QObject::connect(box, &QCheckBox::toggled, this, onToggle);
-        return box;
-    };
-
-    std::vector<std::pair<QString, QCheckBox *>> boxes;
-    auto *showAll = menu->addAction(u"Show everything"_s);
-    menu->addSeparator();
-    for (const auto &category :
-         categoriesFor(this->kind_, this->source_->getType()))
-    {
-        auto *box = addCheckBox(
-            category.icon + u"  "_s + category.name,
-            [this, id = category.id](bool checked) {
-                this->setHidden(id, !checked);
-            },
-            !this->isHidden(category.id));
-        boxes.emplace_back(category.id, box);
+        QObject::connect(box, &QCheckBox::toggled, menu,
+                         [weak, id](bool checked) {
+                             if (auto self = weak.lock())
+                             {
+                                 self->setCategoryHidden(id, !checked);
+                             }
+                         });
+        boxes.push_back(box);
     }
-    QObject::connect(showAll, &QAction::triggered, this, [this, boxes] {
-        for (const auto &[id, box] : boxes)
+    QObject::connect(showAll, &QAction::triggered, menu, [weak, boxes] {
+        if (auto self = weak.lock())
         {
+            self->showAllCategories();
+        }
+        for (auto *box : boxes)
+        {
+            const QSignalBlocker blocker(box);
             box->setChecked(true);
         }
     });
-
-    this->filterButton_->setMenu(menu);
-    this->updateFilterButton();
-    row->addWidget(this->filterButton_);
-
-    layout->addWidget(header);
 }
 
-void ChannelEventsPopup::setUpActivity()
+MessagePtr ChannelEventsChannel::makeCard(const MessagePtr &message,
+                                          const QString &category) const
+{
+    const auto *info =
+        findCategory(this->kind_, this->source_->getType(), category);
+    if (!info || !message)
+    {
+        return nullptr;
+    }
+    auto card = message->clone();
+    card->cardLabel = info->icon + u"  "_s + info->name;
+    card->cardColor = info->color;
+    return card;
+}
+
+void ChannelEventsChannel::setUpActivity()
 {
     // Earlier activity in chat (including the recent history loaded when the
     // channel opened), so the window doesn't start empty
@@ -716,14 +782,24 @@ void ChannelEventsPopup::setUpActivity()
     // minute, in case Twitch's live follow events don't arrive
     if (asTwitch(this->source_) != nullptr)
     {
-        this->followTimer_ = new QTimer(this);
+        this->followTimer_ = std::make_unique<QTimer>();
         this->followTimer_->setInterval(60'000);
-        QObject::connect(this->followTimer_, &QTimer::timeout, this, [this] {
-            this->pollFollowers();
-        });
+        std::weak_ptr<ChannelEventsChannel> weak =
+            std::static_pointer_cast<ChannelEventsChannel>(
+                this->shared_from_this());
+        QObject::connect(this->followTimer_.get(), &QTimer::timeout,
+                         this->followTimer_.get(), [weak] {
+                             if (auto self = weak.lock())
+                             {
+                                 self->pollFollowers();
+                             }
+                         });
         this->followTimer_->start();
-        QTimer::singleShot(0, this, [this] {
-            this->pollFollowers();
+        QTimer::singleShot(0, this->followTimer_.get(), [weak] {
+            if (auto self = weak.lock())
+            {
+                self->pollFollowers();
+            }
         });
     }
 
@@ -756,7 +832,7 @@ void ChannelEventsPopup::setUpActivity()
     }
 }
 
-void ChannelEventsPopup::setUpModActions()
+void ChannelEventsChannel::setUpModActions()
 {
     for (const auto &message : this->source_->getMessageSnapshot())
     {
@@ -801,7 +877,7 @@ void ChannelEventsPopup::setUpModActions()
         });
 }
 
-void ChannelEventsPopup::pollFollowers()
+void ChannelEventsChannel::pollFollowers()
 {
     auto *twitch = asTwitch(this->source_);
     if (twitch == nullptr)
@@ -809,9 +885,13 @@ void ChannelEventsPopup::pollFollowers()
         return;
     }
     twitch->fetchRecentFollowers(
-        [self = QPointer(this), source = this->source_](
+        [weak = std::weak_ptr<ChannelEventsChannel>(
+             std::static_pointer_cast<ChannelEventsChannel>(
+                 this->shared_from_this())),
+         source = this->source_](
             std::vector<TwitchChannel::RecentFollower> followers,
             const QString &error) {
+            auto self = weak.lock();
             if (!self)
             {
                 return;
@@ -877,8 +957,8 @@ void ChannelEventsPopup::pollFollowers()
         });
 }
 
-void ChannelEventsPopup::addEvent(const MessagePtr &message,
-                                  const QString &category)
+void ChannelEventsChannel::addEvent(const MessagePtr &message,
+                                    const QString &category)
 {
     // a follow can arrive both live and from the follower list
     if (category == u"followers"_s && !message->loginName.isEmpty() &&
@@ -910,21 +990,17 @@ void ChannelEventsPopup::addEvent(const MessagePtr &message,
     }
 
     Event event{message, category, nullptr};
-    if (!this->isHidden(category))
+    if (!this->isCategoryHidden(category))
     {
-        if (const auto *info =
-                findCategory(this->kind_, this->source_->getType(), category))
+        if (auto card = this->makeCard(message, category))
         {
-            auto card = message->clone();
-            card->cardLabel = info->icon + u"  "_s + info->name;
-            card->cardColor = info->color;
             event.card = card;
             if (this->emptyNoticeShown_)
             {
-                this->shown_->clearMessages();
+                this->clearMessages();
                 this->emptyNoticeShown_ = false;
             }
-            this->shown_->addMessage(event.card, MessageContext::Repost);
+            this->addMessage(event.card, MessageContext::Repost);
         }
     }
     this->events_.push_back(std::move(event));
@@ -938,8 +1014,8 @@ void ChannelEventsPopup::addEvent(const MessagePtr &message,
     }
 }
 
-void ChannelEventsPopup::replaceEvent(const MessagePtr &previous,
-                                      const MessagePtr &replacement)
+void ChannelEventsChannel::replaceEvent(const MessagePtr &previous,
+                                        const MessagePtr &replacement)
 {
     for (auto &event : this->events_)
     {
@@ -951,15 +1027,11 @@ void ChannelEventsPopup::replaceEvent(const MessagePtr &previous,
         event.category = modCategoryOf(*replacement);
         if (event.card)
         {
-            const auto *info = findCategory(
-                this->kind_, this->source_->getType(), event.category);
-            auto card = replacement->clone();
-            if (info)
+            auto card = this->makeCard(replacement, event.category);
+            if (card)
             {
-                card->cardLabel = info->icon + u"  "_s + info->name;
-                card->cardColor = info->color;
+                this->replaceMessage(event.card, card);
             }
-            this->shown_->replaceMessage(event.card, card);
             event.card = card;
         }
         return;
@@ -971,29 +1043,25 @@ void ChannelEventsPopup::replaceEvent(const MessagePtr &previous,
     }
 }
 
-void ChannelEventsPopup::refilter()
+void ChannelEventsChannel::refilter()
 {
-    this->shown_->clearMessages();
+    this->clearMessages();
     this->emptyNoticeShown_ = false;
     bool any = false;
     for (auto &event : this->events_)
     {
         event.card = nullptr;
-        if (this->isHidden(event.category))
+        if (this->isCategoryHidden(event.category))
         {
             continue;
         }
-        const auto *info =
-            findCategory(this->kind_, this->source_->getType(), event.category);
-        if (!info)
+        auto card = this->makeCard(event.message, event.category);
+        if (!card)
         {
             continue;
         }
-        auto card = event.message->clone();
-        card->cardLabel = info->icon + u"  "_s + info->name;
-        card->cardColor = info->color;
         event.card = card;
-        this->shown_->addMessage(card, MessageContext::Repost);
+        this->addMessage(card, MessageContext::Repost);
         any = true;
     }
     if (!any)
@@ -1002,10 +1070,10 @@ void ChannelEventsPopup::refilter()
     }
 }
 
-void ChannelEventsPopup::addEmptyNotice()
+void ChannelEventsChannel::addEmptyNotice()
 {
     QString text;
-    const bool activity = this->kind_ == Kind::Activity;
+    const bool activity = this->kind_ == ChannelEventsKind::Activity;
     switch (this->source_->getType())
     {
         case Channel::Type::YouTube:
@@ -1040,36 +1108,116 @@ void ChannelEventsPopup::addEmptyNotice()
                          "this channel will show up here."_s;
             break;
     }
-    this->shown_->addSystemMessage(text + u" Use Filter to choose which."_s);
+    this->addSystemMessage(text + u" Use Filter to choose which."_s);
     this->emptyNoticeShown_ = true;
 }
 
-bool ChannelEventsPopup::isHidden(const QString &category) const
-{
-    const auto hidden =
-        hiddenSetting(this->kind_).getValue().split(',', Qt::SkipEmptyParts);
-    return hidden.contains(category);
-}
+// ChannelEventsPopup
 
-void ChannelEventsPopup::setHidden(const QString &category, bool hidden)
+void ChannelEventsPopup::showPopup(Kind kind, const ChannelPtr &channel,
+                                   Split *split)
 {
-    auto &setting = hiddenSetting(this->kind_);
-    auto list = setting.getValue().split(',', Qt::SkipEmptyParts);
-    if (hidden == list.contains(category))
+    if (!supportsChannel(channel))
     {
         return;
     }
-    if (hidden)
+
+    auto &keys = popupKeys();
+    std::erase_if(keys, [](const auto &entry) {
+        return entry.first.isNull();
+    });
+    for (const auto &[popup, key] : keys)
     {
-        list.append(category);
+        if (key.kind == kind && key.channel == channel.get())
+        {
+            popup->show();
+            popup->raise();
+            popup->activateWindow();
+            return;
+        }
     }
-    else
+
+    auto *popup = new ChannelEventsPopup(kind, channel, split);
+    keys.emplace_back(popup, PopupKey{kind, channel.get()});
+
+    QPoint center = QCursor::pos();
+    if (split != nullptr && split->window() != nullptr)
     {
-        list.removeAll(category);
+        center = split->window()->geometry().center();
     }
-    setting.setValue(list.join(','));
+    popup->show();
+    const auto size = popup->size();
+    popup->showAndMoveTo(center - QPoint(size.width() / 2, size.height() / 2),
+                         widgets::BoundsChecking::DesiredPosition);
+    popup->raise();
+    popup->activateWindow();
+}
+
+ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
+                                       Split *split)
+    : DraggablePopup(false, split)
+    , events_(ChannelEventsChannel::create(kind, channel))
+{
+    this->setAttribute(Qt::WA_DeleteOnClose);
+    const auto name = channel->getLocalizedName().isEmpty()
+                          ? channel->getName()
+                          : channel->getLocalizedName();
+    this->setWindowTitle(
+        (kind == Kind::Activity ? u"Activity Feed - "_s : u"Mod Actions - "_s) +
+        name);
+    this->enableResize(kind == Kind::Activity
+                           ? getSettings()->activityPopupSize
+                           : getSettings()->modActionsPopupSize,
+                       DEFAULT_POPUP_SIZE);
+
+    auto *container = this->getLayoutContainer();
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(1, 1, 1, 1);
+    layout->setSpacing(0);
+
+    // Header: title and the Filter menu
+    auto *header = new QWidget(this);
+    header->setObjectName(u"channelEventsHeader"_s);
+    auto *row = new QHBoxLayout(header);
+    row->setContentsMargins(10, 6, 6, 6);
+    row->setSpacing(6);
+    const auto *theme = getTheme();
+    header->setStyleSheet(
+        u"#channelEventsHeader { background: %1; border-bottom: 1px solid %2; }"
+        "QLabel { color: %3; font-weight: 600; }"
+        "QToolButton { color: %3; background: transparent; border: 1px solid "
+        "%2; border-radius: 4px; padding: 2px 8px; }"
+        "QToolButton:hover { background: %2; }"
+        "QToolButton::menu-indicator { image: none; }"_s.arg(
+            theme->splits.header.background.name(),
+            theme->splits.header.border.name(),
+            theme->splits.header.text.name()));
+    auto *title = new QLabel(
+        kind == Kind::Activity ? u"Activity Feed"_s : u"Mod Actions"_s, header);
+    row->addWidget(title);
+    row->addStretch(1);
+
+    this->filterButton_ = new QToolButton(header);
+    this->filterButton_->setPopupMode(QToolButton::InstantPopup);
+    this->filterButton_->setToolTip(u"Choose which events show"_s);
+    auto *menu = new QMenu(this->filterButton_);
+    this->events_->addFilterActions(menu);
+    this->filterButton_->setMenu(menu);
+    row->addWidget(this->filterButton_);
+    layout->addWidget(header);
     this->updateFilterButton();
-    this->refilter();
+    this->signalHolder_.managedConnect(this->events_->filterChanged, [this] {
+        this->updateFilterButton();
+    });
+
+    this->view_ =
+        new ChannelView(this, split, ChannelView::Context::None,
+                        sanitizeScrollbackLimit(
+                            getSettings()->scrollbackSplitLimit.getValue()));
+    this->view_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    layout->addWidget(this->view_);
+    this->view_->setSourceChannel(channel);
+    this->view_->setChannel(this->events_);
 }
 
 void ChannelEventsPopup::updateFilterButton()
@@ -1078,17 +1226,10 @@ void ChannelEventsPopup::updateFilterButton()
     {
         return;
     }
-    int hidden = 0;
-    for (const auto &category :
-         categoriesFor(this->kind_, this->source_->getType()))
-    {
-        if (this->isHidden(category.id))
-        {
-            ++hidden;
-        }
-    }
+    const int hidden = this->events_->hiddenCategoryCount();
     this->filterButton_->setText(
-        hidden == 0 ? u"Filter ▾"_s : u"Filter (%1 hidden) ▾"_s.arg(hidden));
+        hidden == 0 ? u"Filter \u25BE"_s
+                    : u"Filter (%1 hidden) \u25BE"_s.arg(hidden));
 }
 
 }  // namespace chatterino

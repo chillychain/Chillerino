@@ -361,6 +361,13 @@ public:
     void handleChatHighlight(const QJsonObject &data);
     /// Chillerino: a shoutout given in this channel (PubSub shoutout.<id>)
     void handleShoutout(const QJsonObject &data);
+    /// Chillerino: a shoutout this channel gave (PubSub or EventSub)
+    void handleShoutoutGiven(const QString &moderator,
+                             const QString &targetLogin,
+                             const QString &targetName, int viewerCount);
+    /// Chillerino: a shoutout this channel received (EventSub)
+    void handleShoutoutReceived(const QString &fromLogin,
+                                const QString &fromName, int viewerCount);
     /// Chillerino: a new unban request (PubSub channel-unban-requests)
     void handleUnbanRequest(const QJsonObject &data);
     /// Chillerino: events that only show in the activity and mod actions
@@ -810,6 +817,11 @@ private:
     UniqueAccess<std::unordered_map<QString, QString>> incomingRaiderNames_;
     std::deque<MessagePtr> sideEvents_;
     QString lastShoutoutId_;
+    QString lastShoutoutTarget_;
+    QDateTime lastShoutoutAt_;
+    eventsub::SubscriptionHandle eventSubShoutoutCreateHandle_;
+    eventsub::SubscriptionHandle eventSubShoutoutReceiveHandle_;
+    void refreshShoutoutSubscriptions();
     QString lastAnnouncedRaidId_;
     QString lastPollStartedId_;
     QString lastPollEndedId_;

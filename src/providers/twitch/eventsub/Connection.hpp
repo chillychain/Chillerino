@@ -34,6 +34,14 @@ public:
     void onChannelFollow(
         const lib::messages::Metadata &metadata,
         const lib::payload::channel_follow::v2::Payload &payload) override;
+    void onChannelShoutoutCreate(
+        const lib::messages::Metadata &metadata,
+        const lib::payload::channel_shoutout_create::v1::Payload &payload)
+        override;
+    void onChannelShoutoutReceive(
+        const lib::messages::Metadata &metadata,
+        const lib::payload::channel_shoutout_receive::v1::Payload &payload)
+        override;
 
     void onChannelBan(
         const lib::messages::Metadata &metadata,

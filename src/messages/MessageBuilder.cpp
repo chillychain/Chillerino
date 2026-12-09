@@ -773,6 +773,19 @@ std::pair<QString, bool> parseMessageType(Communi::TagsRef tags)
 
 namespace chatterino {
 
+/// Chillerino: a time of day as the latest moment it could have been (today,
+/// or yesterday if that would be in the future)
+static QDateTime chillerinoTimeToday(const QTime &time)
+{
+    auto result = QDateTime(QDate::currentDate(),
+                            time.isValid() ? time : QTime::currentTime());
+    if (result > QDateTime::currentDateTime().addSecs(60))
+    {
+        result = result.addDays(-1);
+    }
+    return result;
+}
+
 MessagePtr makeSystemMessage(const QString &text)
 {
     return MessageBuilder(systemMessage, text).release();
@@ -813,6 +826,9 @@ MessageBuilder::MessageBuilder(SystemMessageTag, const QString &text,
     this->message().flags.set(MessageFlag::DoNotTriggerNotification);
     this->message().messageText = text;
     this->message().searchText = text;
+    // Chillerino: give notices a time too, so the activity and mod actions
+    // windows can put them in order
+    this->message().serverReceivedTime = chillerinoTimeToday(time);
 }
 
 MessagePtrMut MessageBuilder::makeSystemMessageWithUser(
@@ -843,6 +859,7 @@ MessagePtrMut MessageBuilder::makeSystemMessageWithUser(
 
     auto tags = ircMessage.tags();
 
+    builder->serverReceivedTime = chillerinoTimeToday(time);
     builder.parseMessageTags(tags, channel, true);
 
     return builder.release();
@@ -958,6 +975,7 @@ MessagePtrMut MessageBuilder::makeSubgiftMessage(Communi::TagsRef tags,
     builder->flags.set(MessageFlag::DoNotTriggerNotification);
     builder->messageText = text;
     builder->searchText = text;
+    builder->serverReceivedTime = chillerinoTimeToday(time);
 
     builder.parseMessageTags(tags, channel, true);
 
@@ -1576,6 +1594,8 @@ MessagePtr MessageBuilder::makeChannelPointRewardMessage(
     MessageBuilder builder;
 
     builder.appendChannelPointRewardMessage(reward, isMod, isBroadcaster);
+    // Chillerino: redemptions arrive as they happen
+    builder->serverReceivedTime = QDateTime::currentDateTime();
 
     return builder.release();
 }
@@ -2531,6 +2551,8 @@ void MessageBuilder::parseMessageTags(Communi::TagsRef tags,
     const auto [messageType, mirrored] = parseMessageType(tags);
     // Chillerino: lets the activity and mod actions windows sort it
     this->message().noticeType = messageType;
+    this->message().communityGiftId =
+        tags.getOrEmpty("msg-param-community-gift-id");
 
     if (!messageType.isEmpty())
     {
