@@ -1033,10 +1033,11 @@ void PollDialog::endPoll(bool deletePoll)
                 }
                 else
                 {
-                    poll.status = "COMPLETED";
-                    poll.remainingDurationMilliseconds = 0;
-                    poll.endsAt = QDateTime::currentDateTimeUtc();
-                    channel->setActivePoll(std::move(poll));
+                    auto ended = poll;
+                    ended.status = "COMPLETED";
+                    ended.remainingDurationMilliseconds = 0;
+                    ended.endsAt = QDateTime::currentDateTimeUtc();
+                    channel->setActivePoll(std::move(ended));
                     channel->addSystemMessage("Poll ended");
                 }
             }
