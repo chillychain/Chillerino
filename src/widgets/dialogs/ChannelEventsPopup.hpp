@@ -71,6 +71,7 @@ private:
     void addEvent(const MessagePtr &message, const QString &category);
     void replaceEvent(const MessagePtr &previous,
                       const MessagePtr &replacement);
+    void orderEvents();
     void refilter();
     void addEmptyNotice();
     MessagePtr makeCard(const MessagePtr &message,

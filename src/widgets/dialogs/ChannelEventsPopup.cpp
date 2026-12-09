@@ -576,11 +576,7 @@ void ChannelEventsChannel::setUp()
     }
     // Chat history and window-only events (polls, unban requests) in the
     // order they happened
-    std::stable_sort(this->events_.begin(), this->events_.end(),
-                     [](const Event &a, const Event &b) {
-                         return a.message->serverReceivedTime <
-                                b.message->serverReceivedTime;
-                     });
+    this->orderEvents();
 
     // Filters are shared by every window and split of the same kind
     std::weak_ptr<ChannelEventsChannel> weak =
@@ -947,11 +943,7 @@ void ChannelEventsChannel::pollFollowers()
             if (firstLoad)
             {
                 // put the earlier follows in time order with everything else
-                std::stable_sort(self->events_.begin(), self->events_.end(),
-                                 [](const Event &a, const Event &b) {
-                                     return a.message->serverReceivedTime <
-                                            b.message->serverReceivedTime;
-                                 });
+                self->orderEvents();
                 self->refilter();
             }
         });
@@ -1041,6 +1033,51 @@ void ChannelEventsChannel::replaceEvent(const MessagePtr &previous,
     {
         this->addEvent(replacement, modCategoryOf(*replacement));
     }
+}
+
+// Keeps chat events in the order they arrived and slots follows (which come
+// from Twitch's follower list, not chat) in by when they happened. Anything
+// without a time stays where it appeared.
+void ChannelEventsChannel::orderEvents()
+{
+    std::vector<Event> ordered;
+    std::vector<Event> follows;
+    for (auto &event : this->events_)
+    {
+        if (event.category == u"followers" &&
+            event.message->serverReceivedTime.isValid())
+        {
+            follows.push_back(std::move(event));
+        }
+        else
+        {
+            ordered.push_back(std::move(event));
+        }
+    }
+    std::stable_sort(follows.begin(), follows.end(),
+                     [](const Event &a, const Event &b) {
+                         return a.message->serverReceivedTime <
+                                b.message->serverReceivedTime;
+                     });
+    size_t from = 0;
+    for (auto &follow : follows)
+    {
+        const auto &time = follow.message->serverReceivedTime;
+        auto pos = ordered.size();
+        for (size_t i = from; i < ordered.size(); ++i)
+        {
+            const auto &other = ordered[i].message->serverReceivedTime;
+            if (other.isValid() && other > time)
+            {
+                pos = i;
+                break;
+            }
+        }
+        ordered.insert(ordered.begin() + static_cast<std::ptrdiff_t>(pos),
+                       std::move(follow));
+        from = pos + 1;
+    }
+    this->events_ = std::move(ordered);
 }
 
 void ChannelEventsChannel::refilter()
