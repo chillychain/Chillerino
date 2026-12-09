@@ -1046,7 +1046,7 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                                     ChannelEventsPopup::Kind::ModActions,
                                     selected, parent);
                             });
-            addEventsSplitActions(menu, selected, this->split_);
+            addEventsSplitActions(menu.get(), selected, this->split_);
         }
 
         if (twitchChannel)
@@ -1077,7 +1077,7 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                                         ChannelEventsPopup::Kind::ModActions,
                                         selected, parent);
                                 });
-                addEventsSplitActions(menu, selected, this->split_);
+                addEventsSplitActions(menu.get(), selected, this->split_);
             }
 
             menu->addAction("Watch in Chillerino player", this->split_,

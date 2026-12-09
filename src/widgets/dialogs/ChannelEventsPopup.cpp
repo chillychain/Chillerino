@@ -836,7 +836,7 @@ void ChannelEventsChannel::setUpModActions()
 {
     for (const auto &message : this->source_->getMessageSnapshot())
     {
-        if (isModerationMessage(message))
+        if (ChannelEventsPopup::isModerationMessage(message))
         {
             this->events_.push_back(
                 {message, modCategoryOf(*message), nullptr});
@@ -846,7 +846,7 @@ void ChannelEventsChannel::setUpModActions()
     {
         for (const auto &message : twitch->sideEvents())
         {
-            if (isModerationMessage(message))
+            if (ChannelEventsPopup::isModerationMessage(message))
             {
                 this->events_.push_back(
                     {message, modCategoryOf(*message), nullptr});
@@ -854,7 +854,7 @@ void ChannelEventsChannel::setUpModActions()
         }
         this->signalHolder_.managedConnect(
             twitch->sideEventAdded, [this](const MessagePtr &message) {
-                if (isModerationMessage(message))
+                if (ChannelEventsPopup::isModerationMessage(message))
                 {
                     this->addEvent(message, modCategoryOf(*message));
                 }
@@ -864,7 +864,7 @@ void ChannelEventsChannel::setUpModActions()
     this->signalHolder_.managedConnect(
         this->source_->messageAppended,
         [this](MessagePtr &message, std::optional<MessageFlags>) {
-            if (isModerationMessage(message))
+            if (ChannelEventsPopup::isModerationMessage(message))
             {
                 this->addEvent(message, modCategoryOf(*message));
             }
@@ -1037,7 +1037,7 @@ void ChannelEventsChannel::replaceEvent(const MessagePtr &previous,
         return;
     }
 
-    if (isModerationMessage(replacement))
+    if (ChannelEventsPopup::isModerationMessage(replacement))
     {
         this->addEvent(replacement, modCategoryOf(*replacement));
     }
