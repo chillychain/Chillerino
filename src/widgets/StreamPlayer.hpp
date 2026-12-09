@@ -2,15 +2,16 @@
 
 #include <QElapsedTimer>
 #include <QPointer>
-#include <QUrl>
-
-#include <memory>
-#include <utility>
-#include <vector>
 #include <QString>
 #include <QTimer>
+#include <QUrl>
 #include <QVector>
 #include <QWidget>
+
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 class QCheckBox;
 class QComboBox;
@@ -20,6 +21,8 @@ class QSlider;
 class QSplitter;
 
 namespace chatterino {
+
+class LowLatencyHlsProxy;
 
 struct CommandContext;
 class Channel;
@@ -83,7 +86,9 @@ private:
     void retryLater(const QString &status);
     void tick();
     void handleEvents();
-    void reduceLatency(double buffered);
+    void reduceLatency(double buffered, std::optional<double> delay);
+    /// Seconds behind live, when the playlist has time stamps
+    std::optional<double> currentDelay(double buffered) const;
     void setStatus(const QString &text);
     void checkCaptions();
     void applyCaptions();
@@ -94,6 +99,7 @@ private:
     void setFlag(const char *name, bool value);
     void setDouble(const char *name, double value);
     double getDouble(const char *name, double fallback) const;
+    bool getFlag(const char *name) const;
 
     StreamPlatform platform_ = StreamPlatform::Twitch;
     QString login_;
@@ -110,6 +116,12 @@ private:
     bool catchingUp_ = false;
     double currentSpeed_ = 1.0;
     QElapsedTimer lastJump_;
+    /// Set when playback resumes after stopping to load
+    QElapsedTimer stallRecovery_;
+    bool wasStalled_ = false;
+    /// Low-latency playlist rewriter (Twitch and Kick)
+    LowLatencyHlsProxy *proxy_ = nullptr;
+    bool usingProxy_ = false;
 
     QTimer ticker_;
     QTimer retry_;

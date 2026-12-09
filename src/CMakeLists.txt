@@ -1024,6 +1024,8 @@ set(SOURCE_FILES
         widgets/dialogs/SolrinoEmoteBrowser.hpp
         widgets/dialogs/SolrinoTools.cpp
         widgets/dialogs/SolrinoTools.hpp
+        widgets/helper/LowLatencyHlsProxy.cpp
+        widgets/helper/LowLatencyHlsProxy.hpp
         widgets/helper/SolrinoPing.cpp
         widgets/helper/SolrinoPing.hpp
         widgets/helper/SolrinoTransitions.cpp

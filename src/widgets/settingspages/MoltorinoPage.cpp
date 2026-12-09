@@ -2410,13 +2410,44 @@ MoltorinoPage::MoltorinoPage()
                      "few seconds back. Applies to players opened afterwards.")
         ->addTo(*view);
 
+    SettingWidget::checkbox("Play low-latency parts as they're made",
+                            s.streamPlayerPrefetch)
+        ->setTooltip("Twitch and Kick list the next parts of a low-latency "
+                     "stream before they're finished. Playing them while "
+                     "they're being made gets you 2-4 seconds closer to live, "
+                     "like the Twitch website. Applies when a stream starts.")
+        ->addTo(*view);
+
+    SettingWidget::checkbox("Low-latency player settings",
+                            s.streamPlayerLowLatencyMode)
+        ->setTooltip("Smaller buffers inside the player and a quicker start, "
+                     "for about half a second to a second less delay. Turn off "
+                     "if the stream stutters on your connection. Applies to "
+                     "players opened afterwards.")
+        ->addTo(*view);
+
     SettingWidget::checkbox("Latency reducer", s.streamPlayerLatencyReducer)
         ->setTooltip("Keep the stream close to live: when it falls behind, "
                      "play slightly faster (with normal-sounding audio) until "
                      "it catches up, like Enhancer's latency reducer.")
         ->addTo(*view);
 
-    SettingWidget::dropdown("Target buffer", s.streamPlayerTargetBuffer,
+    SettingWidget::dropdown("Target delay behind live",
+                            s.streamPlayerTargetDelay,
+                            {{"1 second (closest to live)", "1.0"},
+                             {"1.5 seconds", "1.5"},
+                             {"2 seconds", "2.0"},
+                             {"3 seconds", "3.0"},
+                             {"4 seconds", "4.0"},
+                             {"6 seconds (smoothest)", "6.0"}})
+        ->setTooltip("For Twitch and Kick, which have time stamps: how far "
+                     "behind the live moment to stay. Shown as \"Delay\" under "
+                     "the video.")
+        ->conditionallyEnabledBy(s.streamPlayerLatencyReducer)
+        ->addTo(*view);
+
+    SettingWidget::dropdown("Target buffer (other sites)",
+                            s.streamPlayerTargetBuffer,
                             {{"1 second (closest to live)", "1.0"},
                              {"1.5 seconds", "1.5"},
                              {"2 seconds", "2.0"},
@@ -2441,12 +2472,14 @@ MoltorinoPage::MoltorinoPage()
                             s.streamPlayerJumpBehind,
                             {{"Never", "0"},
                              {"5 seconds", "5"},
+                             {"6 seconds", "6"},
                              {"10 seconds", "10"},
                              {"20 seconds", "20"},
                              {"30 seconds", "30"}})
         ->setTooltip("Instead of speeding up for a long time, jump straight "
                      "back to live when the stream is this far behind (for "
-                     "example after pausing).")
+                     "example after pausing). After the stream stops to load, "
+                     "it always jumps back to your target right away.")
         ->conditionallyEnabledBy(s.streamPlayerLatencyReducer)
         ->addTo(*view);
 

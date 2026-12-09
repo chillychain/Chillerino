@@ -1413,6 +1413,14 @@ public:
     /// Latency reducer: speeds playback up a little while it's behind
     BoolSetting streamPlayerLatencyReducer{
         "/chillerino/player/latencyReducer", true};
+    /// Twitch/Kick: play low-latency parts while they're still being made
+    BoolSetting streamPlayerPrefetch{"/chillerino/player/prefetch", true};
+    /// Smaller player buffers and quicker start-up
+    BoolSetting streamPlayerLowLatencyMode{"/chillerino/player/lowLatencyMode",
+                                           true};
+    /// Seconds behind live to aim for, when the stream has time stamps
+    QStringSetting streamPlayerTargetDelay{"/chillerino/player/targetDelay",
+                                           "2.0"};
     /// Seconds of video to keep buffered (lower = closer to live)
     QStringSetting streamPlayerTargetBuffer{
         "/chillerino/player/targetBuffer", "1.5"};

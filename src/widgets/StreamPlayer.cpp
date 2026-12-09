@@ -17,6 +17,7 @@
 #include "providers/youtube/YouTubeChatServer.hpp"
 #include "singletons/Settings.hpp"
 #include "util/Twitch.hpp"
+#include "widgets/helper/LowLatencyHlsProxy.hpp"
 #include "widgets/splits/Split.hpp"
 
 #include <QApplication>
@@ -570,10 +571,34 @@ void StreamPlayerWindow::createPlayer()
                       u"AppleWebKit/537.36 (KHTML, like Gecko) "
                       u"Chrome/126.0.0.0 Safari/537.36"_s);
     set("volume", QString::number(getSettings()->streamPlayerVolume.getValue()));
+    const bool lowLatencyMode = getSettings()->streamPlayerLowLatencyMode;
+    QStringList lavfOptions;
     if (getSettings()->streamPlayerLowLatencyStart)
     {
-        // Start at the newest part of the stream, not a few segments back
-        set("demuxer-lavf-o", u"live_start_index=-1"_s);
+        // Start at the newest part of the stream, not a few parts back. With
+        // prefetch, the last listed part hasn't started yet, so start at the
+        // one being made now.
+        const bool prefetch = getSettings()->streamPlayerPrefetch &&
+                              (this->platform_ == StreamPlatform::Twitch ||
+                               this->platform_ == StreamPlatform::Kick);
+        lavfOptions.append(prefetch ? u"live_start_index=-2"_s
+                                    : u"live_start_index=-1"_s);
+    }
+    if (lowLatencyMode)
+    {
+        // Like mpv's low-latency profile, minus the single decoding thread
+        // (which makes 1080p60 stutter)
+        lavfOptions.append(u"fflags=+nobuffer"_s);
+        set("audio-buffer", u"0.05"_s);
+        set("video-latency-hacks", u"yes"_s);
+        set("interpolation", u"no"_s);
+        set("demuxer-lavf-analyzeduration", u"0.5"_s);
+        set("stream-buffer-size", u"4k"_s);
+        set("cache-pause-wait", u"0.5"_s);
+    }
+    if (!lavfOptions.isEmpty())
+    {
+        set("demuxer-lavf-o", lavfOptions.join(u','));
     }
 
     if (api.initialize(this->mpv_) < 0)
@@ -1312,7 +1337,32 @@ void StreamPlayerWindow::playVariant(int index)
     this->catchingUp_ = false;
     this->currentSpeed_ = 1.0;
     this->setDouble("speed", 1.0);
-    this->command({u"loadfile"_s, this->variants_.at(index).url});
+
+    // Twitch and Kick: the playlist goes through the low-latency rewriter
+    auto url = this->variants_.at(index).url;
+    this->usingProxy_ = false;
+    if ((this->platform_ == StreamPlatform::Twitch ||
+         this->platform_ == StreamPlatform::Kick) &&
+        this->variants_.at(index).ytdlFormat.isEmpty() &&
+        url.contains(u".m3u8"_s))
+    {
+        if (this->proxy_ == nullptr)
+        {
+            this->proxy_ = new LowLatencyHlsProxy(this);
+        }
+        const auto local = this->proxy_->start(
+            QUrl(url), getSettings()->streamPlayerPrefetch.getValue());
+        if (!local.isEmpty())
+        {
+            url = local;
+            this->usingProxy_ = true;
+        }
+    }
+    else if (this->proxy_ != nullptr)
+    {
+        this->proxy_->stop();
+    }
+    this->command({u"loadfile"_s, url});
     this->setFlag("pause", false);
     this->pause_->setText(u"Pause"_s);
     this->setStatus(u"Loading "_s + this->variants_.at(index).name + u"..."_s);
@@ -1333,9 +1383,19 @@ void StreamPlayerWindow::tick()
     }
 
     const auto buffered = this->getDouble("demuxer-cache-duration", -1);
+    // Notice when playback picks up again after stopping to load, so it can
+    // jump back to live instead of staying behind
+    const bool stalled = this->getFlag("paused-for-cache");
+    if (this->wasStalled_ && !stalled)
+    {
+        this->stallRecovery_.start();
+    }
+    this->wasStalled_ = stalled;
+    const auto delay =
+        buffered >= 0 ? this->currentDelay(buffered) : std::nullopt;
     if (buffered >= 0)
     {
-        this->reduceLatency(buffered);
+        this->reduceLatency(buffered, delay);
     }
 
     // Look for captions every couple of seconds
@@ -1347,13 +1407,37 @@ void StreamPlayerWindow::tick()
 
     if (getSettings()->streamPlayerShowStats && buffered >= 0)
     {
-        this->stats_->setText(
-            u"Buffer %1s · %2x"_s.arg(buffered, 0, 'f', 1)
-                .arg(this->currentSpeed_, 0, 'f', 2));
-        this->stats_->setToolTip(
-            u"How many seconds of video are waiting to be played, and the "
-            u"current playback speed. The latency reducer speeds playback up "
-            u"a little while the buffer is above your target."_s);
+        if (delay)
+        {
+            this->stats_->setText(
+                u"Delay %1s · Buffer %2s · %3x%4"_s.arg(*delay, 0, 'f', 1)
+                    .arg(buffered, 0, 'f', 1)
+                    .arg(this->currentSpeed_, 0, 'f', 2)
+                    .arg(this->proxy_ != nullptr &&
+                                 this->proxy_->hasPrefetch() &&
+                                 getSettings()->streamPlayerPrefetch
+                             ? u" · LL"_s
+                             : QString()));
+            this->stats_->setToolTip(QString::fromUtf8(
+                "Delay: roughly how far behind live you are, worked out "
+                "from the stream's time stamps. Twitch's 'latency to "
+                "broadcaster' also counts the streamer's upload, so it "
+                "can be up to a second more.\n"
+                "Buffer: seconds of video waiting to be played.\n"
+                "Speed: the latency reducer plays slightly faster while "
+                "you're behind your target delay.\n"
+                "LL: the stream's low-latency parts are being played as "
+                "they're made."));
+        }
+        else
+        {
+            this->stats_->setText(u"Buffer %1s · %2x"_s.arg(buffered, 0, 'f', 1)
+                                      .arg(this->currentSpeed_, 0, 'f', 2));
+            this->stats_->setToolTip(
+                u"How many seconds of video are waiting to be played, and the "
+                u"current playback speed. The latency reducer speeds playback "
+                u"up a little while the buffer is above your target."_s);
+        }
     }
     else
     {
@@ -1536,7 +1620,22 @@ void StreamPlayerWindow::handleEvents()
     }
 }
 
-void StreamPlayerWindow::reduceLatency(double buffered)
+std::optional<double> StreamPlayerWindow::currentDelay(double buffered) const
+{
+    if (!this->usingProxy_ || this->proxy_ == nullptr)
+    {
+        return std::nullopt;
+    }
+    const auto edgeAge = this->proxy_->liveEdgeAge();
+    if (!edgeAge)
+    {
+        return std::nullopt;
+    }
+    return buffered + *edgeAge;
+}
+
+void StreamPlayerWindow::reduceLatency(double buffered,
+                                       std::optional<double> delay)
 {
     auto *settings = getSettings();
     if (!settings->streamPlayerLatencyReducer ||
@@ -1551,28 +1650,49 @@ void StreamPlayerWindow::reduceLatency(double buffered)
         return;
     }
 
-    const auto target = settingNumber(settings->streamPlayerTargetBuffer, 1.5);
+    const auto targetBuffer =
+        settingNumber(settings->streamPlayerTargetBuffer, 1.5);
     const auto maxSpeed = std::clamp(
         settingNumber(settings->streamPlayerMaxSpeed, 1.10), 1.01, 2.0);
     const auto jumpBehind = settingNumber(settings->streamPlayerJumpBehind, 10);
 
-    // Far behind: skip ahead instead of speeding up for ages
-    if (jumpBehind > 0 && buffered > jumpBehind &&
-        (!this->lastJump_.isValid() || this->lastJump_.elapsed() > 5000))
+    // With time stamps, aim for a delay behind live; otherwise for a buffer
+    // size. Either way, only buffered video can be skipped or sped through,
+    // and a little is always kept so it doesn't stop to load.
+    const bool useDelay = delay.has_value();
+    const double goal =
+        useDelay ? std::max(0.5, settingNumber(
+                                     settings->streamPlayerTargetDelay, 2.0))
+                 : targetBuffer;
+    const double behind = useDelay ? *delay : buffered;
+    constexpr double keepBuffered = 0.5;
+    const double spare =
+        useDelay ? buffered - keepBuffered : buffered - targetBuffer;
+
+    // Far behind, or just picked up after stopping to load: skip ahead
+    const bool recovering =
+        this->stallRecovery_.isValid() && this->stallRecovery_.elapsed() < 4000;
+    const bool farBehind = jumpBehind > 0 && behind > jumpBehind;
+    const bool afterStall = recovering && behind > goal + 1.0;
+    const int cooldown = recovering ? 1500 : 5000;
+    if ((farBehind || afterStall) && spare > 0.5 &&
+        (!this->lastJump_.isValid() || this->lastJump_.elapsed() > cooldown))
     {
+        const double skip = std::min(spare, behind - goal);
         this->command(
-            {u"seek"_s, QString::number(buffered - target), u"relative"_s});
+            {u"seek"_s, QString::number(skip, 'f', 2), u"relative"_s});
         this->lastJump_.start();
+        this->catchingUp_ = false;
         return;
     }
 
-    // Start catching up a little above the target, stop once it's reached,
-    // so the speed doesn't flick on and off
-    if (!this->catchingUp_ && buffered > target + 0.5)
+    // Start catching up a little above the goal, stop once it's reached (or
+    // the buffer runs low), so the speed doesn't flick on and off
+    if (!this->catchingUp_ && behind > goal + 0.5 && spare > 0.3)
     {
         this->catchingUp_ = true;
     }
-    else if (this->catchingUp_ && buffered <= target)
+    else if (this->catchingUp_ && (behind <= goal || spare <= 0))
     {
         this->catchingUp_ = false;
     }
@@ -1581,7 +1701,7 @@ void StreamPlayerWindow::reduceLatency(double buffered)
     if (this->catchingUp_)
     {
         // A little faster the further behind it is
-        speed = std::clamp(1.03 + (buffered - target) * 0.03, 1.02, maxSpeed);
+        speed = std::clamp(1.03 + (behind - goal) * 0.03, 1.02, maxSpeed);
     }
     if (std::abs(speed - this->currentSpeed_) >= 0.005)
     {
@@ -1646,6 +1766,20 @@ void StreamPlayerWindow::setDouble(const char *name, double value)
         return;
     }
     mpv().setProperty(this->mpv_, name, MPV_FORMAT_DOUBLE, &value);
+}
+
+bool StreamPlayerWindow::getFlag(const char *name) const
+{
+    if (this->mpv_ == nullptr)
+    {
+        return false;
+    }
+    int value = 0;
+    if (mpv().getProperty(this->mpv_, name, MPV_FORMAT_FLAG, &value) < 0)
+    {
+        return false;
+    }
+    return value != 0;
 }
 
 double StreamPlayerWindow::getDouble(const char *name, double fallback) const
