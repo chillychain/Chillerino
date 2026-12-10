@@ -8896,7 +8896,7 @@ void UserInfoPopup::loadTikTokProfile()
             }
 
             const auto bio = user.value(u"signature"_s).toString().trimmed();
-            if (!bio.isEmpty() && self->ui_.bioLabel->text().isEmpty())
+            if (!bio.isEmpty() && self->ui_.bioLabel->getText().isEmpty())
             {
                 self->ui_.bioLabel->setText(bio);
                 self->ui_.bioLabel->setVisible(true);
