@@ -37,6 +37,9 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    /// Tab completes words in the chat box instead of moving between
+    /// buttons
+    bool focusNextPrevChild(bool next) override;
 
 private:
     explicit ModViewWindow(ChannelPtr channel);

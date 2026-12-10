@@ -230,6 +230,22 @@ QString askWithChatterNames(QWidget *parent, const ChannelPtr &channel,
     return input->text().trimmed();
 }
 
+/// The chat box lets Tab go on to its window after completing a word. In a
+/// normal Chillerino window nothing comes of it, but here Qt would move the
+/// focus to the next button, ending the completion. Panels and the window
+/// don't do that.
+class ModViewDock : public QDockWidget
+{
+public:
+    using QDockWidget::QDockWidget;
+
+protected:
+    bool focusNextPrevChild(bool /*next*/) override
+    {
+        return false;
+    }
+};
+
 bool messageInvolves(const Message &message, const QString &login)
 {
     return message.loginName.compare(login, Qt::CaseInsensitive) == 0 ||
@@ -350,6 +366,11 @@ ModViewWindow::ModViewWindow(ChannelPtr channel)
 
 ModViewWindow::~ModViewWindow() = default;
 
+bool ModViewWindow::focusNextPrevChild(bool /*next*/)
+{
+    return false;
+}
+
 void ModViewWindow::closeEvent(QCloseEvent *event)
 {
     this->saveLayout();
@@ -365,7 +386,7 @@ QString ModViewWindow::layoutKey() const
 QDockWidget *ModViewWindow::addPanel(const QString &id, const QString &title,
                                      QWidget *content, bool floatable)
 {
-    auto *dock = new QDockWidget(title, this);
+    auto *dock = new ModViewDock(title, this);
     dock->setObjectName(u"modview_"_s + id);
     QDockWidget::DockWidgetFeatures features =
         QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable;
