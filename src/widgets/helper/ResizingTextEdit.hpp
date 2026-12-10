@@ -4,15 +4,21 @@
 
 #pragma once
 
+#include <pajlada/signals/scoped-connection.hpp>
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QCompleter>
 #include <QKeyEvent>
 #include <QTextEdit>
 
+#include <functional>
+#include <memory>
+
 namespace chatterino {
 
 class TabCompletionModel;
+struct Emote;
+using EmotePtr = std::shared_ptr<const Emote>;
 
 class ResizingTextEdit : public QTextEdit
 {
@@ -46,6 +52,12 @@ public:
     void setGhostText(QString text);
     const QString &ghostText() const;
 
+    /// Chillerino: shows emotes as pictures in the text while typing (like
+    /// FFZ). The text itself is unchanged; the word under the cursor stays
+    /// text so it can be edited.
+    using EmoteLookup = std::function<EmotePtr(const QString &word)>;
+    void setEmoteLookup(EmoteLookup lookup);
+
 protected:
     int heightForWidth(int) const override;
     void keyPressEvent(QKeyEvent *event) override;
@@ -72,6 +84,10 @@ private:
 
     bool completionInProgress_ = false;
     QString ghostText_;
+    EmoteLookup emoteLookup_;
+    bool emoteCursorConnected_ = false;
+    pajlada::Signals::ScopedConnection emoteRepaintConnection_;
+    void paintEmotePreviews();
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 

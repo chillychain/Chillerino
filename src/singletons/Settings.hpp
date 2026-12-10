@@ -256,6 +256,9 @@ public:
         "/appearance/messages/showMessageEffects",
         true,
     };
+    /// Chillerino: show emotes as pictures in the chat box while typing
+    BoolSetting inputEmotePreviews = {"/appearance/messages/inputEmotePreviews",
+                                      true};
     IntSetting raiderLabelMinutes = {
         "/appearance/messages/raiderLabelMinutes",
         15,

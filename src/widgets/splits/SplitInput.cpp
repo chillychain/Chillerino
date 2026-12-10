@@ -17,26 +17,33 @@
 #include "controllers/completion/TabCompletionModel.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/spellcheck/SpellChecker.hpp"
+#include "messages/Emote.hpp"
 #include "messages/Image.hpp"
 #include "messages/Link.hpp"
 #include "messages/Message.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
+#include "providers/bttv/BttvEmotes.hpp"
+#include "providers/ffz/FfzEmotes.hpp"
 #include "providers/kick/KickChannel.hpp"
+#include "providers/kick/KickChatServer.hpp"
 #include "providers/potat/PotatCommands.hpp"
+#include "providers/seventv/SeventvEmotes.hpp"
 #include "providers/tiktok/TikTokText.hpp"
 #include "providers/tiktok/TikTokTypes.hpp"
+#include "providers/translation/Translator.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchCommon.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
-#include "providers/translation/Translator.hpp"
+#include "providers/youtube/YouTubeChannel.hpp"
 #include "providers/youtube/YouTubeTypes.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/ImageUploader.hpp"
-#include "singletons/UrlShortener.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/ThemeCustomization.hpp"
+#include "singletons/UrlShortener.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/Helpers.hpp"
 #include "util/LayoutCreator.hpp"
@@ -5791,6 +5798,107 @@ void SplitInput::updateChannel()
 
         this->ui_.textEdit->setCompleter(
             new QCompleter(selected->getCompletionModel()));
+        // Chillerino: emote pictures in the chat box while typing
+        this->ui_.textEdit->setEmoteLookup(
+            [weak = std::weak_ptr<Channel>(selected)](
+                const QString &word) -> EmotePtr {
+                auto channel = weak.lock();
+                if (!channel || word.size() < 2)
+                {
+                    return nullptr;
+                }
+                const EmoteName name{word};
+                auto *settings = getSettings();
+                if (auto *twitch = dynamic_cast<TwitchChannel *>(channel.get()))
+                {
+                    if (auto emote = twitch->twitchEmote(name))
+                    {
+                        return *emote;
+                    }
+                    if (auto emote = getApp()
+                                         ->getAccounts()
+                                         ->twitch.getCurrent()
+                                         ->twitchEmote(name))
+                    {
+                        return *emote;
+                    }
+                    if (auto emote = twitch->seventvEmote(name))
+                    {
+                        return *emote;
+                    }
+                    if (auto emote = twitch->bttvEmote(name))
+                    {
+                        return *emote;
+                    }
+                    if (auto emote = twitch->ffzEmote(name))
+                    {
+                        return *emote;
+                    }
+                }
+                else if (auto *kick =
+                             dynamic_cast<KickChannel *>(channel.get()))
+                {
+                    if (auto emote = kick->seventvEmote(name))
+                    {
+                        return emote;
+                    }
+                    const auto globals =
+                        getApp()->getKickChatServer()->globalEmotes();
+                    if (globals)
+                    {
+                        if (auto it = globals->find(name); it != globals->end())
+                        {
+                            return it->second;
+                        }
+                    }
+                }
+                else
+                {
+                    std::shared_ptr<const EmoteMap> map;
+                    if (auto *youtube =
+                            dynamic_cast<YouTubeChannel *>(channel.get()))
+                    {
+                        map = youtube->youtubeEmotes();
+                    }
+                    else if (auto *bilibili =
+                                 dynamic_cast<BilibiliChannel *>(channel.get()))
+                    {
+                        map = bilibili->bilibiliEmotes();
+                    }
+                    if (map)
+                    {
+                        if (auto it = map->find(name); it != map->end())
+                        {
+                            return it->second;
+                        }
+                    }
+                    return nullptr;
+                }
+                // Global emotes (Twitch and Kick)
+                if (settings->enableSevenTVGlobalEmotes)
+                {
+                    if (auto emote =
+                            getApp()->getSeventvEmotes()->globalEmote(name))
+                    {
+                        return *emote;
+                    }
+                }
+                if (settings->enableBTTVGlobalEmotes)
+                {
+                    if (auto emote = getApp()->getBttvEmotes()->emote(name))
+                    {
+                        return *emote;
+                    }
+                }
+                if (settings->enableFFZGlobalEmotes)
+                {
+                    if (auto emote = getApp()->getFfzEmotes()->emote(name))
+                    {
+                        return *emote;
+                    }
+                }
+                return nullptr;
+            });
         this->inputHighlighter->setChannel(selected);
         this->checkSpellingChanged();
         this->bindNukePreviewChannel();

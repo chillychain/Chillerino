@@ -693,6 +693,12 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "Twitch web.")
         ->addTo(layout);
 
+    SettingWidget::checkbox("Show emotes in the chat box while typing",
+                            s.inputEmotePreviews)
+        ->setTooltip("Emotes you type show as pictures, like FFZ's inline "
+                     "previews. The word you're editing stays text.")
+        ->addTo(layout);
+
     SettingWidget::checkbox("Show Twitch message effects (bits Power-ups)",
                             s.showMessageEffects)
         ->setTooltip("Draws Emote Party, Rainbow Eclipse and Cosmic Abyss "

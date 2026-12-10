@@ -4,10 +4,14 @@
 
 #include "widgets/helper/ResizingTextEdit.hpp"
 
+#include "Application.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/completion/TabCompletionModel.hpp"
+#include "messages/Emote.hpp"
+#include "messages/Image.hpp"
 #include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QEvent>
@@ -70,9 +74,125 @@ ResizingTextEdit::~ResizingTextEdit()
     this->setCompleter(nullptr);
 }
 
+void ResizingTextEdit::setEmoteLookup(EmoteLookup lookup)
+{
+    this->emoteLookup_ = std::move(lookup);
+    this->emoteRepaintConnection_ = pajlada::Signals::ScopedConnection{};
+    if (!this->emoteCursorConnected_)
+    {
+        // Moving into or out of a word switches it between text and picture
+        this->emoteCursorConnected_ = true;
+        QObject::connect(this, &QTextEdit::cursorPositionChanged, this, [this] {
+            if (this->emoteLookup_)
+            {
+                this->viewport()->update();
+            }
+        });
+    }
+    if (this->emoteLookup_)
+    {
+        // Animated emotes move, and pictures that just loaded appear
+        this->emoteRepaintConnection_ =
+            getApp()->getWindows()->gifRepaintRequested.connect([this] {
+                if (this->isVisible() && !this->document()->isEmpty())
+                {
+                    this->viewport()->update();
+                }
+            });
+    }
+    this->viewport()->update();
+}
+
+void ResizingTextEdit::paintEmotePreviews()
+{
+    if (!this->emoteLookup_ || !getSettings()->inputEmotePreviews ||
+        this->document()->isEmpty())
+    {
+        return;
+    }
+    const auto cursor = this->textCursor();
+    const int caret = cursor.position();
+    QPainter painter(this->viewport());
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    const auto background = this->palette().color(QPalette::Base);
+    const auto viewportRect = this->viewport()->rect();
+
+    for (auto block = this->document()->begin(); block.isValid();
+         block = block.next())
+    {
+        const auto text = block.text();
+        const int base = block.position();
+        int i = 0;
+        while (i < text.size())
+        {
+            while (i < text.size() && text.at(i).isSpace())
+            {
+                ++i;
+            }
+            const int start = i;
+            while (i < text.size() && !text.at(i).isSpace())
+            {
+                ++i;
+            }
+            if (i == start)
+            {
+                continue;
+            }
+            const int from = base + start;
+            const int to = base + i;
+            // The word being typed or edited stays text
+            if (this->hasFocus() && caret >= from && caret <= to)
+            {
+                continue;
+            }
+            if (cursor.hasSelection() && cursor.selectionStart() < to &&
+                cursor.selectionEnd() > from)
+            {
+                continue;
+            }
+            const auto emote = this->emoteLookup_(text.mid(start, i - start));
+            if (!emote)
+            {
+                continue;
+            }
+            QTextCursor a(this->document());
+            a.setPosition(from);
+            QTextCursor b(this->document());
+            b.setPosition(to);
+            const auto left = this->cursorRect(a);
+            const auto right = this->cursorRect(b);
+            if (left.top() != right.top())
+            {
+                continue;  // wrapped onto the next line
+            }
+            const QRect word(left.left(), left.top(),
+                             right.left() - left.left(), left.height());
+            if (word.width() <= 2 || !word.intersects(viewportRect))
+            {
+                continue;
+            }
+            const auto &image = emote->images.getImage(3.0F);
+            const auto pixmap = image ? image->pixmapOrLoad() : std::nullopt;
+            if (!pixmap || pixmap->isNull())
+            {
+                continue;
+            }
+            // As big as fits where the word is, keeping its shape
+            const auto size =
+                pixmap->size().scaled(word.size(), Qt::KeepAspectRatio);
+            const QRect target(word.left() + (word.width() - size.width()) / 2,
+                               word.top() + (word.height() - size.height()) / 2,
+                               size.width(), size.height());
+            painter.fillRect(word, background);
+            painter.drawPixmap(target, *pixmap);
+        }
+    }
+}
+
 void ResizingTextEdit::paintEvent(QPaintEvent *event)
 {
     QTextEdit::paintEvent(event);
+    this->paintEmotePreviews();
     const auto cursor = this->textCursor();
     if (this->ghostText_.isEmpty() || !this->hasFocus() ||
         cursor.hasSelection() ||
