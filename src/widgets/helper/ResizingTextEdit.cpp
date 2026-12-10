@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QTextBlock>
 #include <QTextDocument>
 #include <QtMath>
 
