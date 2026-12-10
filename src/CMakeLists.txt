@@ -741,6 +741,8 @@ set(SOURCE_FILES
         providers/youtube/YouTubeCredentialStore.cpp
         providers/youtube/YouTubeCredentialStore.hpp
         providers/youtube/YouTubeEmotes.cpp
+        providers/youtube/YouTubeNetwork.cpp
+        providers/youtube/YouTubeNetwork.hpp
         providers/youtube/YouTubeEmotes.hpp
         providers/youtube/YouTubeInnertubeParser.cpp
         providers/youtube/YouTubeInnertubeParser.hpp

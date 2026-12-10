@@ -3,10 +3,13 @@
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "providers/youtube/YouTubeCredentials.hpp"
+#include "providers/youtube/YouTubeNetwork.hpp"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QTimer>
@@ -347,40 +350,83 @@ using PublicPageCallback =
 
 void requestPublicLivePage(const QUrl &url, PublicPageCallback callback)
 {
-    constexpr qsizetype MAX_PUBLIC_LIVE_PAGE_BYTES = 16 * 1024 * 1024;
-    auto request =
-        NetworkRequest(url, NetworkRequestType::Get)
-            .timeout(45000)  // Chillerino: the live page is large and slow
-            .maximumResponseSize(MAX_PUBLIC_LIVE_PAGE_BYTES)
-            .followRedirects(true)
-            .attribute(QNetworkRequest::CacheLoadControlAttribute,
-                       QNetworkRequest::AlwaysNetwork)
-            .header("Accept-Language", "en-US,en;q=0.9")
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                                  "AppleWebKit/537.36 (KHTML, like Gecko) "
-                                  "Chrome/126.0.0.0 Safari/537.36");
-    std::move(request)
-        .onSuccess([callback](const NetworkResult &result) mutable {
-            if (result.getData().size() > MAX_PUBLIC_LIVE_PAGE_BYTES)
+    // Chillerino: loaded on YouTube's own connection (see YouTubeNetwork),
+    // which is reset when YouTube doesn't answer
+    static constexpr qsizetype MAX_PUBLIC_LIVE_PAGE_BYTES = 16 * 1024 * 1024;
+    QNetworkRequest request(url);
+    request.setRawHeader("Accept-Language", "en-US,en;q=0.9");
+    request.setRawHeader("User-Agent",
+                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                         "AppleWebKit/537.36 (KHTML, like Gecko) "
+                         "Chrome/126.0.0.0 Safari/537.36");
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute,
+                         QNetworkRequest::AlwaysNetwork);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    // Gives up if nothing arrives for this long
+    request.setTransferTimeout(20'000);
+
+    auto *reply = youtube::pageNetwork()->get(request);
+    auto data = std::make_shared<QByteArray>();
+    auto tooLarge = std::make_shared<bool>(false);
+    QObject::connect(
+        reply, &QNetworkReply::readyRead, reply, [reply, data, tooLarge] {
+            const auto chunk = reply->readAll();
+            if (*tooLarge)
+            {
+                return;
+            }
+            if (data->size() + chunk.size() > MAX_PUBLIC_LIVE_PAGE_BYTES)
+            {
+                *tooLarge = true;
+                data->clear();
+                reply->abort();
+                return;
+            }
+            data->append(chunk);
+        });
+    QObject::connect(
+        reply, &QNetworkReply::finished, reply,
+        [reply, data, tooLarge, callback = std::move(callback)]() mutable {
+            reply->deleteLater();
+            if (*tooLarge)
             {
                 callback(makeUnexpected(
                     u"YouTube returned an unexpectedly large live page."_s));
                 return;
             }
-            auto parsed = youtube::detail::parsePublicLivePage(
-                QByteArrayView(result.getData()));
+            data->append(reply->readAll());
+            const auto status =
+                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                    .toInt();
+            if (reply->error() != QNetworkReply::NoError || status >= 400)
+            {
+                const bool timedOut =
+                    reply->error() == QNetworkReply::OperationCanceledError ||
+                    reply->error() == QNetworkReply::TimeoutError;
+                if (reply->error() != QNetworkReply::NoError)
+                {
+                    youtube::resetPageNetwork();
+                }
+                callback(makeUnexpected(
+                    timedOut ? u"TimeoutError"_s
+                    : status >= 400
+                        ? u"YouTube answered with error %1"_s.arg(status)
+                        : reply->errorString()));
+                return;
+            }
+            auto parsed =
+                youtube::detail::parsePublicLivePage(QByteArrayView(*data));
             if (!parsed.valid)
             {
+                // Could be a stale cookie making YouTube show another page
+                youtube::resetPageNetwork();
                 callback(makeUnexpected(
                     u"YouTube returned an unrecognized public live page."_s));
                 return;
             }
             callback(std::move(parsed));
-        })
-        .onError([callback](const NetworkResult &result) mutable {
-            callback(makeUnexpected(result.formatError()));
-        })
-        .execute();
+        });
 }
 
 using ResolveCallback =

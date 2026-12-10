@@ -3,6 +3,7 @@
 #include "providers/youtube/YouTubeEmotes.hpp"
 #include "providers/youtube/YouTubeInnertubeParser.hpp"
 #include "providers/youtube/YouTubeMessagePacing.hpp"
+#include "providers/youtube/YouTubeNetwork.hpp"
 #include "singletons/Settings.hpp"
 
 #include <QByteArray>
@@ -563,6 +564,12 @@ void YouTubeInnertubeSession::requestFinished(QNetworkReply *reply)
     if (networkError != QNetworkReply::NoError || status < 200 ||
         status >= 300)
     {
+        if (networkError != QNetworkReply::NoError && status == 0)
+        {
+            // Chillerino: no answer at all. Try again on fresh connections
+            // instead of one left over from before the PC slept.
+            youtube::resetNetwork(this->runtime_->network);
+        }
         const bool refreshClient = status == 400 || status == 401 ||
                                    status == 403;
         this->retry(responseError(body, fallback), refreshClient,
