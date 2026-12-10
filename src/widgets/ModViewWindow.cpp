@@ -1,6 +1,7 @@
 #include "widgets/ModViewWindow.hpp"
 
 #include "Application.hpp"
+#include "common/ChannelChatters.hpp"
 #include "common/enums/MessageContext.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "messages/Message.hpp"
@@ -21,15 +22,18 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/StreamPlayer.hpp"
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QCloseEvent>
+#include <QCompleter>
 #include <QCursor>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QEvent>
 #include <QFile>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
@@ -129,6 +133,101 @@ QString platformName(Channel::Type type)
         default:
             return u"other"_s;
     }
+}
+
+/// A small text prompt that suggests chatters' names: the whole text for a
+/// name field, or the word being typed after an @
+QString askWithChatterNames(QWidget *parent, const ChannelPtr &channel,
+                            const QString &title, const QString &label)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(title);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(label, &dialog));
+    auto *input = new QLineEdit(&dialog);
+    input->setMinimumWidth(320);
+    layout->addWidget(input);
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog,
+                     &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
+                     &QDialog::reject);
+
+    QStringList names;
+    if (auto *chatters = dynamic_cast<ChannelChatters *>(channel.get()))
+    {
+        for (const auto &[lower, display] : chatters->accessChatters()->all())
+        {
+            names.append(display.isEmpty() ? lower : display);
+        }
+    }
+    names.sort(Qt::CaseInsensitive);
+    auto *completer = new QCompleter(names, &dialog);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchStartsWith);
+    completer->setWidget(input);
+
+    // The word before the cursor, and whether it starts with @
+    auto currentWord = [input](int &start) {
+        const auto text = input->text();
+        const int cursor = input->cursorPosition();
+        start = cursor;
+        while (start > 0 && !text.at(start - 1).isSpace())
+        {
+            --start;
+        }
+        return text.mid(start, cursor - start);
+    };
+    QObject::connect(input, &QLineEdit::textEdited, &dialog,
+                     [input, completer, currentWord](const QString &) {
+                         int start = 0;
+                         auto word = currentWord(start);
+                         const bool wholeField =
+                             !input->text().trimmed().contains(u' ');
+                         if (word.startsWith(u'@'))
+                         {
+                             word = word.mid(1);
+                         }
+                         else if (!wholeField)
+                         {
+                             completer->popup()->hide();
+                             return;
+                         }
+                         if (word.isEmpty())
+                         {
+                             completer->popup()->hide();
+                             return;
+                         }
+                         completer->setCompletionPrefix(word);
+                         if (completer->completionCount() > 0)
+                         {
+                             completer->complete();
+                         }
+                         else
+                         {
+                             completer->popup()->hide();
+                         }
+                     });
+    QObject::connect(
+        completer, qOverload<const QString &>(&QCompleter::activated), &dialog,
+        [input, currentWord](const QString &name) {
+            int start = 0;
+            const auto word = currentWord(start);
+            auto text = input->text();
+            const auto replacement =
+                (word.startsWith(u'@') ? u"@"_s : QString()) + name + u' ';
+            text.replace(start, word.size(), replacement);
+            input->setText(text);
+            input->setCursorPosition(start + replacement.size());
+        });
+
+    if (dialog.exec() != QDialog::Accepted)
+    {
+        return {};
+    }
+    return input->text().trimmed();
 }
 
 bool messageInvolves(const Message &message, const QString &login)
@@ -276,8 +375,10 @@ QDockWidget *ModViewWindow::addPanel(const QString &id, const QString &title,
     }
     dock->setFeatures(features);
     content->setParent(dock, Qt::Widget);
-    content->setMinimumSize(std::min(content->minimumWidth(), 120),
-                            std::min(content->minimumHeight(), 60));
+    // Panels can be made as narrow or short as wanted, even if their header
+    // or buttons would like more room (what doesn't fit is cut off)
+    content->setMinimumSize(0, 0);
+    content->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     dock->setWidget(content);
     this->addDockWidget(Qt::LeftDockWidgetArea, dock);
     this->docks_[id] = dock;
@@ -552,9 +653,36 @@ QWidget *ModViewWindow::createQuickActions()
         grid->addWidget(button, index / 2, index % 2);
         ++index;
     };
+    // Chillerino: each kind of action has its own colour
+    panel->setObjectName(u"ModViewQuickActions"_s);
+    panel->setStyleSheet(
+        u"#ModViewQuickActions QPushButton { border-radius: 4px; padding: "
+        "5px 8px; font-weight: 600; color: white; border: 1px solid "
+        "rgba(255,255,255,40); }"
+        "#ModViewQuickActions QPushButton:hover { border: 1px solid white; }"
+        "#ModViewQuickActions QPushButton[quick='mode'] { background: "
+        "#3a3f4b; color: #dfe3ea; }"
+        "#ModViewQuickActions QPushButton[quick='mode']:checked { "
+        "background: #2f7dd1; color: white; }"
+        "#ModViewQuickActions QPushButton[quick='shield'] { background: "
+        "#b3261e; }"
+        "#ModViewQuickActions QPushButton[quick='shieldoff'] { background: "
+        "#6b2a26; }"
+        "#ModViewQuickActions QPushButton[quick='clear'] { background: "
+        "#c26a00; }"
+        "#ModViewQuickActions QPushButton[quick='announce'] { background: "
+        "#7b3fd1; }"
+        "#ModViewQuickActions QPushButton[quick='shoutout'] { background: "
+        "#16875a; }"
+        "#ModViewQuickActions QPushButton[quick='raid'] { background: "
+        "#c2185b; }"
+        "#ModViewQuickActions QPushButton[quick='unraid'] { background: "
+        "#5c4450; }"_s);
+
     auto action = [&](const QString &label, const QString &tooltip,
-                      std::function<void()> onClick) {
+                      const QString &kind, std::function<void()> onClick) {
         auto *button = new QPushButton(label, panel);
+        button->setProperty("quick", kind);
         button->setToolTip(tooltip);
         QObject::connect(button, &QPushButton::clicked, panel,
                          std::move(onClick));
@@ -571,6 +699,7 @@ QWidget *ModViewWindow::createQuickActions()
             const QString &off,
             std::function<bool(const TwitchChannel::RoomModes &)> isOn) {
             auto *button = new QPushButton(label, panel);
+            button->setProperty("quick", u"mode"_s);
             button->setToolTip(tooltip);
             button->setCheckable(true);
             QObject::connect(button, &QPushButton::clicked, panel,
@@ -602,39 +731,42 @@ QWidget *ModViewWindow::createQuickActions()
            u"/uniquechat"_s, u"/uniquechatoff"_s, [](const auto &modes) {
                return modes.r9k;
            });
-    action(u"Shield mode on"_s, u"Turn on Shield Mode"_s, [run] {
+    action(u"Shield mode on"_s, u"Turn on Shield Mode"_s, u"shield"_s, [run] {
         run(u"/shield"_s);
     });
-    action(u"Shield mode off"_s, u"Turn off Shield Mode"_s, [run] {
-        run(u"/shieldoff"_s);
-    });
+    action(u"Shield mode off"_s, u"Turn off Shield Mode"_s, u"shieldoff"_s,
+           [run] {
+               run(u"/shieldoff"_s);
+           });
 
-    auto ask = [panel](const QString &title, const QString &label) {
-        bool ok = false;
-        auto value = QInputDialog::getText(panel, title, label,
-                                           QLineEdit::Normal, {}, &ok)
-                         .trimmed();
-        return ok ? value : QString{};
+    // Asks for text, suggesting names from chat while typing (type @ in
+    // longer text)
+    auto ask = [panel, weak](const QString &title, const QString &label) {
+        return askWithChatterNames(panel, weak.lock(), title, label);
     };
-    action(u"Clear chat"_s, u"Clear the chat for everyone"_s, [run] {
-        run(u"/clear"_s);
-    });
-    action(u"Announcement..."_s, u"Send an announcement"_s, [run, ask] {
-        const auto text = ask(u"Announcement"_s, u"Announcement text:"_s);
-        if (!text.isEmpty())
-        {
-            run(u"/announce "_s + text);
-        }
-    });
-    action(u"Shoutout..."_s, u"Give a channel a shoutout"_s, [run, ask] {
-        auto name = ask(u"Shoutout"_s, u"Channel to shout out:"_s);
-        name.remove(u'@');
-        if (!name.isEmpty())
-        {
-            run(u"/shoutout "_s + name);
-        }
-    });
-    action(u"Raid..."_s, u"Start a raid"_s, [run, ask] {
+    action(u"Clear chat"_s, u"Clear the chat for everyone"_s, u"clear"_s,
+           [run] {
+               run(u"/clear"_s);
+           });
+    action(u"Announcement..."_s, u"Send an announcement"_s, u"announce"_s,
+           [run, ask] {
+               const auto text =
+                   ask(u"Announcement"_s, u"Announcement text:"_s);
+               if (!text.isEmpty())
+               {
+                   run(u"/announce "_s + text);
+               }
+           });
+    action(u"Shoutout..."_s, u"Give a channel a shoutout"_s, u"shoutout"_s,
+           [run, ask] {
+               auto name = ask(u"Shoutout"_s, u"Channel to shout out:"_s);
+               name.remove(u'@');
+               if (!name.isEmpty())
+               {
+                   run(u"/shoutout "_s + name);
+               }
+           });
+    action(u"Raid..."_s, u"Start a raid"_s, u"raid"_s, [run, ask] {
         auto name = ask(u"Raid"_s, u"Channel to raid:"_s);
         name.remove(u'@');
         if (!name.isEmpty())
@@ -642,9 +774,10 @@ QWidget *ModViewWindow::createQuickActions()
             run(u"/raid "_s + name);
         }
     });
-    action(u"Cancel raid"_s, u"Cancel the raid that's about to go"_s, [run] {
-        run(u"/unraid"_s);
-    });
+    action(u"Cancel raid"_s, u"Cancel the raid that's about to go"_s,
+           u"unraid"_s, [run] {
+               run(u"/unraid"_s);
+           });
     grid->setRowStretch(index / 2 + 1, 1);
 
     auto refresh = [toggles,

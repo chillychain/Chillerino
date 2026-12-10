@@ -6,15 +6,16 @@
 
 #include "Application.hpp"
 #include "controllers/highlights/FilterHighlights.hpp"
-#include "providers/twitch/TwitchIrcServer.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/MessageSimilarity.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Logging.hpp"
 #include "singletons/Settings.hpp"
 #include "util/ChannelHelpers.hpp"
+#include "util/ModActionHistory.hpp"
 
 namespace {
 
@@ -176,6 +177,14 @@ void Channel::addMessage(MessagePtr message, MessageContext context,
                                                   this->getCurrentStreamID());
             this->anythingLogged_ = true;
         }
+    }
+
+    // Chillerino: keep mod actions for the Mod Actions window's history
+    if (context == MessageContext::Original &&
+        modhistory::isModAction(*message) &&
+        !message->flags.has(MessageFlag::DoNotLog))
+    {
+        modhistory::record(*this, message);
     }
 
     if (this->messages_.pushBack(message, deleted))

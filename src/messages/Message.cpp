@@ -235,6 +235,7 @@ std::shared_ptr<Message> Message::clone() const
     cloned->reward = this->reward;
     cloned->sharedChatSourceId = this->sharedChatSourceId;
     cloned->raidSourceName = this->raidSourceName;
+    cloned->accountAgeDays = this->accountAgeDays;
     cloned->messageEffect = this->messageEffect;
     cloned->modAction = this->modAction;
     cloned->modActionTarget = this->modActionTarget;

@@ -661,10 +661,10 @@ bool PollDialog::updateVotesInPlace(const TwitchChannel::PollEvent &previous,
 
     for (const auto &choice : poll.choices)
     {
-        auto *votes = this->getLayoutContainer()->findChild<QLabel *>(
-            "PollVotes_" + choice.id);
-        auto *pct = this->getLayoutContainer()->findChild<QLabel *>("PollPct_" +
-                                                                    choice.id);
+        auto *votes = this->contentWidget()->findChild<QLabel *>("PollVotes_" +
+                                                                 choice.id);
+        auto *pct =
+            this->contentWidget()->findChild<QLabel *>("PollPct_" + choice.id);
         if (votes == nullptr || pct == nullptr)
         {
             return false;
@@ -2295,13 +2295,13 @@ void PollDialog::refreshStyle()
                                           std::max(3, int(5 * rawScale)),
                                           std::max(3, int(5 * rawScale)));
     this->mainLayout_->setSpacing(0);
-    if (auto *separator = this->getLayoutContainer()->findChild<QWidget *>(
-            "PollDialogSeparator"))
+    if (auto *separator =
+            this->contentWidget()->findChild<QWidget *>("PollDialogSeparator"))
     {
         separator->setFixedHeight(scaledSeparatorHeight(rawScale));
     }
 
-    this->getLayoutContainer()->setStyleSheet(
+    this->contentWidget()->setStyleSheet(
         QString(R"(
             QWidget#PollDialogRoot {
                 background: %1;

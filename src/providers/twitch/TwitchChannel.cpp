@@ -53,6 +53,7 @@
 #include "singletons/WindowManager.hpp"
 #include "util/FormatTime.hpp"
 #include "util/Helpers.hpp"
+#include "util/ModActionHistory.hpp"
 #include "util/PostToThread.hpp"
 #include "util/QStringHash.hpp"
 #include "util/VectorMessageSink.hpp"
@@ -60,6 +61,7 @@
 #include "widgets/Window.hpp"
 
 #include <IrcConnection>
+#include <QCoreApplication>
 #include <QDataStream>
 #include <QDateTime>
 #include <QHash>
@@ -6996,6 +6998,10 @@ void TwitchChannel::addSideEvent(const MessagePtr &message)
         return;
     }
     this->sideEvents_.push_back(message);
+    if (modhistory::isModAction(*message))
+    {
+        modhistory::record(*this, message);
+    }
     while (this->sideEvents_.size() > 200)
     {
         this->sideEvents_.pop_front();
@@ -7225,6 +7231,140 @@ void TwitchChannel::handleChatHighlight(const QJsonObject &data)
             }
         }
         return;
+    }
+}
+
+namespace {
+
+/// Days since an account was made, if it's new enough to label
+int newAccountDays(qint64 createdMs)
+{
+    const auto limit = getSettings()->newAccountLabelDays.getValue();
+    if (limit <= 0 || createdMs <= 0)
+    {
+        return -1;
+    }
+    const auto days = (QDateTime::currentMSecsSinceEpoch() - createdMs) /
+                      (24LL * 3600 * 1000);
+    return days < limit ? static_cast<int>(std::max<qint64>(0, days)) : -1;
+}
+
+}  // namespace
+
+void TwitchChannel::applyAccountAge(const MessagePtrMut &message)
+{
+    // Only from the main thread (the lookups and their timers live there)
+    if (QThread::currentThread() != QCoreApplication::instance()->thread())
+    {
+        return;
+    }
+    if (!message || message->loginName.isEmpty() ||
+        getSettings()->newAccountLabelDays.getValue() <= 0 ||
+        !this->hasModRights() ||
+        message->loginName.compare(this->getName(), Qt::CaseInsensitive) == 0)
+    {
+        return;
+    }
+    const auto login = message->loginName.toLower();
+    if (auto it = this->accountCreated_.find(login);
+        it != this->accountCreated_.end())
+    {
+        message->accountAgeDays = newAccountDays(it->second);
+        return;
+    }
+    this->accountLookupQueue_.insert(login);
+    if (!this->accountLookupScheduled_)
+    {
+        // Wait a moment so several new chatters are looked up together
+        this->accountLookupScheduled_ = true;
+        QTimer::singleShot(1500, [weak = this->weak_from_this()] {
+            if (auto self =
+                    std::static_pointer_cast<TwitchChannel>(weak.lock()))
+            {
+                self->lookUpAccountAges();
+            }
+        });
+    }
+}
+
+void TwitchChannel::lookUpAccountAges()
+{
+    this->accountLookupScheduled_ = false;
+    QStringList logins;
+    for (auto it = this->accountLookupQueue_.begin();
+         it != this->accountLookupQueue_.end() && logins.size() < 100;)
+    {
+        logins.append(*it);
+        // Remember it's being looked up, so it isn't asked for again
+        this->accountCreated_.emplace(*it, 0);
+        it = this->accountLookupQueue_.erase(it);
+    }
+    if (logins.isEmpty())
+    {
+        return;
+    }
+    if (!this->accountLookupQueue_.empty())
+    {
+        this->accountLookupScheduled_ = true;
+        QTimer::singleShot(1500, [weak = this->weak_from_this()] {
+            if (auto self =
+                    std::static_pointer_cast<TwitchChannel>(weak.lock()))
+            {
+                self->lookUpAccountAges();
+            }
+        });
+    }
+    getHelix()->fetchUsers(
+        {}, logins,
+        [weak = this->weak_from_this()](const std::vector<HelixUser> &users) {
+            auto self = std::static_pointer_cast<TwitchChannel>(weak.lock());
+            if (!self)
+            {
+                return;
+            }
+            for (const auto &user : users)
+            {
+                const auto created =
+                    QDateTime::fromString(user.createdAt, Qt::ISODateWithMs);
+                if (!created.isValid())
+                {
+                    continue;
+                }
+                const auto login = user.login.toLower();
+                self->accountCreated_[login] = created.toMSecsSinceEpoch();
+                if (newAccountDays(created.toMSecsSinceEpoch()) >= 0)
+                {
+                    self->labelNewAccount(login);
+                }
+            }
+        },
+        [](auto &&...) {});
+}
+
+void TwitchChannel::labelNewAccount(const QString &login)
+{
+    const auto it = this->accountCreated_.find(login);
+    if (it == this->accountCreated_.end())
+    {
+        return;
+    }
+    const auto days = newAccountDays(it->second);
+    if (days < 0)
+    {
+        return;
+    }
+    // Messages already in chat from them get the label too
+    const auto snapshot = this->getMessageSnapshot();
+    for (const auto &message : snapshot)
+    {
+        if (message && message->accountAgeDays < 0 &&
+            message->loginName.compare(login, Qt::CaseInsensitive) == 0 &&
+            !message->flags.has(MessageFlag::System))
+        {
+            auto replacement = message->clone();
+            replacement->accountAgeDays = days;
+            this->replaceMessage(message, replacement);
+        }
     }
 }
 

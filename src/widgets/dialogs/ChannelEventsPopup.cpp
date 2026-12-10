@@ -10,6 +10,7 @@
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "util/Helpers.hpp"
+#include "util/ModActionHistory.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/splits/Split.hpp"
 
@@ -844,6 +845,43 @@ void ChannelEventsChannel::setUpActivity()
 
 void ChannelEventsChannel::setUpModActions()
 {
+    // Chillerino: mod actions saved from before Chillerino joined (skipping
+    // ones that are still in chat)
+    {
+        std::vector<MessagePtr> current;
+        for (const auto &message : this->source_->getMessageSnapshot())
+        {
+            if (ChannelEventsPopup::isModerationMessage(message))
+            {
+                current.push_back(message);
+            }
+        }
+        if (auto *twitch = asTwitch(this->source_))
+        {
+            for (const auto &message : twitch->sideEvents())
+            {
+                if (ChannelEventsPopup::isModerationMessage(message))
+                {
+                    current.push_back(message);
+                }
+            }
+        }
+        for (const auto &saved : modhistory::load(*this->source_))
+        {
+            const bool shown = std::ranges::any_of(
+                current, [&saved](const MessagePtr &message) {
+                    return message->messageText == saved->messageText &&
+                           std::abs(message->serverReceivedTime.msecsTo(
+                               saved->serverReceivedTime)) < 15'000;
+                });
+            if (!shown)
+            {
+                this->events_.push_back(
+                    {saved, modCategoryOf(*saved), nullptr});
+            }
+        }
+    }
+
     for (const auto &message : this->source_->getMessageSnapshot())
     {
         if (ChannelEventsPopup::isModerationMessage(message))

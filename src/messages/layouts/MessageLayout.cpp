@@ -367,6 +367,16 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
             labels.emplace_back(u"\u21BA Returning chatter"_s,
                                 QColor(0x00, 0xc8, 0xaf));
         }
+        if (this->message_->accountAgeDays >= 0)
+        {
+            const auto days = this->message_->accountAgeDays;
+            labels.emplace_back(
+                days == 0 ? u"\u2691 New account \u00B7 made today"_s
+                : days == 1
+                    ? u"\u2691 New account \u00B7 1 day old"_s
+                    : u"\u2691 New account \u00B7 %1 days old"_s.arg(days),
+                QColor(0xff, 0x8c, 0x1a));
+        }
 
         if (!labels.empty())
         {

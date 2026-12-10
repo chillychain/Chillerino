@@ -652,7 +652,7 @@ PredictionDialog::PredictionDialog(TwitchChannel *channel, QWidget *parent)
             int targetWidth = it.value();
             int startWidth = this->previousBarWidths_.contains(outcomeId) ? this->previousBarWidths_[outcomeId] : targetWidth;
             int newWidth = startWidth + static_cast<int>((targetWidth - startWidth) * progress);
-            auto *bar = this->getLayoutContainer()->findChild<QWidget *>(
+            auto *bar = this->contentWidget()->findChild<QWidget *>(
                 "PredictionBar_" + outcomeId);
             if (bar) {
                 bar->setFixedWidth(newWidth);
@@ -836,7 +836,7 @@ void PredictionDialog::updateInPlace()
                 : 0.0;
 
         // Update percentage labels (both 2-outcome and multi-outcome views)
-        auto *pctLabel = this->getLayoutContainer()->findChild<QLabel *>(
+        auto *pctLabel = this->contentWidget()->findChild<QLabel *>(
             "PredictionPct_" + outcome.id);
         if (pctLabel)
         {
@@ -844,7 +844,7 @@ void PredictionDialog::updateInPlace()
         }
 
         // Update return/multiplier labels (multi-outcome list view)
-        auto *returnLabel = this->getLayoutContainer()->findChild<QLabel *>(
+        auto *returnLabel = this->contentWidget()->findChild<QLabel *>(
             "PredictionReturn_" + outcome.id);
         if (returnLabel)
         {
@@ -852,7 +852,7 @@ void PredictionDialog::updateInPlace()
         }
 
         // Update stats labels (manage view)
-        auto *statsLabel = this->getLayoutContainer()->findChild<QLabel *>(
+        auto *statsLabel = this->contentWidget()->findChild<QLabel *>(
             "PredictionStats_" + outcome.id);
         if (statsLabel)
         {
@@ -864,7 +864,7 @@ void PredictionDialog::updateInPlace()
         }
 
         // Update stat value labels in the 2-outcome betting view.
-        auto statWidgets = this->getLayoutContainer()->findChildren<QLabel *>(
+        auto statWidgets = this->contentWidget()->findChildren<QLabel *>(
             "PredictionBetStatValue");
         for (auto *w : statWidgets)
         {
@@ -893,9 +893,8 @@ void PredictionDialog::updateInPlace()
             }
         }
 
-        auto detailStatWidgets =
-            this->getLayoutContainer()->findChildren<QLabel *>(
-                "PredictionBetDetailValue");
+        auto detailStatWidgets = this->contentWidget()->findChildren<QLabel *>(
+            "PredictionBetDetailValue");
         for (auto *w : detailStatWidgets)
         {
             if (w->property("outcomeId").toString() != outcome.id)
@@ -947,7 +946,7 @@ void PredictionDialog::updateInPlace()
         // Capture actual current widths from widgets
         for (auto it = newTargets.constBegin(); it != newTargets.constEnd(); ++it)
         {
-            auto *bar = this->getLayoutContainer()->findChild<QWidget *>(
+            auto *bar = this->contentWidget()->findChild<QWidget *>(
                 "PredictionBar_" + it.key());
             if (bar)
             {
@@ -1059,7 +1058,7 @@ void PredictionDialog::updateManageOutcomeSelection()
             ? this->manageResolveCombo_->currentData().toString()
             : this->selectedManageOutcomeId_;
 
-    for (auto *card : this->getLayoutContainer()->findChildren<QWidget *>(
+    for (auto *card : this->contentWidget()->findChildren<QWidget *>(
              "PredictionOutcomeRowCard"))
     {
         const bool selected =
@@ -1079,7 +1078,7 @@ void PredictionDialog::updateManageOutcomeSelection()
 
 void PredictionDialog::settleLayoutAfterResize()
 {
-    if (auto *container = this->getLayoutContainer())
+    if (auto *container = this->contentWidget())
     {
         container->updateGeometry();
         if (auto *layout = container->layout())
@@ -3771,13 +3770,13 @@ void PredictionDialog::refreshStyle()
                                           std::max(3, int(5 * rawScale)),
                                           std::max(3, int(5 * rawScale)));
     this->mainLayout_->setSpacing(0);
-    if (auto *separator = this->getLayoutContainer()->findChild<QWidget *>(
+    if (auto *separator = this->contentWidget()->findChild<QWidget *>(
             "PredictionDialogSeparator"))
     {
         separator->setFixedHeight(scaledSeparatorHeight(rawScale));
     }
 
-    this->getLayoutContainer()->setStyleSheet(
+    this->contentWidget()->setStyleSheet(
         QString(R"(
             QWidget#PredictionDialogRoot {
                 background: %1;

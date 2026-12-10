@@ -16,6 +16,7 @@
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
 #include "providers/emoji/Emojis.hpp"
 #include "providers/ffz/FfzEmotes.hpp"
@@ -25,29 +26,29 @@
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/tiktok/TikTokEmotes.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
-#include "providers/youtube/YouTubeChannel.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/youtube/YouTubeChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/Helpers.hpp"
 #include "util/MemoryReclaimer.hpp"
 #include "util/QStringHash.hpp"
-#include "widgets/helper/ChannelView.hpp"
 #include "widgets/dialogs/GifPickerDialog.hpp"
+#include "widgets/helper/ChannelView.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 
 #include <QAbstractButton>
-#include <QVBoxLayout>
-#include <QLabel>
 #include <QAction>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QMenu>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStringBuilder>
 #include <QTabWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <iterator>
@@ -793,6 +794,20 @@ void EmotePopup::loadChannel(ChannelPtr channel)
     this->youtubeChannel_ =
         dynamic_cast<YouTubeChannel *>(this->channel_.get());
     this->youtubeEmotesConnection_ = pajlada::Signals::ScopedConnection{};
+    this->bilibiliChannel_ =
+        dynamic_cast<BilibiliChannel *>(this->channel_.get());
+    this->bilibiliEmotesConnection_ = pajlada::Signals::ScopedConnection{};
+    if (this->bilibiliChannel_)
+    {
+        this->bilibiliEmotesConnection_ =
+            this->bilibiliChannel_->bilibiliEmotesChanged.connect([this] {
+                this->reloadEmotes();
+                if (this->isVisible() && !this->search_->text().isEmpty())
+                {
+                    this->filterEmotes(this->search_->text());
+                }
+            });
+    }
     if (this->youtubeChannel_)
     {
         this->youtubeEmotesConnection_ =
@@ -841,7 +856,8 @@ void EmotePopup::loadChannel(ChannelPtr channel)
     this->setWindowTitle("Emotes in #" + this->channel_->getName());
 
     this->reloadEmotes();
-    if (this->youtubeChannel_ || this->channel_->isTikTokChannel())
+    if (this->youtubeChannel_ || this->bilibiliChannel_ ||
+        this->channel_->isTikTokChannel())
     {
         this->notebook_->select(this->channelEmotesView_);
     }
@@ -1138,6 +1154,21 @@ void EmotePopup::populateChannelEmotes()
                       "7TV");
         }
     }
+    if (this->bilibiliChannel_)
+    {
+        const auto emotes = this->bilibiliChannel_->bilibiliEmotes();
+        if (!emotes->empty())
+        {
+            addEmotes(*channelChannel, *emotes, "Bilibili");
+        }
+        else
+        {
+            channelChannel->addSystemMessage(
+                "Bilibili's emoji list hasn't loaded yet. Emoji used in chat "
+                "show up here as they appear.");
+        }
+        return;
+    }
     if (this->youtubeChannel_)
     {
         const auto emotes = this->youtubeChannel_->youtubeEmotes();
@@ -1224,7 +1255,7 @@ void EmotePopup::populateGlobalEmotes()
         addEmotes(*globalChannel,
                   *getApp()->getKickChatServer()->globalEmotes(), "Kick");
     }
-    if (!this->youtubeChannel_ &&
+    if (!this->youtubeChannel_ && !this->bilibiliChannel_ &&
         (!this->channel_ || !this->channel_->isTikTokChannel()))
     {
         if (Settings::instance().enableBTTVGlobalEmotes)
@@ -1499,7 +1530,16 @@ void EmotePopup::filterEmotes(const QString &searchText)
 
     auto [searchWord, tags] = getSearchWordAndTags(searchText);
 
-    if (this->youtubeChannel_)
+    if (this->bilibiliChannel_)
+    {
+        auto emotes = filterEmoteMap(searchWord, tags,
+                                     *this->bilibiliChannel_->bilibiliEmotes());
+        if (!emotes.empty())
+        {
+            addEmotes(*searchChannel, std::move(emotes), "Bilibili");
+        }
+    }
+    else if (this->youtubeChannel_)
     {
         auto youtubeEmotes = filterEmoteMap(
             searchWord, tags, *this->youtubeChannel_->youtubeEmotes());
@@ -1548,6 +1588,10 @@ std::optional<EmotePtr> EmotePopup::findEmote(const EmoteName &name)
     if (this->channel_ && this->channel_->isTikTokChannel())
     {
         return findEmoteByName(name, *tikTokBuiltinEmotes());
+    }
+    if (this->bilibiliChannel_)
+    {
+        return findEmoteByName(name, *this->bilibiliChannel_->bilibiliEmotes());
     }
     if (this->youtubeChannel_)
     {

@@ -35,6 +35,7 @@
 #include <mutex>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 
 class TestIrcMessageHandlerP;
 class TestEventSubMessagesP;
@@ -388,6 +389,9 @@ public:
     pajlada::Signals::Signal<const MessagePtr &> sideEventAdded;
     /// Marks a new message as from a raider if Twitch already said so
     void applyRaiderStatus(const MessagePtrMut &message) const;
+    /// Chillerino: labels a message from a new account, looking the
+    /// account's age up (in batches) the first time a chatter is seen
+    void applyAccountAge(const MessagePtrMut &message);
     /// Remembers who raided us so raider labels can say "from <name>"
     void rememberIncomingRaid(const QString &sourceChannelId,
                               const QString &sourceDisplayName);
@@ -813,6 +817,12 @@ private:
     // Chillerino: message id -> raid source name, for raider highlights that
     // arrive before their chat message
     mutable UniqueAccess<QCache<QString, QString>> pendingRaiderMessages_;
+    // Chillerino: account creation times by login (0 = couldn't look up)
+    std::unordered_map<QString, qint64> accountCreated_;
+    std::unordered_set<QString> accountLookupQueue_;
+    bool accountLookupScheduled_ = false;
+    void lookUpAccountAges();
+    void labelNewAccount(const QString &login);
     // Chillerino: raiding channel id -> display name
     UniqueAccess<std::unordered_map<QString, QString>> incomingRaiderNames_;
     std::deque<MessagePtr> sideEvents_;

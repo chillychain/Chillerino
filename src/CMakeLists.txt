@@ -852,6 +852,8 @@ set(SOURCE_FILES
         util/LoadPixmap.hpp
         util/MemoryReclaimer.cpp
         util/MemoryReclaimer.hpp
+        util/ModActionHistory.cpp
+        util/ModActionHistory.hpp
         util/MultiChannel.cpp
         util/MultiChannel.hpp
         util/OnceFlag.cpp

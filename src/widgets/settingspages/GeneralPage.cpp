@@ -740,6 +740,25 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         "Twitch web.");
 
     layout.addDropdown<int>(
+        "New account label",
+        {"Off", "1 day", "3 days", "7 days", "14 days", "30 days", "90 days"},
+        s.newAccountLabelDays,
+        [](auto val) {
+            if (val <= 0)
+            {
+                return QString("Off");
+            }
+            return QString::number(val) + (val == 1 ? " day" : " days");
+        },
+        [](auto args) {
+            static const int values[] = {0, 1, 3, 7, 14, 30, 90};
+            return args.index >= 0 && args.index < 7 ? values[args.index] : 7;
+        },
+        false,
+        "Labels messages from Twitch accounts made less than this long ago. "
+        "Account ages are looked up in channels you moderate or own.");
+
+    layout.addDropdown<int>(
         "Limit message height",
         {"Never", "2 lines", "3 lines", "4 lines", "5 lines"},
         s.collpseMessagesMinLines,

@@ -62,6 +62,11 @@ public:
     void receiveFrame(quint64 generation, const QByteArray &data);
 
     pajlada::Signals::NoArgSignal liveStatusChanged;
+    /// Chillerino: the room's emoji list (for the emote menu) changed
+    pajlada::Signals::NoArgSignal bilibiliEmotesChanged;
+    /// Emoji that can be typed in this room: Bilibili's list when it can be
+    /// loaded, plus any seen in chat
+    std::shared_ptr<const EmoteMap> bilibiliEmotes() const;
     pajlada::Signals::NoArgSignal streamDataChanged;
 
     struct StreamInfo {
@@ -100,10 +105,13 @@ private:
                         const QHash<QString, EmotePtr> &emotes,
                         const std::shared_ptr<QColor> &highlight, bool event);
     void notice(const QString &text);
+    void loadEmoteList();
+    void rememberEmote(const QString &code, const EmotePtr &emote);
 
     std::weak_ptr<BilibiliChannel> weakSelf() const;
 
     QString displayName_;
+    std::shared_ptr<const EmoteMap> emotes_ = std::make_shared<EmoteMap>();
     qint64 roomID_ = 0;
     qint64 anchorUid_ = 0;
     bool live_ = false;

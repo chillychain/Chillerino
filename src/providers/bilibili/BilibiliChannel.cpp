@@ -851,6 +851,83 @@ void BilibiliChannel::retry(const QString &error)
                             QRandomGenerator::global()->bounded(2000));
 }
 
+std::shared_ptr<const EmoteMap> BilibiliChannel::bilibiliEmotes() const
+{
+    return this->emotes_;
+}
+
+void BilibiliChannel::rememberEmote(const QString &code, const EmotePtr &emote)
+{
+    if (!emote || this->emotes_->contains(EmoteName{code}))
+    {
+        return;
+    }
+    auto copy = std::make_shared<EmoteMap>(*this->emotes_);
+    copy->emplace(EmoteName{code}, emote);
+    this->emotes_ = std::move(copy);
+    this->bilibiliEmotesChanged.invoke();
+}
+
+void BilibiliChannel::loadEmoteList()
+{
+    if (this->roomID_ == 0)
+    {
+        return;
+    }
+    // The emoji packs the live site shows in its emoji menu. Only ones typed
+    // as a [code] are listed: stickers need a different way of sending.
+    auto weak = this->weakSelf();
+    bilibiliRequest(
+        QUrl(
+            u"https://api.live.bilibili.com/xlive/web-ucenter/v2/emoticon/GetEmoticons?platform=pc&room_id="_s +
+            QString::number(this->roomID_)))
+        .onSuccess([weak](const NetworkResult &result) {
+            auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+            const auto json = result.parseJson();
+            if (json["code"_L1].toInt() != 0)
+            {
+                return;
+            }
+            auto copy = std::make_shared<EmoteMap>(*self->emotes_);
+            bool added = false;
+            const auto packs = json["data"_L1]["data"_L1].toArray();
+            for (const auto &packValue : packs)
+            {
+                const auto pack = packValue.toObject();
+                for (const auto &value : pack["emoticons"_L1].toArray())
+                {
+                    const auto item = value.toObject();
+                    const auto code = item["emoji"_L1].toString();
+                    if (!code.startsWith(u'[') || !code.endsWith(u']') ||
+                        item["perm"_L1].toInt(1) != 1)
+                    {
+                        continue;
+                    }
+                    if (copy->contains(EmoteName{code}))
+                    {
+                        continue;
+                    }
+                    if (auto emote =
+                            bilibiliEmote(code, item["url"_L1].toString(), 24))
+                    {
+                        copy->emplace(EmoteName{code}, emote);
+                        added = true;
+                    }
+                }
+            }
+            if (added)
+            {
+                self->emotes_ = std::move(copy);
+                self->bilibiliEmotesChanged.invoke();
+            }
+        })
+        .execute();
+}
+
 void BilibiliChannel::start()
 {
     const auto generation = ++this->generation_;
@@ -896,6 +973,7 @@ void BilibiliChannel::start()
 
                 self->lastInfoRefresh_ = 0;
                 self->refreshStreamInfo();
+                self->loadEmoteList();
 
                 // The streamer's name for the tab
                 bilibiliRequest(
@@ -1413,6 +1491,7 @@ void BilibiliChannel::addDanmaku(const QJsonObject &command)
                 bilibiliEmote(it.key(), emote["url"_L1].toString(), 24))
         {
             emotes.insert(it.key(), found);
+            this->rememberEmote(it.key(), found);
         }
     }
 

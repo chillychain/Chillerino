@@ -181,6 +181,10 @@ private:
                               const QString &caption);
     /// Chillerino: finds a YouTube channel's banner on its page, then shows it
     void loadYouTubeBanner(const QString &channelID);
+    /// Chillerino: join date, subscribers, videos, views and country
+    void loadYouTubeAbout(const QString &channelID);
+    /// Chillerino: followers, likes, videos and join date from the profile
+    void loadTikTokProfile();
     void applyIvrUserProfile(const IvrUserProfile &profile);
     void updateIdentityStripVisibility();
     void refreshIdentityBadges();

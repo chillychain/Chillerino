@@ -149,6 +149,9 @@ struct Message {
     QString sharedChatSourceId;
     /// Chillerino: display name of the channel a raider came from
     QString raidSourceName;
+    /// Chillerino: how many days old the sender's account is, when it's new
+    /// enough to label (-1 otherwise)
+    int accountAgeDays = -1;
     /// Chillerino: Twitch bits message effect (IRC tag animation-id):
     /// "simmer" (Emote Party), "rainbow-eclipse" or "cosmic-abyss"
     QString messageEffect;

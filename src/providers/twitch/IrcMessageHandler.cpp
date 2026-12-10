@@ -1460,6 +1460,7 @@ void IrcMessageHandler::addMessage(Communi::IrcMessage *message,
     {
         chan->applyMonitoredStatus(msg);
         chan->applyRaiderStatus(msg);
+        chan->applyAccountAge(msg);
         const bool monitored = msg->flags.has(MessageFlag::MonitoredMessage);
         sink.applySimilarityFilters(msg);
 

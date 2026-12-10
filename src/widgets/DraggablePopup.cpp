@@ -195,16 +195,31 @@ QSize DraggablePopup::preferredSize(QSize fallback) const
 
 QWidget *DraggablePopup::takeContentForEmbedding()
 {
-    auto *content = this->getLayoutContainer();
-    if (content == this)
-    {
-        // No separate content widget without the custom window frame
-        return nullptr;
-    }
     if (this->embedded_)
     {
-        return content;
+        return this->embeddedContent_;
     }
+    QWidget *content = this->getLayoutContainer();
+    if (content == this)
+    {
+        // Without the custom window frame, the content is laid out on the
+        // popup itself: move its layout (and everything in it) to a new
+        // widget
+        auto *layout = this->layout();
+        if (layout == nullptr)
+        {
+            return nullptr;
+        }
+        content = new QWidget();
+        content->setLayout(layout);
+        // Keep the popup's look: its styles and background
+        content->setObjectName(this->objectName());
+        content->setStyleSheet(this->styleSheet());
+        content->setAttribute(Qt::WA_StyledBackground, true);
+        content->setAutoFillBackground(true);
+        content->setPalette(this->palette());
+    }
+    this->embeddedContent_ = content;
     this->embedded_ = true;
     this->closeAutomatically_ = false;
     this->windowDeactivateAction = WindowDeactivateAction::Nothing;
@@ -213,6 +228,13 @@ QWidget *DraggablePopup::takeContentForEmbedding()
     content->setMinimumSize(0, 0);
     content->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     return content;
+}
+
+QWidget *DraggablePopup::contentWidget()
+{
+    return this->embedded_ && this->embeddedContent_ != nullptr
+               ? this->embeddedContent_.data()
+               : this->getLayoutContainer();
 }
 
 bool DraggablePopup::isEmbedded() const

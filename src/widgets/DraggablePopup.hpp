@@ -9,6 +9,7 @@
 #include "widgets/BaseWindow.hpp"
 
 #include <QPoint>
+#include <QPointer>
 #include <QTimer>
 
 #include <memory>
@@ -29,6 +30,8 @@ public:
     /// running the content; delete it together with the panel.
     QWidget *takeContentForEmbedding();
     bool isEmbedded() const;
+    /// Where the content is: the popup, or the panel it was moved to
+    QWidget *contentWidget();
 
 protected:
     enum class ResizeMode { Setting, Always };
@@ -75,6 +78,7 @@ private:
 
     bool isMoving_ = false;
     bool embedded_ = false;
+    QPointer<QWidget> embeddedContent_;
 
     bool closeAutomatically_ = false;
 

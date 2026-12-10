@@ -260,6 +260,12 @@ public:
         "/appearance/messages/raiderLabelMinutes",
         15,
     };
+    /// Chillerino: label messages from accounts younger than this many days
+    /// (0 = off)
+    IntSetting newAccountLabelDays = {
+        "/appearance/messages/newAccountLabelDays",
+        7,
+    };
     BoolSetting animationsWhenFocused = {
         "/appearance/enableAnimationsWhenFocused", false};
     BoolSetting hideMessageTimestampsWhenLive = {

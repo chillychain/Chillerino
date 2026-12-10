@@ -5,13 +5,13 @@
 #include "widgets/dialogs/UserInfoPopup.hpp"
 
 #include "Application.hpp"
-#include "controllers/commands/builtin/twitch/LowTrust.hpp"
 #include "common/Channel.hpp"
 #include "common/Literals.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/commands/builtin/twitch/LowTrust.hpp"
 #include "controllers/commands/Command.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/highlights/HighlightBlacklistUser.hpp"
@@ -20,12 +20,12 @@
 #include "controllers/ignores/HiddenUserController.hpp"
 #include "controllers/userdata/UserDataController.hpp"
 #include "messages/Emote.hpp"
+#include "messages/Link.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
-#include "messages/Link.hpp"
-#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/chatterino/ChatterinoBadges.hpp"
@@ -34,7 +34,6 @@
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/IvrApi.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
-#include "providers/wydios/WydiosBadges.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChatServer.hpp"
@@ -50,13 +49,14 @@
 #include "providers/tiktok/TikTokEmotes.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/api/TwitchGql.hpp"
-#include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchNameHistory.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "providers/youtube/YouTubeAccount.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
 #include "providers/youtube/YouTubeMessageBuilder.hpp"
@@ -74,18 +74,18 @@
 #include "util/LayoutCreator.hpp"
 #include "util/PostToThread.hpp"
 #include "util/Twitch.hpp"
-#include "widgets/TooltipWidget.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/PixmapButton.hpp"
 #include "widgets/dialogs/EditUserNotesDialog.hpp"
 #include "widgets/dialogs/ModeratorCommentsView.hpp"
-#include "widgets/dialogs/UserLogsView.hpp"
 #include "widgets/dialogs/UserBadgesView.hpp"
+#include "widgets/dialogs/UserLogsView.hpp"
 #include "widgets/dialogs/UserRolesView.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/Line.hpp"
 #include "widgets/helper/LiveIndicator.hpp"
+#include "widgets/helper/RowWrapLayout.hpp"
 #include "widgets/helper/ScalingSpacerItem.hpp"
 #include "widgets/Label.hpp"
 #include "widgets/layout/FlowLayout.hpp"
@@ -93,34 +93,34 @@
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
 
 #include <IrcMessage>
-#include <climits>
-#include <QCache>
 #include <QBuffer>
-#include <QCryptographicHash>
-#include <QImageReader>
+#include <QCache>
 #include <QCheckBox>
 #include <QColor>
+#include <QCryptographicHash>
 #include <QDate>
 #include <QDesktopServices>
-#include <QJsonArray>
 #include <QDialog>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QFrame>
-#include <QHash>
-#include <QHBoxLayout>
-#include <QJsonDocument>
-#include <QRegularExpression>
-#include <QLabel>
 #include <QGridLayout>
 #include <QGuiApplication>
+#include <QHash>
+#include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QIcon>
+#include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLinearGradient>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
@@ -131,25 +131,26 @@
 #include <QPainterPath>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QShowEvent>
 #include <QStackedWidget>
+#include <QStringBuilder>
 #include <QSvgRenderer>
 #include <QTimer>
 #include <QTimeZone>
 #include <QToolTip>
 #include <QUrl>
 #include <QUrlQuery>
-#include <QShowEvent>
-#include <QStringBuilder>
 #include <QVBoxLayout>
 #include <QWidgetAction>
-#include <QLinearGradient>
 
-#include <tuple>
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <functional>
-#include <memory>
 #include <limits>
+#include <memory>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -199,6 +200,56 @@ QIcon externalLinkIcon(const QColor &color, int size, qreal dpr)
 }
 constexpr QStringView TEXT_FOLLOWERS = u"Followers: %1";
 constexpr QStringView TEXT_CREATED = u"Created: %1";
+
+/// Chillerino: "3 years, 2 months ago", "5 days ago", "today"
+QString accountAge(const QDateTime &created)
+{
+    if (!created.isValid())
+    {
+        return {};
+    }
+    const auto from = created.toUTC().date();
+    const auto to = QDateTime::currentDateTimeUtc().date();
+    const auto days = from.daysTo(to);
+    if (days < 1)
+    {
+        return QStringLiteral("today");
+    }
+    if (days < 31)
+    {
+        return days == 1 ? QStringLiteral("1 day ago")
+                         : QStringLiteral("%1 days ago").arg(days);
+    }
+    int months = (to.year() - from.year()) * 12 + to.month() - from.month();
+    if (to.day() < from.day())
+    {
+        --months;
+    }
+    months = std::max(months, 1);
+    const int years = months / 12;
+    const int rest = months % 12;
+    auto plural = [](int n, const char *word) {
+        return QStringLiteral("%1 %2%3").arg(n).arg(QLatin1String(word),
+                                                    n == 1 ? "" : "s");
+    };
+    if (years == 0)
+    {
+        return plural(months, "month") + QStringLiteral(" ago");
+    }
+    if (rest == 0 || years >= 10)
+    {
+        return plural(years, "year") + QStringLiteral(" ago");
+    }
+    return plural(years, "year") + QStringLiteral(", ") +
+           plural(rest, "month") + QStringLiteral(" ago");
+}
+
+/// "2024-03-01 (2 years ago)"
+QString createdWithAge(const QDateTime &created)
+{
+    return created.toLocalTime().date().toString(Qt::ISODate) +
+           QStringLiteral(" (") + accountAge(created) + QStringLiteral(")");
+}
 constexpr QStringView TEXT_TITLE = u"%1's Usercard - #%2";
 constexpr QStringView TEXT_USER_ID = u"ID: ";
 constexpr QStringView TEXT_UNAVAILABLE = u"(not available)";
@@ -2498,9 +2549,9 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     layout.emplace<Line>(false);
 
     // second line
-    auto user = layout.emplace<QHBoxLayout>().withoutMargin();
+    // Chillerino: at most 6 buttons per row; the rest go on a row underneath
+    auto user = layout.emplace<RowWrapLayout>(6).withoutMargin();
     {
-        user->addStretch(1);
         auto usercard = user.emplace<LabelButton>("Usercard", this)
                             .assign(&this->ui_.usercardLabel);
         auto comments = user.emplace<LabelButton>("Comments", this)
@@ -2549,6 +2600,9 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         lowTrustAction->setToolTip(
             "Monitor or restrict this user (Twitch \"Low Trust\")");
         lowTrustAction->hide();
+        auto shoutoutAction = user.emplace<LabelButton>("Shoutout", this);
+        shoutoutAction->setToolTip("Give this user's channel a shoutout");
+        shoutoutAction->hide();
         auto mod = user.emplace<PixmapButton>(this);
         mod->setPixmap(getResources().buttons.mod);
         mod->setScaleIndependentSize(30, 30);
@@ -2561,8 +2615,6 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         auto unvip = user.emplace<PixmapButton>(this);
         unvip->setPixmap(getResources().buttons.unvip);
         unvip->setScaleIndependentSize(30, 30);
-
-        user->addStretch(1);
 
         QObject::connect(usercard.getElement(), &Button::leftClicked,
                          this, [this] { this->openPlatformUsercard(); });
@@ -2627,6 +2679,14 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                              this->showLowTrustMenu();
                          });
 
+        QObject::connect(shoutoutAction.getElement(), &Button::leftClicked,
+                         this, [this] {
+                             QString value = "/shoutout " + this->userName_;
+                             value = getApp()->getCommands()->execCommand(
+                                 value, this->underlyingChannel_, false);
+                             this->underlyingChannel_->sendMessage(value);
+                         });
+
         QObject::connect(mod.getElement(), &Button::leftClicked, [this] {
             QString value = "/mod " + this->userName_;
             value = getApp()->getCommands()->execCommand(
@@ -2655,37 +2715,55 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         // userstate
         // We can safely ignore this signal connection since this is a private signal, and
         // we only connect once
-        std::ignore = this->userStateChanged_.connect([this, mod, unmod, vip,
-                                                       unvip]() mutable {
-            TwitchChannel *twitchChannel =
-                dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
+        std::ignore = this->userStateChanged_.connect(
+            [this, mod, unmod, vip, unvip, shoutoutAction]() mutable {
+                TwitchChannel *twitchChannel = dynamic_cast<TwitchChannel *>(
+                    this->underlyingChannel_.get());
 
-            bool visibilityModButtons = false;
+                bool visibilityModButtons = false;
 
-            if (!this->isYouTube_ && !this->isTikTokLike() && twitchChannel)
-            {
-                bool isMyself =
-                    QString::compare(getApp()
-                                         ->getAccounts()
-                                         ->twitch.getCurrent()
-                                         ->getUserName(),
-                                     this->userName_, Qt::CaseInsensitive) == 0;
+                if (!this->isYouTube_ && !this->isTikTokLike() && twitchChannel)
+                {
+                    bool isMyself = QString::compare(getApp()
+                                                         ->getAccounts()
+                                                         ->twitch.getCurrent()
+                                                         ->getUserName(),
+                                                     this->userName_,
+                                                     Qt::CaseInsensitive) == 0;
 
-                const bool canManageRoles =
-                    twitchChannel->isBroadcaster() ||
-                    (getSettings()->showLeadModRoleButtons &&
-                     twitchChannel->isLeadMod());
+                    const bool canManageRoles =
+                        twitchChannel->isBroadcaster() ||
+                        (getSettings()->showLeadModRoleButtons &&
+                         twitchChannel->isLeadMod());
 
-                visibilityModButtons =
-                    canManageRoles && !isMyself && !this->isBroadcaster_;
-            }
-            mod->setVisible(visibilityModButtons);
-            unmod->setVisible(visibilityModButtons);
-            vip->setVisible(visibilityModButtons);
-            unvip->setVisible(visibilityModButtons);
-            this->updateUserRolesContext();
-            this->refreshUsercardActionPlacements();
-        });
+                    visibilityModButtons =
+                        canManageRoles && !isMyself && !this->isBroadcaster_;
+                }
+                // Shoutouts: Twitch, for mods and the streamer, not for yourself
+                // or the channel's own streamer
+                {
+                    bool canShoutout = false;
+                    if (!this->isYouTube_ && !this->isTikTokLike() &&
+                        twitchChannel != nullptr &&
+                        twitchChannel->hasModRights() && !this->isBroadcaster_)
+                    {
+                        canShoutout =
+                            QString::compare(getApp()
+                                                 ->getAccounts()
+                                                 ->twitch.getCurrent()
+                                                 ->getUserName(),
+                                             this->userName_,
+                                             Qt::CaseInsensitive) != 0;
+                    }
+                    shoutoutAction->setVisible(canShoutout);
+                }
+                mod->setVisible(visibilityModButtons);
+                unmod->setVisible(visibilityModButtons);
+                vip->setVisible(visibilityModButtons);
+                unvip->setVisible(visibilityModButtons);
+                this->updateUserRolesContext();
+                this->refreshUsercardActionPlacements();
+            });
     }
 
     this->customActions_ = layout.emplace<BaseWidget>(this).getElement();
@@ -5091,9 +5169,8 @@ void UserInfoPopup::updateUserData()
         {
             auto createdAt =
                 QDateTime::fromString(user.createdAt, Qt::ISODateWithMs);
-            auto createdStr =
-                createdAt.toLocalTime().date().toString(Qt::ISODate);
-            this->ui_.createdDateLabel->setText(TEXT_CREATED.arg(createdStr));
+            this->ui_.createdDateLabel->setText(
+                TEXT_CREATED.arg(createdWithAge(createdAt)));
             this->ui_.createdDateLabel->setToolTip(
                 formatLongFriendlyDuration(createdAt,
                                            QDateTime::currentDateTimeUtc()) +
@@ -5824,9 +5901,8 @@ void UserInfoPopup::updateKickUserData()
             channel.user.username, self->underlyingChannel_->getName()));
         if (getSettings()->showUsercardCreatedDate)
         {
-            self->ui_.createdDateLabel->setText(TEXT_CREATED.arg(
-                channel.chatroom.createdAt.toLocalTime().date().toString(
-                    Qt::ISODate)));
+            self->ui_.createdDateLabel->setText(
+                TEXT_CREATED.arg(createdWithAge(channel.chatroom.createdAt)));
             self->ui_.createdDateLabel->setToolTip(
                 formatLongFriendlyDuration(channel.chatroom.createdAt,
                                            QDateTime::currentDateTimeUtc()) +
@@ -8201,6 +8277,7 @@ void UserInfoPopup::setYouTubeData(const MessagePtr &message,
     this->isBilibili_ = false;
     this->isKick_ = false;
     this->loadYouTubeBanner(selectedAuthor.channelId);
+    this->loadYouTubeAbout(selectedAuthor.channelId);
     this->identityUserColor_ = {};
     this->messageUserColor_ = {};
     this->apiUserColor_ = {};
@@ -8457,6 +8534,7 @@ void UserInfoPopup::setTikTokData(const TikTokAuthor &author,
     this->refreshLocalUserActions();
     this->userStateChanged_.invoke();
     this->applyPopupSize(this->sizeHint());
+    this->loadTikTokProfile();
 }
 
 void UserInfoPopup::setBilibiliData(const QString &key,
@@ -8563,6 +8641,271 @@ void UserInfoPopup::setBilibiliData(const QString &key,
     this->loadBilibiliProfile();
 }
 
+namespace {
+
+/// The first object under `key` anywhere in a JSON tree
+QJsonObject findJsonObject(const QJsonValue &value, const QString &key,
+                           int depth = 0)
+{
+    if (depth > 40)
+    {
+        return {};
+    }
+    if (value.isObject())
+    {
+        const auto object = value.toObject();
+        if (auto it = object.find(key); it != object.end() && it->isObject())
+        {
+            return it->toObject();
+        }
+        for (auto it = object.begin(); it != object.end(); ++it)
+        {
+            auto found = findJsonObject(it.value(), key, depth + 1);
+            if (!found.isEmpty())
+            {
+                return found;
+            }
+        }
+    }
+    else if (value.isArray())
+    {
+        for (const auto &item : value.toArray())
+        {
+            auto found = findJsonObject(item, key, depth + 1);
+            if (!found.isEmpty())
+            {
+                return found;
+            }
+        }
+    }
+    return {};
+}
+
+/// YouTube writes text as a plain string, {"content": ...} or
+/// {"simpleText": ...}
+QString youtubeText(const QJsonValue &value)
+{
+    if (value.isString())
+    {
+        return value.toString();
+    }
+    const auto object = value.toObject();
+    if (object.contains(u"content"_s))
+    {
+        return object.value(u"content"_s).toString();
+    }
+    if (object.contains(u"simpleText"_s))
+    {
+        return object.value(u"simpleText"_s).toString();
+    }
+    QString text;
+    for (const auto &run : object.value(u"runs"_s).toArray())
+    {
+        text += run.toObject().value(u"text"_s).toString();
+    }
+    return text;
+}
+
+}  // namespace
+
+void UserInfoPopup::loadYouTubeAbout(const QString &channelID)
+{
+    if (channelID.isEmpty())
+    {
+        return;
+    }
+    // The channel's About section, from YouTube's own website API
+    const QJsonObject payload{
+        {"context",
+         QJsonObject{
+             {"client",
+              QJsonObject{
+                  {"clientName", "WEB"},
+                  {"clientVersion", "2.20261201.01.00"},
+                  {"hl", "en"},
+                  {"gl", "US"},
+              }},
+         }},
+        {"browseId", channelID},
+        {"params", "EgVhYm91dPIGBAoCEgA="},
+    };
+    NetworkRequest(
+        QUrl(QStringLiteral(
+            "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")),
+        NetworkRequestType::Post)
+        .caller(this)
+        .timeout(15000)
+        .maximumResponseSize(16 * 1024 * 1024)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/126.0.0.0 Safari/537.36")
+        .header("Origin", "https://www.youtube.com")
+        .json(payload)
+        .onSuccess([self = QPointer(this),
+                    channelID](const NetworkResult &result) {
+            if (!self || !self->isYouTube_)
+            {
+                return;
+            }
+            const auto about = findJsonObject(QJsonValue(result.parseJson()),
+                                              u"aboutChannelViewModel"_s);
+            if (about.isEmpty())
+            {
+                return;
+            }
+            auto joined = youtubeText(about.value(u"joinedDateText"_s));
+            joined.remove(u"Joined"_s);
+            joined = joined.trimmed();
+            const auto date =
+                QLocale::c().toDate(joined, QStringLiteral("MMM d, yyyy"));
+            if (date.isValid())
+            {
+                const QDateTime created(date, QTime(12, 0), QTimeZone::utc());
+                self->ui_.createdDateLabel->setText(u"Joined: "_s +
+                                                    createdWithAge(created));
+                self->ui_.createdDateLabel->setVisible(true);
+            }
+            else if (!joined.isEmpty())
+            {
+                self->ui_.createdDateLabel->setText(u"Joined: "_s + joined);
+                self->ui_.createdDateLabel->setVisible(true);
+            }
+
+            const auto subscribers =
+                youtubeText(about.value(u"subscriberCountText"_s));
+            if (!subscribers.isEmpty())
+            {
+                self->ui_.followerCountLabel->setText(subscribers);
+                self->ui_.followerCountLabel->setVisible(true);
+            }
+            QStringList details;
+            for (const auto *key : {"videoCountText", "viewCountText"})
+            {
+                const auto text =
+                    youtubeText(about.value(QLatin1String(key))).trimmed();
+                if (!text.isEmpty())
+                {
+                    details << text;
+                }
+            }
+            const auto country = youtubeText(about.value(u"country"_s));
+            if (!country.isEmpty())
+            {
+                details << country;
+            }
+            if (!details.isEmpty())
+            {
+                self->ui_.chatterCountLabel->setText(details.join(u" · "_s));
+                self->ui_.chatterCountLabel->setVisible(true);
+            }
+            self->applyPopupSize(self->sizeHint());
+        })
+        .execute();
+}
+
+void UserInfoPopup::loadTikTokProfile()
+{
+    if (!this->isTikTok_ || this->platformHandle_.isEmpty())
+    {
+        return;
+    }
+    auto handle = this->platformHandle_;
+    if (handle.startsWith(u'@'))
+    {
+        handle = handle.mid(1);
+    }
+    NetworkRequest(QUrl(u"https://www.tiktok.com/@"_s + handle))
+        .caller(this)
+        .timeout(15000)
+        .maximumResponseSize(8 * 1024 * 1024)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/126.0.0.0 Safari/537.36")
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .onSuccess([self = QPointer(this),
+                    handle](const NetworkResult &result) {
+            if (!self || !self->isTikTok_)
+            {
+                return;
+            }
+            // The profile page carries its data as JSON in a script tag
+            const auto &html = result.getData();
+            const QByteArray marker = "__UNIVERSAL_DATA_FOR_REHYDRATION__";
+            auto at = html.indexOf(marker);
+            if (at < 0)
+            {
+                return;
+            }
+            at = html.indexOf('>', at);
+            const auto end = html.indexOf("</script>", at);
+            if (at < 0 || end < 0)
+            {
+                return;
+            }
+            const auto root =
+                QJsonDocument::fromJson(html.mid(at + 1, end - at - 1))
+                    .object();
+            const auto info = root.value(u"__DEFAULT_SCOPE__"_s)
+                                  .toObject()
+                                  .value(u"webapp.user-detail"_s)
+                                  .toObject()
+                                  .value(u"userInfo"_s)
+                                  .toObject();
+            if (info.isEmpty())
+            {
+                return;
+            }
+            const auto user = info.value(u"user"_s).toObject();
+            auto stats = info.value(u"stats"_s).toObject();
+            auto number = [&stats, &info](const QString &key) -> qint64 {
+                auto value = stats.value(key);
+                if (value.isUndefined())
+                {
+                    value = info.value(u"statsV2"_s).toObject().value(key);
+                }
+                return value.isString() ? value.toString().toLongLong()
+                                        : value.toVariant().toLongLong();
+            };
+
+            self->ui_.followerCountLabel->setText(TEXT_FOLLOWERS.arg(
+                localizeNumbers(number(u"followerCount"_s))));
+            self->ui_.followerCountLabel->setVisible(true);
+
+            QStringList details;
+            details << u"Following %1"_s.arg(
+                localizeNumbers(number(u"followingCount"_s)));
+            details << u"%1 likes"_s.arg(
+                localizeNumbers(number(u"heartCount"_s)));
+            details << u"%1 videos"_s.arg(
+                localizeNumbers(number(u"videoCount"_s)));
+            const auto region = user.value(u"region"_s).toString();
+            if (!region.isEmpty())
+            {
+                details << region;
+            }
+            self->ui_.chatterCountLabel->setText(details.join(u" · "_s));
+            self->ui_.chatterCountLabel->setVisible(true);
+
+            const auto createTime =
+                user.value(u"createTime"_s).toVariant().toLongLong();
+            if (createTime > 0)
+            {
+                self->ui_.createdDateLabel->setText(TEXT_CREATED.arg(
+                    createdWithAge(QDateTime::fromSecsSinceEpoch(createTime))));
+                self->ui_.createdDateLabel->setVisible(true);
+            }
+
+            const auto bio = user.value(u"signature"_s).toString().trimmed();
+            if (!bio.isEmpty() && self->ui_.bioLabel->text().isEmpty())
+            {
+                self->ui_.bioLabel->setText(bio);
+                self->ui_.bioLabel->setVisible(true);
+            }
+            self->applyPopupSize(self->sizeHint());
+        })
+        .execute();
+}
+
 void UserInfoPopup::loadBilibiliProfile()
 {
     if (!this->isBilibili_ || this->userId_.isEmpty())
@@ -8629,6 +8972,36 @@ void UserInfoPopup::loadBilibiliProfile()
                 TEXT_FOLLOWERS.arg(localizeNumbers(followers)));
             self->ui_.followerCountLabel->setVisible(
                 getSettings()->showUsercardFollowerCount);
+
+            // Chillerino: more about the account
+            {
+                QStringList details;
+                const auto following =
+                    card["attention"_L1].toVariant().toLongLong();
+                if (following > 0)
+                {
+                    details
+                        << u"Following %1"_s.arg(localizeNumbers(following));
+                }
+                const auto videos =
+                    data["archive_count"_L1].toVariant().toLongLong();
+                if (videos > 0)
+                {
+                    details << u"%1 videos"_s.arg(localizeNumbers(videos));
+                }
+                const auto likes = data["like_num"_L1].toVariant().toLongLong();
+                if (likes > 0)
+                {
+                    details << u"%1 likes"_s.arg(localizeNumbers(likes));
+                }
+                const auto sex = card["sex"_L1].toString();
+                if (sex == u"\u7537"_s || sex == u"\u5973"_s)
+                {
+                    details << (sex == u"\u7537"_s ? u"Male"_s : u"Female"_s);
+                }
+                self->ui_.chatterCountLabel->setText(details.join(u" · "_s));
+                self->ui_.chatterCountLabel->setVisible(!details.isEmpty());
+            }
 
             auto face = card["face"_L1].toString();
             if (face.startsWith(u"http://"_s))
