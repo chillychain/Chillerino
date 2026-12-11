@@ -320,13 +320,6 @@ private:
         return false;
     }
 
-    bool isSubscribed(const Subscription &subscription) const
-    {
-        return std::ranges::any_of(this->clients_, [&](const auto &c) {
-            return c.second->isSubscribed(subscription);
-        });
-    }
-
     Client *resolve(size_t id)
     {
         auto it = this->clients_.find(id);

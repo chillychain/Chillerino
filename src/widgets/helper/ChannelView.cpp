@@ -6793,12 +6793,8 @@ void ChannelView::mouseMoveEvent(QMouseEvent *event)
     const auto *emoteElement = dynamic_cast<const EmoteElement *>(element);
     const auto *layeredEmoteElement =
         dynamic_cast<const LayeredEmoteElement *>(element);
-    const auto *scalingImageElement =
-        dynamic_cast<const ScalingImageElement *>(element);
     bool isEmoteOrTwitchGif =
-        emoteElement != nullptr || layeredEmoteElement != nullptr ||
-        (scalingImageElement != nullptr &&
-         element->getFlags().has(MessageElementFlag::TwitchGif));
+        emoteElement != nullptr || layeredEmoteElement != nullptr;
 
     QString tooltip = hoverLayoutElement->getFragmentTooltip(relativePos);
     const bool isFragmentTooltip = !tooltip.isEmpty();

@@ -1111,7 +1111,6 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                     this->split_, &Split::openModViewInBrowser);
             }
         }
-    }
 
     menu->addAction(
         "Followed channels",

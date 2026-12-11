@@ -3166,7 +3166,7 @@ void SplitInput::addShortcuts()
          [this](const std::vector<QString> &) -> QString {
              if (this->replyTarget_ != nullptr)
              {
-                 this->setReply(nullptr);
+                 this->setReply(nullptr, {});
              }
              return {};
          }},
