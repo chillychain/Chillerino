@@ -3008,6 +3008,20 @@ HighlightAlert MessageBuilder::parseHighlights(Communi::TagsRef tags,
     }
 
     auto badges = parseBadgeTag(tags);
+    // From Chatterino2 (#7427): in shared chat, the author's mod and VIP
+    // badges from their own channel count for highlights too
+    if (this->message().flags.has(MessageFlag::SharedMessage))
+    {
+        for (auto &badge : parseBadgeTag(tags, "source-badges"))
+        {
+            if ((badge.key_ == u"moderator" || badge.key_ == u"vip" ||
+                 badge.key_ == u"lead_moderator") &&
+                std::ranges::find(badges, badge) == badges.end())
+            {
+                badges.push_back(std::move(badge));
+            }
+        }
+    }
     auto [highlighted, highlightResult] = getApp()->getHighlights()->check(
         args, badges, this->message().loginName, originalMessage,
         this->message().flags, this->message().platform, this->message().userID,
@@ -3727,6 +3741,20 @@ void MessageBuilder::appendTwitchBadges(Communi::TagsRef tags,
 
     auto badgeInfos = parseBadgeInfoTag(tags);
     appendBadges(this, badges, badgeInfos, twitchChannel);
+
+    // From Chatterino2 (#7427): in shared chat, the author's mod and VIP
+    // badges from their own channel count for filters too
+    if (const auto &source = this->message().sharedChatSourceBadges)
+    {
+        for (const auto &badge : *source)
+        {
+            if (std::ranges::find(this->message().twitchBadges, badge) ==
+                this->message().twitchBadges.end())
+            {
+                this->message().twitchBadges.push_back(badge);
+            }
+        }
+    }
 }
 
 void MessageBuilder::appendUsernameElement(const QString &login,
