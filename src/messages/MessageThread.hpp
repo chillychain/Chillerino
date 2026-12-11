@@ -29,6 +29,11 @@ public:
 
     void addToThread(const std::shared_ptr<const Message> &message);
     void addToThread(const std::weak_ptr<const Message> &message);
+    /// Chillerino: a reply was replaced in chat (to add a label, like
+    /// "Monitored"). The thread only keeps weak references, so without this
+    /// the reply would vanish from the thread.
+    void replaceInThread(const std::shared_ptr<const Message> &original,
+                         const std::shared_ptr<const Message> &replacement);
 
     size_t liveCount() const;
 

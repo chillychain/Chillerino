@@ -333,7 +333,8 @@ void PubSubClient::handleMessageResponse(const PubSubMessageMessage &message)
 
         this->manager_.raid.updated.invoke(payload);
     }
-    else if (message.topic.startsWith("hype-train-events-v1."))
+    else if (message.topic.startsWith("hype-train-events-v1.") ||
+             message.topic.startsWith("hype-train-events-v2."))
     {
         if (message.messageObject.empty())
         {

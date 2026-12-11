@@ -33,9 +33,9 @@
 #include "providers/ffz/FfzBadges.hpp"
 #include "providers/ffz/FfzEmotes.hpp"
 #include "providers/ffzap/FfzApBadges.hpp"
-#include "providers/jilchat/JilChatBadges.hpp"
-#include "providers/wydios/WydiosBadges.hpp"
 #include "providers/homies/HomiesBadges.hpp"
+#include "providers/jilchat/JilChatBadges.hpp"
+#include "providers/links/LinkInfo.hpp"
 #include "providers/links/LinkResolver.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/pronouns/Pronouns.hpp"
@@ -54,6 +54,7 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
 #include "providers/twitch/UserColor.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
@@ -72,12 +73,14 @@
 #include <QApplication>
 #include <QCache>
 #include <QColor>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QStringBuilder>
+#include <QTimer>
 #include <QTimeZone>
 
 #include <algorithm>
@@ -1402,6 +1405,30 @@ void MessageBuilder::addLink(const linkparser::Parsed &parsedLink,
     }
 
     getApp()->getLinkResolver()->resolve(el->linkInfo());
+
+    // Chillerino: once the link's title and picture arrive, lay chat out
+    // again so the preview under the message appears
+    if (getSettings()->inlineLinkPreviews)
+    {
+        QObject::connect(
+            el->linkInfo(), &LinkInfo::stateChanged,
+            QCoreApplication::instance(), [](LinkInfo::State state) {
+                if (state != LinkInfo::State::Resolved)
+                {
+                    return;
+                }
+                static bool scheduled = false;
+                if (scheduled)
+                {
+                    return;
+                }
+                scheduled = true;
+                QTimer::singleShot(150, [] {
+                    scheduled = false;
+                    getApp()->getWindows()->forceLayoutChannelViews();
+                });
+            });
+    }
 }
 
 bool MessageBuilder::isIgnored(const QString &originalMessage,

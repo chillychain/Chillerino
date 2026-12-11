@@ -107,6 +107,8 @@ private:
     void paintMessageEffect(QPainter &painter, const QRectF &rect) const;
     void updateBuffer(QPixmap *buffer, const MessagePaintContext &ctx);
     bool connectionMessageExpired(int delay) const;
+    /// Chillerino: picture and title of links, under the message
+    void addLinkPreviews(MessageLayoutContainer &container);
 
     QPixmap *ensureBuffer(QPainter &painter, qreal width, bool clear);
 

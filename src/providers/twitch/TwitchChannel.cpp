@@ -1123,14 +1123,19 @@ TwitchChannel::TwitchChannel(const QString &name, bool anonymous)
         });
 
     this->signalHolder_.managedConnect(
-        getApp()->getTwitchPubSub()->hypeTrain.updated,
-        [this](const auto &d) {
-            const auto expectedTopic =
-                QStringLiteral("hype-train-events-v1.%1").arg(this->roomId());
-            if (d["topic"].toString() != expectedTopic)
+        getApp()->getTwitchPubSub()->hypeTrain.updated, [this](const auto &d) {
+            const auto topic = d["topic"].toString();
+            const bool v2 =
+                topic ==
+                QStringLiteral("hype-train-events-v2.%1").arg(this->roomId());
+            if (!v2 && topic != QStringLiteral("hype-train-events-v1.%1")
+                                    .arg(this->roomId()))
             {
                 return;
             }
+            // Chillerino: the newer topic only adds what kind of train it
+            // is (handled in handleHypeTrainUpdate)
+            (void)v2;
 
             const auto payload = d;
             const auto weak = this->weak_from_this();
@@ -5420,6 +5425,157 @@ const std::optional<TwitchChannel::HypeTrainEvent> &TwitchChannel::hypeTrain()
     return this->hypeTrain_;
 }
 
+namespace {
+
+/// Chillerino: what kind of Hype Train this is, from whatever the payload
+/// calls it
+void readHypeTrainKind(const QJsonValue &value,
+                       TwitchChannel::HypeTrainEvent &train, int depth = 0)
+{
+    if (depth > 6)
+    {
+        return;
+    }
+    auto noteKind = [&train](const QString &raw) {
+        const auto text = raw.toLower();
+        if (text.contains(u"golden"))
+        {
+            train.kind = QStringLiteral("golden_kappa");
+        }
+        else if (text.contains(u"treasure"))
+        {
+            train.kind = QStringLiteral("treasure");
+        }
+        else if (text.contains(u"mythic"))
+        {
+            train.kind = QStringLiteral("mythic");
+        }
+        else if (text.contains(u"community"))
+        {
+            train.kind = QStringLiteral("community");
+        }
+        if (text.contains(u"shared"))
+        {
+            train.shared = true;
+        }
+    };
+    if (value.isObject())
+    {
+        const auto object = value.toObject();
+        for (auto it = object.begin(); it != object.end(); ++it)
+        {
+            const auto key = it.key().toLower();
+            const auto &child = it.value();
+            if (child.isBool() && child.toBool())
+            {
+                if (key.contains(u"golden"))
+                {
+                    train.kind = QStringLiteral("golden_kappa");
+                }
+                else if (key.contains(u"treasure"))
+                {
+                    train.kind = QStringLiteral("treasure");
+                }
+                else if (key.contains(u"mythic"))
+                {
+                    train.kind = QStringLiteral("mythic");
+                }
+                else if (key.contains(u"community"))
+                {
+                    train.kind = QStringLiteral("community");
+                }
+                else if (key.contains(u"shared"))
+                {
+                    train.shared = true;
+                }
+            }
+            else if (child.isString() &&
+                     (key == u"type" || key == u"kind" ||
+                      key.contains(u"train_type") ||
+                      key.contains(u"traintype") || key == u"variant"))
+            {
+                noteKind(child.toString());
+            }
+            else if (child.isArray() &&
+                     (key.contains(u"shared") || key.contains(u"participant")))
+            {
+                // Channels on a Shared Hype Train
+                for (const auto &entry : child.toArray())
+                {
+                    const auto participant = entry.toObject();
+                    QString name;
+                    for (const auto *nameKey :
+                         {"broadcaster_user_name", "broadcaster_display_name",
+                          "display_name", "displayName", "channel_display_name",
+                          "broadcaster_user_login", "login"})
+                    {
+                        name = participant.value(QLatin1String(nameKey))
+                                   .toString();
+                        if (!name.isEmpty())
+                        {
+                            break;
+                        }
+                    }
+                    if (!name.isEmpty() && !train.sharedWith.contains(name))
+                    {
+                        train.sharedWith.append(name);
+                    }
+                }
+                if (!child.toArray().isEmpty())
+                {
+                    train.shared = true;
+                }
+            }
+            else if (child.isObject() || child.isArray())
+            {
+                if (key != u"participations" && key != u"top_contributions")
+                {
+                    readHypeTrainKind(child, train, depth + 1);
+                }
+            }
+        }
+    }
+    else if (value.isArray())
+    {
+        for (const auto &entry : value.toArray())
+        {
+            readHypeTrainKind(entry, train, depth + 1);
+        }
+    }
+}
+
+}  // namespace
+
+QString TwitchChannel::HypeTrainEvent::title() const
+{
+    QString name;
+    if (this->kind == u"golden_kappa")
+    {
+        name = QStringLiteral("Golden Kappa Train");
+    }
+    else if (this->kind == u"treasure")
+    {
+        name = QStringLiteral("Treasure Train");
+    }
+    else if (this->kind == u"mythic")
+    {
+        name = QStringLiteral("Mythic Train");
+    }
+    else if (this->kind == u"community")
+    {
+        name = QStringLiteral("Community Train");
+    }
+    else
+    {
+        name = QStringLiteral("Hype Train");
+    }
+    if (this->shared)
+    {
+        name = QStringLiteral("Shared ") + name;
+    }
+    return name;
+}
+
 void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
 {
     assertInGuiThread();
@@ -5428,6 +5584,51 @@ void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
     const auto data = payload.value("data").toObject();
     const auto now = QDateTime::currentDateTimeUtc();
     const bool showMessages = getSettings()->showHypeTrainMessages;
+
+    // Chillerino: the v2 topic repeats the train's updates; only its kind
+    // (Golden Kappa, Treasure, Mythic, Community, Shared) is taken from it,
+    // so nothing is announced twice
+    if (payload.value("topic").toString().startsWith(u"hype-train-events-v2."))
+    {
+        HypeTrainEvent info;
+        readHypeTrainKind(QJsonValue(data), info);
+        if (info.kind.isEmpty() && !info.shared)
+        {
+            return;
+        }
+        if (!this->hypeTrain_)
+        {
+            // Kept for when the train's start arrives
+            this->pendingHypeTrainKind_ = info;
+            this->pendingHypeTrainKindAt_ = now;
+            return;
+        }
+        auto &train = *this->hypeTrain_;
+        const bool newKind = !info.kind.isEmpty() && train.kind != info.kind;
+        const bool newShared = info.shared && !train.shared;
+        if (!info.kind.isEmpty())
+        {
+            train.kind = info.kind;
+        }
+        train.shared = train.shared || info.shared;
+        for (const auto &name : info.sharedWith)
+        {
+            if (!train.sharedWith.contains(name))
+            {
+                train.sharedWith.append(name);
+            }
+        }
+        if ((newKind || newShared) && showMessages)
+        {
+            this->addSystemMessage(
+                train.sharedWith.isEmpty()
+                    ? QStringLiteral("This is a %1!").arg(train.title())
+                    : QStringLiteral("This is a %1 with %2!")
+                          .arg(train.title(), train.sharedWith.join(", ")));
+        }
+        this->hypeTrainChanged.invoke();
+        return;
+    }
 
     auto readProgress = [&](HypeTrainEvent &train) {
         const auto progress = data.value("progress").toObject();
@@ -5473,12 +5674,63 @@ void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
         train.id = data.value("id").toString();
         readProgress(train);
         readExpiry(train, "expires_at");
+        readHypeTrainKind(QJsonValue(data), train);
+        if (this->pendingHypeTrainKind_ &&
+            this->pendingHypeTrainKindAt_.secsTo(now) < 120)
+        {
+            if (train.kind.isEmpty())
+            {
+                train.kind = this->pendingHypeTrainKind_->kind;
+            }
+            train.shared = train.shared || this->pendingHypeTrainKind_->shared;
+            if (train.sharedWith.isEmpty())
+            {
+                train.sharedWith = this->pendingHypeTrainKind_->sharedWith;
+            }
+        }
+        this->pendingHypeTrainKind_.reset();
         this->hypeTrain_ = train;
         if (showMessages)
         {
-            this->addSystemMessage(
-                QStringLiteral("A hype train has started! Subs and bits "
-                               "help it reach the next level."));
+            QString text;
+            if (train.kind == u"golden_kappa")
+            {
+                text = QStringLiteral(
+                    "A Golden Kappa Train has started! Everyone who helps "
+                    "gets the Golden Kappa emote for 24 hours.");
+            }
+            else if (train.kind == u"treasure")
+            {
+                text = QStringLiteral(
+                    "A Treasure Train has started! Reach the goal to unlock "
+                    "a reward for the community.");
+            }
+            else if (train.kind == u"mythic")
+            {
+                text = QStringLiteral(
+                    "A Mythic Train has started! Help it reach level 2 to "
+                    "earn a golden emote for 24 hours.");
+            }
+            else if (train.kind == u"community")
+            {
+                text = QStringLiteral(
+                    "A Community Train has started! Rewards go to everyone "
+                    "in chat, even if you don't contribute.");
+            }
+            else
+            {
+                text = QStringLiteral("A hype train has started! Subs and "
+                                      "bits help it reach the next level.");
+            }
+            if (train.shared)
+            {
+                text = train.sharedWith.isEmpty()
+                           ? QStringLiteral("Shared: ") + text
+                           : QStringLiteral("Shared with %1: ")
+                                     .arg(train.sharedWith.join(", ")) +
+                                 text;
+            }
+            this->addSystemMessage(text);
         }
         this->hypeTrainChanged.invoke();
         return;
@@ -5491,6 +5743,7 @@ void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
         auto train = this->hypeTrain_.value_or(HypeTrainEvent{});
         train.expiresAt = {};
         readProgress(train);
+        readHypeTrainKind(QJsonValue(data), train);
         if (type == "hype-train-level-up")
         {
             readExpiry(train, "time_to_expire");
@@ -5504,7 +5757,10 @@ void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
             train.level > previousLevel && previousLevel > 0)
         {
             this->addSystemMessage(
-                QStringLiteral("The hype train reached level %1!")
+                QStringLiteral("The %1 reached level %2!")
+                    .arg(train.title().toLower().startsWith(u"hype")
+                             ? QStringLiteral("hype train")
+                             : train.title())
                     .arg(train.level));
         }
         this->hypeTrainChanged.invoke();
@@ -5517,21 +5773,23 @@ void TwitchChannel::handleHypeTrainUpdate(const QJsonObject &payload)
         {
             const auto reason = data.value("ending_reason").toString();
             const int level = this->hypeTrain_ ? this->hypeTrain_->level : 0;
+            const auto name = this->hypeTrain_ ? this->hypeTrain_->title()
+                                               : QStringLiteral("Hype Train");
             QString text;
             if (reason == "COMPLETED")
             {
                 text = level > 0
-                           ? QStringLiteral("The hype train finished at "
-                                            "level %1!")
+                           ? QStringLiteral("The %1 finished at level %2!")
+                                 .arg(name)
                                  .arg(level)
-                           : QStringLiteral("The hype train finished!");
+                           : QStringLiteral("The %1 finished!").arg(name);
             }
             else
             {
-                text = level > 0
-                           ? QStringLiteral("The hype train ended at level %1.")
-                                 .arg(level)
-                           : QStringLiteral("The hype train ended.");
+                text = level > 0 ? QStringLiteral("The %1 ended at level %2.")
+                                       .arg(name)
+                                       .arg(level)
+                                 : QStringLiteral("The %1 ended.").arg(name);
             }
             this->addSystemMessage(text);
         }

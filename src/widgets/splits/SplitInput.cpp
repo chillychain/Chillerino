@@ -3867,7 +3867,12 @@ void SplitInput::updateHypeTrainStatus()
         }
     }
 
-    QString text = QStringLiteral("Hype Train - Level %1").arg(train.level);
+    QString text =
+        QStringLiteral("%1 - Level %2").arg(train.title()).arg(train.level);
+    if (train.shared && !train.sharedWith.isEmpty())
+    {
+        text += QStringLiteral(" - with %1").arg(train.sharedWith.join(", "));
+    }
     int progress = 0;
     if (train.goal > 0)
     {
@@ -5863,6 +5868,12 @@ void SplitInput::updateChannel()
                     else if (auto *bilibili =
                                  dynamic_cast<BilibiliChannel *>(channel.get()))
                     {
+                        const auto stickers = bilibili->bilibiliStickers();
+                        if (auto it = stickers->find(name);
+                            it != stickers->end())
+                        {
+                            return it->second;
+                        }
                         map = bilibili->bilibiliEmotes();
                     }
                     if (map)

@@ -693,6 +693,13 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "Twitch web.")
         ->addTo(layout);
 
+    SettingWidget::checkbox("Show link previews under messages",
+                            s.inlineLinkPreviews)
+        ->setTooltip("Shows a link's picture and title under the message, "
+                     "without hovering over it. Uses the same link lookup as "
+                     "link tooltips. Applies to new messages.")
+        ->addTo(layout);
+
     SettingWidget::checkbox("Show emotes in the chat box while typing",
                             s.inputEmotePreviews)
         ->setTooltip("Emotes you type show as pictures, like FFZ's inline "

@@ -67,6 +67,8 @@ private:
     } ui_;
 
     std::unique_ptr<pajlada::Signals::ScopedConnection> messageConnection_;
+
+    std::unique_ptr<pajlada::Signals::ScopedConnection> replaceConnection_;
     pajlada::Signals::ScopedConnection currentUserConnection_;
     pajlada::Signals::ScopedConnection kickCurrentUserConnection_;
     boost::signals2::scoped_connection replySubscriptionSignal_;

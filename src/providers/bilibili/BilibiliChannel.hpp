@@ -67,6 +67,8 @@ public:
     /// Emoji that can be typed in this room: Bilibili's list when it can be
     /// loaded, plus any seen in chat
     std::shared_ptr<const EmoteMap> bilibiliEmotes() const;
+    /// Stickers (sent as a whole message), named by their sticker ID
+    std::shared_ptr<const EmoteMap> bilibiliStickers() const;
     pajlada::Signals::NoArgSignal streamDataChanged;
 
     struct StreamInfo {
@@ -112,6 +114,7 @@ private:
 
     QString displayName_;
     std::shared_ptr<const EmoteMap> emotes_ = std::make_shared<EmoteMap>();
+    std::shared_ptr<const EmoteMap> stickers_ = std::make_shared<EmoteMap>();
     qint64 roomID_ = 0;
     qint64 anchorUid_ = 0;
     bool live_ = false;

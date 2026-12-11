@@ -256,6 +256,9 @@ public:
         "/appearance/messages/showMessageEffects",
         true,
     };
+    /// Chillerino: a preview (picture and title) under messages with links
+    BoolSetting inlineLinkPreviews = {"/appearance/messages/inlineLinkPreviews",
+                                      false};
     /// Chillerino: show emotes as pictures in the chat box while typing
     BoolSetting inputEmotePreviews = {"/appearance/messages/inputEmotePreviews",
                                       true};

@@ -393,6 +393,11 @@ void ResizingTextEdit::keyPressEvent(QKeyEvent *event)
 
     if (doComplete)
     {
+        // Chillerino: Tab belongs to the chat box. Without this, the key went
+        // on to the window, which in some windows (the player, Mod View)
+        // moved the focus to the next button and ended the completion.
+        event->accept();
+
         // check if there is a completer
         if (!this->completer_)
         {

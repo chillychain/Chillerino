@@ -856,6 +856,11 @@ std::shared_ptr<const EmoteMap> BilibiliChannel::bilibiliEmotes() const
     return this->emotes_;
 }
 
+std::shared_ptr<const EmoteMap> BilibiliChannel::bilibiliStickers() const
+{
+    return this->stickers_;
+}
+
 void BilibiliChannel::rememberEmote(const QString &code, const EmotePtr &emote)
 {
     if (!emote || this->emotes_->contains(EmoteName{code}))
@@ -893,6 +898,7 @@ void BilibiliChannel::loadEmoteList()
                 return;
             }
             auto copy = std::make_shared<EmoteMap>(*self->emotes_);
+            auto stickers = std::make_shared<EmoteMap>(*self->stickers_);
             bool added = false;
             const auto packs = json["data"_L1]["data"_L1].toArray();
             for (const auto &packValue : packs)
@@ -902,9 +908,35 @@ void BilibiliChannel::loadEmoteList()
                 {
                     const auto item = value.toObject();
                     const auto code = item["emoji"_L1].toString();
-                    if (!code.startsWith(u'[') || !code.endsWith(u']') ||
-                        item["perm"_L1].toInt(1) != 1)
+                    if (item["perm"_L1].toInt(1) != 1)
                     {
+                        continue;
+                    }
+                    if (!code.startsWith(u'[') || !code.endsWith(u']'))
+                    {
+                        // A sticker: sent on its own by its ID
+                        const auto unique =
+                            item["emoticon_unique"_L1].toString();
+                        if (unique.isEmpty() ||
+                            stickers->contains(EmoteName{unique}))
+                        {
+                            continue;
+                        }
+                        const auto height =
+                            std::clamp(item["height"_L1].toInt(56), 28, 80);
+                        auto sticker = bilibiliEmote(
+                            unique, item["url"_L1].toString(), height);
+                        if (sticker)
+                        {
+                            // Show the sticker's own name on hover
+                            auto named = std::make_shared<Emote>(*sticker);
+                            named->tooltip =
+                                Tooltip{(code.isEmpty() ? unique : code)
+                                            .toHtmlEscaped() +
+                                        u"<br>Bilibili sticker"_s};
+                            stickers->emplace(EmoteName{unique}, named);
+                            added = true;
+                        }
                         continue;
                     }
                     if (copy->contains(EmoteName{code}))
@@ -922,6 +954,7 @@ void BilibiliChannel::loadEmoteList()
             if (added)
             {
                 self->emotes_ = std::move(copy);
+                self->stickers_ = std::move(stickers);
                 self->bilibiliEmotesChanged.invoke();
             }
         })
@@ -1717,6 +1750,11 @@ void BilibiliChannel::sendMessage(const QString &rawMessage)
     QUrlQuery form;
     form.addQueryItem(u"bubble"_s, u"0"_s);
     form.addQueryItem(u"msg"_s, message);
+    // Chillerino: a sticker picked from the emote menu is sent as a sticker
+    if (this->stickers_->contains(EmoteName{message}))
+    {
+        form.addQueryItem(u"dm_type"_s, u"1"_s);
+    }
     form.addQueryItem(u"color"_s, u"16777215"_s);
     form.addQueryItem(u"mode"_s, u"1"_s);
     form.addQueryItem(u"fontsize"_s, u"25"_s);

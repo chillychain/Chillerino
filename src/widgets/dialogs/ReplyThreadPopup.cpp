@@ -452,6 +452,37 @@ void ReplyThreadPopup::addMessagesFromThread()
                             message, MessageContext::Repost, overrideFlags);
                     }
                 }));
+    // Chillerino: replies that get a label later (Monitored, Raider, New
+    // account) are replaced in chat; show the new version here too
+    this->replaceConnection_ =
+        std::make_unique<pajlada::Signals::ScopedConnection>(
+            sourceChannel->messageReplaced.connect(
+                [this](size_t, const MessagePtr &previous,
+                       const MessagePtr &replacement) {
+                    if (replacement->replyThread != this->thread_ ||
+                        !this->virtualChannel_)
+                    {
+                        return;
+                    }
+                    auto copy = replacement->clone();
+                    copy->flags.set(MessageFlag::DoNotLog);
+                    MessagePtr shown;
+                    for (const auto &message :
+                         this->virtualChannel_->getMessageSnapshot())
+                    {
+                        if (message == previous ||
+                            (!previous->id.isEmpty() &&
+                             message->id == previous->id))
+                        {
+                            shown = message;
+                            break;
+                        }
+                    }
+                    if (shown)
+                    {
+                        this->virtualChannel_->replaceMessage(shown, copy);
+                    }
+                }));
 }
 
 void ReplyThreadPopup::updateInputUI()

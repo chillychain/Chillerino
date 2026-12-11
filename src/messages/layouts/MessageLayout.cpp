@@ -13,10 +13,12 @@
 #include "messages/MessageElement.hpp"
 #include "messages/Selection.hpp"
 #include "providers/colors/ColorProvider.hpp"
+#include "providers/links/LinkInfo.hpp"
 #include "providers/twitch/LiveUserCache.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
+#include "singletons/Theme.hpp"
 #include "singletons/ThemeCustomization.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/DebugCount.hpp"
@@ -26,6 +28,7 @@
 #include <QDebug>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTextDocumentFragment>
 #include <QtGlobal>
 #include <QThread>
 
@@ -501,6 +504,8 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
         element->addToContainer(container, ctx);
     }
 
+    this->addLinkPreviews(container);
+
     if (messageEffect)
     {
         container.breakLine();
@@ -531,6 +536,100 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
     if (container.isCollapsed())
     {
         this->flags.set(MessageLayoutFlag::Collapsed);
+    }
+}
+
+void MessageLayout::addLinkPreviews(MessageLayoutContainer &container)
+{
+    if (!getSettings()->inlineLinkPreviews ||
+        this->message_->flags.has(MessageFlag::Collapsed))
+    {
+        return;
+    }
+    const auto scale = container.getScale();
+    const auto *theme = getTheme();
+    int shown = 0;
+    for (const auto &element : this->message_->elements)
+    {
+        auto *link = dynamic_cast<LinkElement *>(element.get());
+        if (link == nullptr || shown >= 2)
+        {
+            continue;
+        }
+        auto *info = link->linkInfo();
+        if (!info->isResolved())
+        {
+            continue;
+        }
+
+        // The tooltip is HTML: keep the title and description lines
+        auto plain =
+            QTextDocumentFragment::fromHtml(info->tooltip()).toPlainText();
+        QStringList lines;
+        for (auto line : plain.split(u'\n'))
+        {
+            line = line.trimmed();
+            if (line.isEmpty() || line.startsWith(u"URL:"_s))
+            {
+                continue;
+            }
+            lines.append(line);
+            if (lines.size() >= 2)
+            {
+                break;
+            }
+        }
+        auto text = lines.join(u" \u2014 "_s);
+        if (text.size() > 160)
+        {
+            text = text.left(157) + u"..."_s;
+        }
+        auto thumbnail = info->hasThumbnail() ? info->thumbnail() : nullptr;
+        if (text.isEmpty() && !thumbnail)
+        {
+            continue;
+        }
+        ++shown;
+        container.breakLine();
+        container.addElement(new SpacerLayoutElement(QSizeF(1, 3.0 * scale)));
+        container.breakLine();
+
+        if (thumbnail)
+        {
+            // Starts loading if needed; the chat is laid out again once it
+            // has loaded
+            thumbnail->pixmapOrLoad();
+            auto size = thumbnail->size();
+            if (size.width() > 0 && size.height() > 0)
+            {
+                const qreal maxHeight = 72.0 * scale;
+                const qreal maxWidth = 128.0 * scale;
+                size = size.scaled(QSizeF(maxWidth, maxHeight),
+                                   Qt::KeepAspectRatio);
+                container.addElement(
+                    new ImageLayoutElement(*link, thumbnail, size));
+                container.addElement(
+                    new SpacerLayoutElement(QSizeF(6.0 * scale, 1)));
+            }
+        }
+
+        if (!text.isEmpty())
+        {
+            const auto style = FontStyle::ChatMediumSmall;
+            const auto metrics =
+                getApp()->getFonts()->getFontMetrics(style, scale);
+            const auto color = theme->messages.textColors.system;
+            for (auto word : text.split(u' ', Qt::SkipEmptyParts))
+            {
+                const QSizeF size(metrics.horizontalAdvance(word),
+                                  metrics.height());
+                auto *layout =
+                    new TextLayoutElement(*link, word, size, color, style,
+                                          MessageColor::System, scale);
+                layout->setTrailingSpace(true);
+                container.addElement(layout);
+            }
+        }
     }
 }
 

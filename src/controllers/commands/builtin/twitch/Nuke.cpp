@@ -4,8 +4,10 @@
 #include "common/Channel.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
+#include "controllers/emotes/EmoteController.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageFlag.hpp"
+#include "providers/emoji/Emojis.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
@@ -14,10 +16,10 @@
 #include "util/Helpers.hpp"
 
 #include <pajlada/signals/scoped-connection.hpp>
-
 #include <QDateTime>
 #include <QHash>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringBuilder>
 #include <QStringList>
@@ -424,11 +426,57 @@ bool looseMessageMatches(const QString &target, const QString &message)
     return true;
 }
 
+/// Chillerino: emotes and emoji. The loose match only looks at letters and
+/// numbers, so emoji (and emotes like ":)" or "D:") never matched. A word
+/// that's exactly the target (as typed, so emote names keep their case)
+/// matches, and emoji match anywhere in the message.
+bool emoteOrEmojiMatches(const QString &rawTarget, const QString &text)
+{
+    auto target = rawTarget.trimmed();
+    if (auto *app = tryGetApp())
+    {
+        // ":joy:" style emoji names
+        target = app->getEmotes()->getEmojis()->replaceShortCodes(target);
+    }
+    if (target.isEmpty())
+    {
+        return false;
+    }
+    const bool hasWordChars = std::ranges::any_of(target, [](QChar c) {
+        return c.isLetterOrNumber();
+    });
+    if (!target.contains(u' '))
+    {
+        const auto words = text.split(
+            QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+        if (words.contains(target))
+        {
+            return true;
+        }
+    }
+    if (!hasWordChars)
+    {
+        // Emoji or symbols: anywhere, ignoring the emoji style marker
+        auto clean = [](QString s) {
+            s.remove(QChar(0xFE0F));
+            return s;
+        };
+        return clean(text).contains(clean(target));
+    }
+    return false;
+}
+
 bool messageMatches(const ParseResult &plan, const MessagePtr &message)
 {
     if (message == nullptr)
     {
         return false;
+    }
+
+    if (!plan.exact &&
+        emoteOrEmojiMatches(plan.targetText, message->messageText))
+    {
+        return true;
     }
 
     if (plan.exact)

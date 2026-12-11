@@ -11,6 +11,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/MessageSimilarity.hpp"
+#include "messages/MessageThread.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Logging.hpp"
 #include "singletons/Settings.hpp"
@@ -394,6 +395,10 @@ void Channel::replaceMessage(const MessagePtr &message,
 
     if (index >= 0)
     {
+        if (replacement->replyThread)
+        {
+            replacement->replyThread->replaceInThread(message, replacement);
+        }
         this->messageReplaced.invoke((size_t)index, message, replacement);
     }
 }
@@ -411,6 +416,10 @@ void Channel::replaceMessage(size_t index, const MessagePtr &replacement)
     MessagePtr prev;
     if (this->messages_.replaceItem(index, replacement, &prev))
     {
+        if (replacement->replyThread && prev)
+        {
+            replacement->replyThread->replaceInThread(prev, replacement);
+        }
         this->messageReplaced.invoke(index, prev, replacement);
     }
 }
@@ -429,6 +438,10 @@ bool Channel::replaceMessage(size_t hint, const MessagePtr &message,
     auto index = this->messages_.replaceItem(hint, message, replacement);
     if (index >= 0)
     {
+        if (replacement->replyThread)
+        {
+            replacement->replyThread->replaceInThread(message, replacement);
+        }
         this->messageReplaced.invoke(static_cast<size_t>(index), message,
                                     replacement);
         return true;

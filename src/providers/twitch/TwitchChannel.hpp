@@ -273,6 +273,14 @@ public:
         /// Points across all levels
         qint64 total = 0;
         QDateTime expiresAt;
+        /// Chillerino: "golden_kappa", "treasure", "mythic", "community" or
+        /// empty for a regular train
+        QString kind;
+        /// Other channels taking part in a Shared Hype Train
+        QStringList sharedWith;
+        bool shared = false;
+        /// "Golden Kappa Train", "Shared Hype Train", "Hype Train", ...
+        QString title() const;
     };
 
     struct RaidEvent {
@@ -859,6 +867,8 @@ private:
     UniqueAccess<std::optional<ChatWarning>> activeChatWarning_;
     UniqueAccess<std::optional<RaidEvent>> activeRaid_;
     std::optional<HypeTrainEvent> hypeTrain_;
+    std::optional<HypeTrainEvent> pendingHypeTrainKind_;
+    QDateTime pendingHypeTrainKindAt_;
     QString locallyClearedRaidId_;
     QDateTime locallyClearedRaidAt_;
     std::uint64_t chatWarningStateRevision_ = 0;

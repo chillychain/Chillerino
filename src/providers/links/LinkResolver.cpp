@@ -216,7 +216,7 @@ void LinkResolver::resolve(LinkInfo *info)
         return;
     }
 
-    if (!getSettings()->linkInfoTooltip)
+    if (!getSettings()->linkInfoTooltip && !getSettings()->inlineLinkPreviews)
     {
         return;
     }

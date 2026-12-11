@@ -1161,6 +1161,12 @@ void EmotePopup::populateChannelEmotes()
         {
             addEmotes(*channelChannel, *emotes, "Bilibili");
         }
+        const auto stickers = this->bilibiliChannel_->bilibiliStickers();
+        if (!stickers->empty())
+        {
+            addEmotes(*channelChannel, *stickers,
+                      "Bilibili stickers (sent on their own)");
+        }
         else
         {
             channelChannel->addSystemMessage(
@@ -1538,6 +1544,12 @@ void EmotePopup::filterEmotes(const QString &searchText)
         {
             addEmotes(*searchChannel, std::move(emotes), "Bilibili");
         }
+        auto stickers = filterEmoteMap(
+            searchWord, tags, *this->bilibiliChannel_->bilibiliStickers());
+        if (!stickers.empty())
+        {
+            addEmotes(*searchChannel, std::move(stickers), "Bilibili stickers");
+        }
     }
     else if (this->youtubeChannel_)
     {
@@ -1591,7 +1603,13 @@ std::optional<EmotePtr> EmotePopup::findEmote(const EmoteName &name)
     }
     if (this->bilibiliChannel_)
     {
-        return findEmoteByName(name, *this->bilibiliChannel_->bilibiliEmotes());
+        if (auto emote = findEmoteByName(
+                name, *this->bilibiliChannel_->bilibiliEmotes()))
+        {
+            return emote;
+        }
+        return findEmoteByName(name,
+                               *this->bilibiliChannel_->bilibiliStickers());
     }
     if (this->youtubeChannel_)
     {
