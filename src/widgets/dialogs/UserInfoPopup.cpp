@@ -93,6 +93,7 @@
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/splits/SplitInput.hpp"
 #include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
 
@@ -2600,6 +2601,10 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         lowTrustAction->setToolTip(
             "Monitor or restrict this user (Twitch \"Low Trust\")");
         lowTrustAction->hide();
+        // From Chatterino2 (#7325)
+        auto whisperAction = user.emplace<LabelButton>("Whisper", this);
+        whisperAction->setToolTip("Start a whisper to this user");
+        whisperAction->hide();
         auto shoutoutAction = user.emplace<LabelButton>("Shoutout", this);
         shoutoutAction->setToolTip("Give this user's channel a shoutout");
         shoutoutAction->hide();
@@ -2679,6 +2684,17 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                              this->showLowTrustMenu();
                          });
 
+        QObject::connect(
+            whisperAction.getElement(), &Button::leftClicked, this, [this] {
+                if (this->userName_.isEmpty() || this->split_ == nullptr)
+                {
+                    return;
+                }
+                this->split_->getInput().setWhisperTarget(this->userName_);
+                this->split_->window()->activateWindow();
+                this->split_->getInput().focusEditor(Qt::MouseFocusReason);
+            });
+
         QObject::connect(shoutoutAction.getElement(), &Button::leftClicked,
                          this, [this] {
                              QString value = "/shoutout " + this->userName_;
@@ -2716,7 +2732,8 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         // We can safely ignore this signal connection since this is a private signal, and
         // we only connect once
         std::ignore = this->userStateChanged_.connect(
-            [this, mod, unmod, vip, unvip, shoutoutAction]() mutable {
+            [this, mod, unmod, vip, unvip, shoutoutAction,
+             whisperAction]() mutable {
                 TwitchChannel *twitchChannel = dynamic_cast<TwitchChannel *>(
                     this->underlyingChannel_.get());
 
@@ -2756,6 +2773,15 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                                              Qt::CaseInsensitive) != 0;
                     }
                     shoutoutAction->setVisible(canShoutout);
+                    // Whispers: Twitch users other than yourself
+                    auto current = getApp()->getAccounts()->twitch.getCurrent();
+                    whisperAction->setVisible(
+                        !this->isYouTube_ && !this->isKick_ &&
+                        !this->isTikTokLike() && !this->userName_.isEmpty() &&
+                        !current->isAnon() &&
+                        QString::compare(current->getUserName(),
+                                         this->userName_,
+                                         Qt::CaseInsensitive) != 0);
                 }
                 mod->setVisible(visibilityModButtons);
                 unmod->setVisible(visibilityModButtons);
