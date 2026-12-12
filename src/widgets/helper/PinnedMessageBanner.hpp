@@ -23,8 +23,11 @@ class PinnedMessageBanner : public BaseWidget
 public:
     explicit PinnedMessageBanner(Split *split, QWidget *parent = nullptr);
 
-    void setPinnedMessage(const std::optional<TwitchChannel::PinnedMessage> &pin,
-                          TwitchChannel *channel);
+    /// Twitch pins are built from the pin's fields. Other platforms pass the
+    /// pinned chat message they built, and their pins can only be dismissed
+    void setPinnedMessage(
+        const std::optional<TwitchChannel::PinnedMessage> &pin,
+        Channel *channel, const MessagePtr &prebuilt = {});
 
     bool hasPinnedMessage() const;
 
@@ -76,7 +79,7 @@ private:
 
     std::optional<QDateTime> endsAt_;
     std::optional<QDateTime> pinnedAt_;
-    TwitchChannel *twitchChannel_{};
+    Channel *pinChannel_{};
     QTimer *countdownTimer_{};
 
     std::vector<pajlada::Signals::ScopedConnection> managedConnections_;

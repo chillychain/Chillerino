@@ -37,6 +37,7 @@ class SplitOverlay;
 class SelectChannelDialog;
 class OverlayWindow;
 class TwitchChannel;
+struct BannerState;
 
 // Each ChatWidget consists of three sub-elements that handle their own part of
 // the chat widget: ChatWidgetHeader
@@ -200,6 +201,9 @@ private:
     void handleBannerDismissed();
     void updateBannerVisibility();
     void noteBannerStateChanged(TwitchChannel *channel, int bannerId);
+    void noteBannerStateChanged(const BannerState &state, int bannerId);
+    /// Chillerino: banners of Kick, YouTube and TikTok channels
+    void bindBannerSource(const std::shared_ptr<Channel> &channel);
     void clearBannerAttention();
     void runDeferredTwitchRefresh();
     void updateChannelConnections();
@@ -254,6 +258,8 @@ private:
     pajlada::Signals::SignalHolder channelSignalHolder_;
 
     pajlada::Signals::SignalHolder twitchFeatureSignalHolder_;
+    pajlada::Signals::SignalHolder bannerSourceSignalHolder_;
+    std::weak_ptr<Channel> bannerSourceChannel_;
     std::weak_ptr<TwitchChannel> twitchFeatureChannel_;
     pajlada::Signals::SignalHolder signalHolder_;
     QTimer *deferredTwitchRefreshTimer_{};

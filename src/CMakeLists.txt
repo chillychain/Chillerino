@@ -435,6 +435,8 @@ set(SOURCE_FILES
         messages/search/SubtierPredicate.cpp
         messages/search/SubtierPredicate.hpp
 
+        providers/BannerSource.cpp
+        providers/BannerSource.hpp
         providers/IvrApi.cpp
         providers/IvrApi.hpp
         providers/NetworkConfigurationProvider.cpp

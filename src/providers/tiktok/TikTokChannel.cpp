@@ -465,6 +465,54 @@ void TikTokChannel::receive(quint64 generation, tiktok::Batch batch)
             continue;
         }
 
+        // Chillerino: pins and polls go to the banners above chat
+        if (event.kind == TikTokEvent::Kind::Pin)
+        {
+            event.author = this->rememberAuthor(std::move(event.author));
+            TwitchChannel::PinnedMessage pin;
+            pin.pinId = u"tiktok:"_s + event.id;
+            pin.messageId = event.id;
+            pin.text = event.text;
+            pin.authorId = event.author.id;
+            pin.authorLogin = event.author.handle;
+            pin.authorName = event.author.displayName;
+            pin.pinnerName = event.pinOperator.displayName.isEmpty()
+                                 ? event.pinOperator.handle
+                                 : event.pinOperator.displayName;
+            pin.pinnerLogin = event.pinOperator.handle;
+            pin.pinnedAt = QDateTime::currentDateTimeUtc();
+            if (event.pinSeconds > 0)
+            {
+                pin.endsAt = pin.pinnedAt->addSecs(event.pinSeconds);
+            }
+            MessagePtr message = this->findMessageByID(event.id);
+            if (!message)
+            {
+                auto chat = event;
+                chat.kind = TikTokEvent::Kind::Chat;
+                message = makeTikTokMessage(this, chat).first;
+            }
+            this->setBannerPin(std::move(pin), std::move(message));
+            continue;
+        }
+        if (event.kind == TikTokEvent::Kind::Unpin)
+        {
+            const auto &pin = this->bannerState().pin;
+            if (event.id.isEmpty() || (pin && pin->messageId == event.id))
+            {
+                this->clearBannerPin();
+            }
+            continue;
+        }
+        if (event.kind == TikTokEvent::Kind::Poll)
+        {
+            if (event.poll)
+            {
+                this->showPoll(*event.poll);
+            }
+            continue;
+        }
+
         QString giftKey;
         if (event.kind == TikTokEvent::Kind::Gift && event.gift &&
             !event.gift->groupID.isEmpty() && !event.gift->id.isEmpty())
@@ -546,6 +594,76 @@ void TikTokChannel::receive(quint64 generation, tiktok::Batch batch)
     {
         this->streamDataChanged.invoke();
     }
+}
+
+void TikTokChannel::showPoll(const TikTokEvent::Poll &poll)
+{
+    const auto now = QDateTime::currentDateTimeUtc();
+    const auto &current = this->bannerState().poll;
+    // Vote updates often leave out the title, so keep what's known
+    TwitchChannel::PollEvent event;
+    const auto pollID =
+        poll.id.isEmpty() && current ? current->id : u"tiktok:"_s + poll.id;
+    const bool known = current && current->id == pollID;
+    event.id = pollID;
+    event.title = !poll.title.isEmpty() ? poll.title
+                  : known               ? current->title
+                                        : QString{};
+    event.createdByName = !poll.creatorName.isEmpty() ? poll.creatorName
+                          : known                     ? current->createdByName
+                                                      : QString{};
+    event.durationSeconds = poll.durationSeconds > 0
+                                ? int(poll.durationSeconds)
+                                : (known ? current->durationSeconds : 0);
+    event.createdAt = known ? current->createdAt : now;
+
+    if (poll.options.empty() && known)
+    {
+        event.choices = current->choices;
+        event.totalVotes = current->totalVotes;
+    }
+    int index = 0;
+    for (const auto &option : poll.options)
+    {
+        TwitchChannel::PollChoice choice;
+        choice.id = QString::number(index++);
+        choice.title = option.text;
+        choice.totalVotes = int(option.votes);
+        choice.freeVotes = choice.totalVotes;
+        event.totalVotes += choice.totalVotes;
+        event.choices.push_back(std::move(choice));
+    }
+    if (event.choices.empty())
+    {
+        return;
+    }
+
+    QDateTime hideAt;
+    if (poll.ended)
+    {
+        event.status = u"COMPLETED"_s;
+        hideAt = now.addSecs(30);
+    }
+    else
+    {
+        event.status = u"ACTIVE"_s;
+        if (poll.remainingSeconds >= 0)
+        {
+            event.endsAt = now.addSecs(poll.remainingSeconds);
+        }
+        else if (known && current->endsAt)
+        {
+            event.endsAt = current->endsAt;
+        }
+        else if (event.durationSeconds > 0)
+        {
+            event.endsAt = event.createdAt.addSecs(event.durationSeconds);
+        }
+        // In case the end never arrives
+        hideAt =
+            event.endsAt ? event.endsAt->addSecs(60) : now.addSecs(30 * 60);
+    }
+    this->setBannerPoll(std::move(event), hideAt);
 }
 
 void TikTokChannel::sendMessage(const QString &message)

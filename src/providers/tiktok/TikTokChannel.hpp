@@ -3,6 +3,7 @@
 #include "common/Channel.hpp"
 #include "common/ChannelChatters.hpp"
 #include "common/websockets/WebSocketPool.hpp"
+#include "providers/BannerSource.hpp"
 #include "providers/tiktok/TikTokProtocol.hpp"
 
 #include <QElapsedTimer>
@@ -15,7 +16,9 @@ namespace chatterino {
 class TikTokChatServer;
 class ChannelAvatarSource;
 
-class TikTokChannel : public Channel, public ChannelChatters
+class TikTokChannel : public Channel,
+                      public ChannelChatters,
+                      public BannerSource
 {
 public:
     TikTokChannel(QString handle, TikTokChatServer &server);
@@ -54,6 +57,8 @@ private:
     void closeSocket();
     void retry(const QString &error);
     void notice(const QString &text);
+    /// Chillerino: shows a poll in the banner above chat
+    void showPoll(const TikTokEvent::Poll &poll);
     TikTokAuthor rememberAuthor(TikTokAuthor author);
     void rememberEvent(const QString &key);
 

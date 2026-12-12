@@ -15,6 +15,7 @@
 #include "controllers/notifications/NotificationController.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
 #include "messages/Message.hpp"
+#include "providers/BannerSource.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
@@ -1090,24 +1091,55 @@ void Split::updateTwitchFeatureChannel()
         }
     }
 
-    if (preferred == current)
+    // Chillerino: Kick, YouTube and TikTok banners, when no Twitch channel
+    // has them
+    std::shared_ptr<Channel> source;
+    if (!preferred)
     {
-        return;
+        auto candidate = underlying;
+        if (const auto *multi =
+                dynamic_cast<const MultiChannel *>(underlying.get()))
+        {
+            const auto *active = multi->activeChannel();
+            candidate = active != nullptr ? active->channel : nullptr;
+        }
+        if (dynamic_cast<BannerSource *>(candidate.get()) != nullptr)
+        {
+            source = candidate;
+        }
+    }
+    const bool sourceChanged = source != this->bannerSourceChannel_.lock();
+
+    if (preferred != current)
+    {
+        const bool wasPriming = this->primingBannerState_;
+        this->primingBannerState_ = true;
+        if (this->deferredTwitchRefreshTimer_ != nullptr)
+        {
+            this->deferredTwitchRefreshTimer_->stop();
+        }
+        this->deferredTwitchRefreshRetries_ = 0;
+        this->deferredTwitchRefreshInteractive_ = false;
+        this->twitchFeatureSignalHolder_.clear();
+        this->twitchFeatureChannel_ = preferred;
+        this->clearTwitchFeatureState();
+        this->bindTwitchFeatureChannel(preferred);
+        this->primingBannerState_ = wasPriming;
     }
 
-    const bool wasPriming = this->primingBannerState_;
-    this->primingBannerState_ = true;
-    if (this->deferredTwitchRefreshTimer_ != nullptr)
+    if (sourceChanged)
     {
-        this->deferredTwitchRefreshTimer_->stop();
+        const bool wasPriming = this->primingBannerState_;
+        this->primingBannerState_ = true;
+        this->bannerSourceSignalHolder_.clear();
+        this->bannerSourceChannel_ = source;
+        if (!preferred)
+        {
+            this->clearTwitchFeatureState();
+        }
+        this->bindBannerSource(source);
+        this->primingBannerState_ = wasPriming;
     }
-    this->deferredTwitchRefreshRetries_ = 0;
-    this->deferredTwitchRefreshInteractive_ = false;
-    this->twitchFeatureSignalHolder_.clear();
-    this->twitchFeatureChannel_ = preferred;
-    this->clearTwitchFeatureState();
-    this->bindTwitchFeatureChannel(preferred);
-    this->primingBannerState_ = wasPriming;
 }
 
 void Split::updateChannelConnections()
@@ -2227,9 +2259,18 @@ void Split::noteBannerStateChanged(TwitchChannel *channel, int bannerId)
         return;
     }
 
-    const auto pin = *channel->accessPinnedMessage();
-    const auto prediction = *channel->accessPrediction();
-    const auto poll = *channel->accessPoll();
+    BannerState state;
+    state.pin = *channel->accessPinnedMessage();
+    state.prediction = *channel->accessPrediction();
+    state.poll = *channel->accessPoll();
+    this->noteBannerStateChanged(state, bannerId);
+}
+
+void Split::noteBannerStateChanged(const BannerState &state, int bannerId)
+{
+    const auto &pin = state.pin;
+    const auto &prediction = state.prediction;
+    const auto &poll = state.poll;
 
     const auto newPinKey = pinBannerKey(pin);
     const auto newPredictionKey = predictionBannerKey(prediction);
@@ -2326,6 +2367,96 @@ void Split::noteBannerStateChanged(TwitchChannel *channel, int bannerId)
             this->updateBannerVisibility();
         }
     });
+}
+
+void Split::bindBannerSource(const std::shared_ptr<Channel> &channel)
+{
+    auto *source = dynamic_cast<BannerSource *>(channel.get());
+    if (source == nullptr)
+    {
+        return;
+    }
+
+    const std::weak_ptr<Channel> weak = channel;
+    auto update = [this, weak] {
+        const auto channel = weak.lock();
+        if (!channel || channel != this->bannerSourceChannel_.lock())
+        {
+            return;
+        }
+        auto *source = dynamic_cast<BannerSource *>(channel.get());
+        if (source == nullptr)
+        {
+            return;
+        }
+        const auto &state = source->bannerState();
+
+        // Which banner changed, so stacked banners can bring it forward
+        const auto pinKey = pinBannerKey(state.pin);
+        const auto predictionKey = predictionBannerKey(state.prediction);
+        const auto pollKey = pollBannerKey(state.poll);
+        int changed = -1;
+        if (predictionKey != this->lastPredictionBannerKey_)
+        {
+            changed = 1;
+        }
+        else if (pollKey != this->lastPollBannerKey_)
+        {
+            changed = 2;
+        }
+        else if (pinKey != this->lastPinBannerKey_)
+        {
+            changed = 0;
+        }
+        if (changed >= 0)
+        {
+            this->noteBannerStateChanged(state, changed);
+        }
+
+        if (getSettings()->enablePinnedMessages && state.pin)
+        {
+            this->ensurePinnedBanner()->setPinnedMessage(
+                state.pin, channel.get(), state.pinMessage);
+        }
+        else if (this->pinnedBanner_ != nullptr)
+        {
+            this->pinnedBanner_->setPinnedMessage(std::nullopt, nullptr);
+        }
+
+        if (getSettings()->enablePredictions && state.prediction)
+        {
+            this->ensurePredictionBanner()->setPrediction(state.prediction,
+                                                          channel.get());
+        }
+        else if (this->predictionBanner_ != nullptr)
+        {
+            this->predictionBanner_->setPrediction(std::nullopt, nullptr);
+        }
+
+        if (getSettings()->enablePolls && state.poll)
+        {
+            this->ensurePollBanner()->setPoll(state.poll, channel.get());
+        }
+        else if (this->pollBanner_ != nullptr)
+        {
+            this->pollBanner_->setPoll(std::nullopt, nullptr);
+        }
+        this->updateBannerVisibility();
+    };
+
+    this->bannerSourceSignalHolder_.managedConnect(source->bannerStateChanged,
+                                                   update);
+    for (auto *setting :
+         {&getSettings()->enablePinnedMessages,
+          &getSettings()->enablePredictions, &getSettings()->enablePolls})
+    {
+        setting->connect(
+            [update](const bool &, auto) {
+                update();
+            },
+            this->bannerSourceSignalHolder_, false);
+    }
+    update();
 }
 
 void Split::updateBannerVisibility()

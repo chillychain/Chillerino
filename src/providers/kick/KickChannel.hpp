@@ -3,13 +3,14 @@
 #include "common/Atomic.hpp"
 #include "common/Channel.hpp"
 #include "common/ChannelChatters.hpp"
+#include "providers/BannerSource.hpp"
 
 #include <pajlada/signals/signal.hpp>
 
 #include <chrono>
 #include <map>
-#include <span>
 #include <queue>
+#include <span>
 #include <unordered_map>
 
 namespace chatterino {
@@ -33,7 +34,7 @@ struct EmoteName;
 struct KickChannelInfo;
 struct KickPrivateChannelSubBadge;
 
-class KickChannel : public Channel, public ChannelChatters
+class KickChannel : public Channel, public ChannelChatters, public BannerSource
 {
 public:
     struct UserInit {

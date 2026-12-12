@@ -86,8 +86,8 @@ namespace {
         return current.has_value() && std::abs(*current - value) < 0.0001F;
     }
 
-    MessagePtrMut makePinnedMessageFallback(const TwitchChannel::PinnedMessage &pin,
-                                            TwitchChannel *channel)
+    MessagePtrMut makePinnedMessageFallback(
+        const TwitchChannel::PinnedMessage &pin, Channel *channel)
     {
         const auto login = pin.authorLogin;
         const auto displayName =
@@ -132,7 +132,7 @@ namespace {
         return builder.release();
     }
 
-    MessagePtrMut makeHiddenPinnedMessagePlaceholder(TwitchChannel *channel)
+    MessagePtrMut makeHiddenPinnedMessagePlaceholder(Channel *channel)
     {
         static const auto text = QStringLiteral(
             "This pinned message is hidden by your ignore settings.");
@@ -501,8 +501,8 @@ void PinnedMessageBanner::setToggleButtonVisible(bool visible)
 }
 
 void PinnedMessageBanner::setPinnedMessage(
-    const std::optional<TwitchChannel::PinnedMessage> &pin,
-    TwitchChannel *channel)
+    const std::optional<TwitchChannel::PinnedMessage> &pin, Channel *channel,
+    const MessagePtr &prebuilt)
 {
     if (!pin || !channel)
     {
@@ -512,7 +512,7 @@ void PinnedMessageBanner::setPinnedMessage(
         this->endsAt_ = std::nullopt;
         this->pinnedAt_.reset();
         this->countdownTimer_->stop();
-        this->twitchChannel_ = nullptr;
+        this->pinChannel_ = nullptr;
         this->channel_->clearMessages();
         this->messageView_->setSourceChannel({});
         this->icon_->disconnect();
@@ -524,9 +524,11 @@ void PinnedMessageBanner::setPinnedMessage(
     }
 
     const auto identity = pinIdentity(*pin);
-    const bool samePin = this->twitchChannel_ == channel &&
-                         this->currentPinIdentity_ == identity;
-    this->twitchChannel_ = channel;
+    const bool samePin =
+        this->pinChannel_ == channel && this->currentPinIdentity_ == identity;
+    this->pinChannel_ = channel;
+    // Chillerino: Kick, YouTube and TikTok pins can only be dismissed here
+    auto *twitch = dynamic_cast<TwitchChannel *>(channel);
     if (this->split_ != nullptr)
     {
         this->messageView_->setSourceChannel(this->split_->getChannel());
@@ -592,8 +594,13 @@ void PinnedMessageBanner::setPinnedMessage(
     {
         message = originalMessage->clone();
     }
-    else
+    else if (prebuilt)
     {
+        message = prebuilt->clone();
+    }
+    else if (twitch != nullptr)
+    {
+        auto *channel = twitch;
         QString author = pin->authorLogin.isEmpty() ? "Unknown" : pin->authorLogin;
 
         QStringList tags;
@@ -684,10 +691,11 @@ void PinnedMessageBanner::setPinnedMessage(
 
     this->updateScaling();
 
-    const bool hasModRights = channel->canManagePinnedMessages();
+    const bool hasModRights =
+        twitch != nullptr && twitch->canManagePinnedMessages();
     auto currentChannel = [this, weak = channel->weak_from_this(), identity] {
         auto shared = std::dynamic_pointer_cast<TwitchChannel>(weak.lock());
-        if (!shared || !this->hasPin_ || this->twitchChannel_ != shared.get() ||
+        if (!shared || !this->hasPin_ || this->pinChannel_ != shared.get() ||
             this->currentPinIdentity_ != identity)
         {
             return std::shared_ptr<TwitchChannel>{};
@@ -702,27 +710,29 @@ void PinnedMessageBanner::setPinnedMessage(
 
     this->unpinButton_->disconnect();
     this->unpinButton_->setVisible(true);
-    this->connect(this->unpinButton_, &Button::leftClicked,
-                  [this, currentChannel, identity]() {
-                      const auto channel = currentChannel();
-                      if (!channel)
-                      {
-                          return;
-                      }
-                      int action = getSettings()->pinCloseButtonAction;
-                      if (action == 1 && channel->canManagePinnedMessages())
-                      {
-                          channel->unpinMessage();
-                      }
-                      else
-                      {
-                          this->dismissedPinIdentity_ = identity;
-                          this->hasPin_ = false;
-                          this->countdownTimer_->stop();
-                          this->hide();
-                          this->dismissed.invoke();
-                      }
-                  });
+    this->connect(
+        this->unpinButton_, &Button::leftClicked,
+        [this, currentChannel, identity, isTwitch = twitch != nullptr]() {
+            const auto channel = currentChannel();
+            if (!channel && (isTwitch || !this->hasPin_ ||
+                             this->currentPinIdentity_ != identity))
+            {
+                return;
+            }
+            int action = getSettings()->pinCloseButtonAction;
+            if (action == 1 && channel && channel->canManagePinnedMessages())
+            {
+                channel->unpinMessage();
+            }
+            else
+            {
+                this->dismissedPinIdentity_ = identity;
+                this->hasPin_ = false;
+                this->countdownTimer_->stop();
+                this->hide();
+                this->dismissed.invoke();
+            }
+        });
     this->unpinButton_->setToolTip(
         (getSettings()->pinCloseButtonAction == 1 && hasModRights)
             ? "Unpin message" : "Dismiss");

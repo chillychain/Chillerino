@@ -25,7 +25,7 @@ public:
     explicit PollBanner(Split *split, QWidget *parent = nullptr);
 
     void setPoll(const std::optional<TwitchChannel::PollEvent> &poll,
-                 TwitchChannel *channel);
+                 Channel *channel);
     bool hasPoll() const;
     void setToggleButtonVisible(bool visible);
 
@@ -65,7 +65,7 @@ private:
     int titleFontSize_{13};
     int summaryFontSize_{11};
 
-    TwitchChannel *twitchChannel_{};
+    Channel *bannerChannel_{};
     std::optional<TwitchChannel::PollEvent> poll_;
     QDateTime pollSnapshotAt_;
     QTimer *updateTimer_{};

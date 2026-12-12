@@ -17,11 +17,13 @@
 #include "singletons/WindowManager.hpp"
 
 #include <pajlada/signals/scoped-connection.hpp>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QUuid>
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 
 namespace chatterino {
@@ -488,6 +490,7 @@ bool YouTubeChannel::prepareBannerEvent(YouTubeMessage &source)
 
         case YouTubeMessageKind::Pinned:
             this->pinnedBannerIDs_.insert(source.id);
+            this->showPinBanner(source);
             return settings->youtubeShowPinnedMessages.getValue();
 
         case YouTubeMessageKind::Poll:
@@ -499,12 +502,15 @@ bool YouTubeChannel::prepareBannerEvent(YouTubeMessage &source)
                 .id = source.id,
                 .poll = *source.poll,
             };
+            this->showPollBanner(source.id, *source.poll, false);
             return settings->youtubeShowPolls.getValue();
 
         case YouTubeMessageKind::PollUpdate:
             if (this->activePoll_ && source.poll)
             {
                 this->activePoll_->poll = *source.poll;
+                this->showPollBanner(this->activePoll_->id,
+                                     this->activePoll_->poll, false);
             }
             return false;
 
@@ -514,12 +520,18 @@ bool YouTubeChannel::prepareBannerEvent(YouTubeMessage &source)
             source.id = u"closed:"_s + targetID;
             if (this->activePoll_ && this->activePoll_->id == targetID)
             {
+                this->showPollBanner(targetID, this->activePoll_->poll, true);
                 source.poll = std::move(this->activePoll_->poll);
                 this->activePoll_.reset();
                 return settings->youtubeShowPolls.getValue();
             }
             if (this->pinnedBannerIDs_.erase(targetID) > 0)
             {
+                const auto &pin = this->bannerState().pin;
+                if (pin && pin->pinId == targetID)
+                {
+                    this->clearBannerPin();
+                }
                 source.eventText = u"The pinned message was removed."_s;
                 return settings->youtubeShowPinnedMessages.getValue();
             }
@@ -529,6 +541,104 @@ bool YouTubeChannel::prepareBannerEvent(YouTubeMessage &source)
         default:
             return true;
     }
+}
+
+void YouTubeChannel::showPinBanner(const YouTubeMessage &source)
+{
+    TwitchChannel::PinnedMessage pin;
+    pin.pinId = source.id;
+    pin.messageId = source.targetMessageID;
+    pin.text = source.text;
+    pin.authorId = source.author.channelId;
+    pin.authorName = source.author.displayName;
+    pin.authorLogin = source.author.displayName;
+    pin.pinnedAt = QDateTime::currentDateTimeUtc();
+    // The header reads like "Pinned by <name>"
+    auto pinner = source.eventText.trimmed();
+    static const QRegularExpression pinnedBy(
+        u"^pinned by\\s+"_s, QRegularExpression::CaseInsensitiveOption);
+    pinner.remove(pinnedBy);
+    pinner.remove(u'@');
+    pin.pinnerName = pinner;
+
+    // The pinned chat line itself, built like any other chat message
+    auto copy = source;
+    copy.kind = YouTubeMessageKind::Text;
+    if (!source.targetMessageID.isEmpty())
+    {
+        copy.id = source.targetMessageID;
+    }
+    copy.eventText.clear();
+    MessagePtr message = this->findMessageByID(copy.id);
+    if (!message)
+    {
+        message = YouTubeMessageBuilder::makeMessage(this, copy).first;
+    }
+    this->setBannerPin(std::move(pin), std::move(message));
+}
+
+void YouTubeChannel::showPollBanner(const QString &id, const YouTubePoll &poll,
+                                    bool ended)
+{
+    TwitchChannel::PollEvent event;
+    event.id = u"youtube:"_s + id;
+    event.title = poll.question;
+    event.status = ended ? u"COMPLETED"_s : u"ACTIVE"_s;
+
+    // The metadata reads like "Channel name • 12 votes"
+    const auto parts = poll.metadata.split(u'•');
+    if (parts.size() > 1)
+    {
+        event.createdByName = parts.front().trimmed();
+    }
+    static const QRegularExpression votesPattern(u"([\\d,.\\s]+)\\s*votes?"_s);
+    int totalVotes = -1;
+    if (auto match = votesPattern.match(poll.metadata); match.hasMatch())
+    {
+        auto digits = match.captured(1);
+        digits.remove(QRegularExpression(u"[^\\d]"_s));
+        bool ok = false;
+        const auto parsed = digits.toInt(&ok);
+        if (ok)
+        {
+            totalVotes = parsed;
+        }
+    }
+
+    const auto &current = this->bannerState().poll;
+    event.createdAt = current && current->id == event.id
+                          ? current->createdAt
+                          : QDateTime::currentDateTimeUtc();
+
+    // YouTube only gives percentages, so the votes are worked out from them
+    int index = 0;
+    int sum = 0;
+    for (const auto &choice : poll.choices)
+    {
+        TwitchChannel::PollChoice parsed;
+        parsed.id = QString::number(index++);
+        parsed.title = choice.text;
+        auto percentText = choice.percentage;
+        percentText.remove(u'%');
+        const auto percent = percentText.trimmed().toDouble();
+        parsed.totalVotes =
+            totalVotes >= 0
+                ? static_cast<int>(std::lround(percent * totalVotes / 100.0))
+                : static_cast<int>(std::lround(percent));
+        parsed.freeVotes = parsed.totalVotes;
+        sum += parsed.totalVotes;
+        event.choices.push_back(std::move(parsed));
+    }
+    event.totalVotes = totalVotes >= 0 ? std::max(totalVotes, sum) : sum;
+    if (event.choices.empty())
+    {
+        return;
+    }
+
+    // An ended poll shows its results for a little while
+    this->setBannerPoll(
+        std::move(event),
+        ended ? QDateTime::currentDateTimeUtc().addSecs(30) : QDateTime{});
 }
 
 std::optional<qint64> YouTubeChannel::viewerCount() const
@@ -627,6 +737,8 @@ void YouTubeChannel::applyResolved(const YouTubeResolvedChannel &resolved)
         this->pendingModerationEchoes_.clear();
         this->pinnedBannerIDs_.clear();
         this->activePoll_.reset();
+        this->clearBannerPin();
+        this->clearBannerPoll();
     }
     if (oldVideoID != resolved.videoID)
     {

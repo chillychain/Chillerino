@@ -67,7 +67,13 @@ struct TikTokEvent {
         Viewers,
         Control,
         Delete,
-        AccessDenied
+        AccessDenied,
+        /// Chillerino: a chat message was pinned (author, text and emotes
+        /// are the pinned message's, id is its ID)
+        Pin,
+        Unpin,
+        /// A poll started, got votes or ended
+        Poll,
     };
     Kind kind = Kind::Chat;
     QString id;
@@ -81,6 +87,26 @@ struct TikTokEvent {
     quint64 value = 0;
     std::vector<QString> deletedMessages;
     std::vector<QString> deletedUsers;
+
+    /// Pin: who pinned it, and for how many seconds (0 for no limit)
+    TikTokAuthor pinOperator;
+    qint64 pinSeconds = 0;
+
+    struct PollOption {
+        QString text;
+        quint64 votes = 0;
+    };
+    struct Poll {
+        QString id;
+        QString title;
+        std::vector<PollOption> options;
+        /// -1 when TikTok didn't say
+        qint64 remainingSeconds = -1;
+        qint64 durationSeconds = 0;
+        bool ended = false;
+        QString creatorName;
+    };
+    std::optional<Poll> poll;
 };
 
 struct TikTokRoom {

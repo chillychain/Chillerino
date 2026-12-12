@@ -216,27 +216,27 @@ bool KickChatServer::onAppEvent(uint64_t roomID, uint64_t channelID,
 {
     using Fn = void (KickChatServer::*)(KickChannel *, BoostJsonObject);
     auto fn = stringSwitch<Fn>(
-        event,
-        "ChatMessageEvent", &KickChatServer::onChatMessage,
+        event, "ChatMessageEvent", &KickChatServer::onChatMessage,
         "MessageDeletedEvent", &KickChatServer::onMessageDeleted,
         "ChatroomClearEvent", &KickChatServer::onChatroomClear,
-        "UserBannedEvent", &KickChatServer::onUserBanned,
-        "UserUnbannedEvent", &KickChatServer::onUserUnbanned,
-        "SubscriptionEvent", &KickChatServer::onSubscriptionEvent,
-        "GiftedSubscriptionsEvent",
-        &KickChatServer::onGiftedSubscriptionEvent,
-        "PinnedMessageCreatedEvent",
+        "UserBannedEvent", &KickChatServer::onUserBanned, "UserUnbannedEvent",
+        &KickChatServer::onUserUnbanned, "SubscriptionEvent",
+        &KickChatServer::onSubscriptionEvent, "GiftedSubscriptionsEvent",
+        &KickChatServer::onGiftedSubscriptionEvent, "PinnedMessageCreatedEvent",
         &KickChatServer::onPinnedMessageCreatedEvent,
         "PinnedMessageDeletedEvent",
-        &KickChatServer::onPinnedMessageDeletedEvent,
-        "RewardRedeemedEvent", &KickChatServer::onRewardRedeemedEvent,
-        "KicksGifted", &KickChatServer::onKicksGiftedEvent,
-        "StreamHostEvent", &KickChatServer::onStreamHostEvent,
-        "ChatroomUpdatedEvent", &KickChatServer::onChatroomUpdatedEvent,
+        &KickChatServer::onPinnedMessageDeletedEvent, "RewardRedeemedEvent",
+        &KickChatServer::onRewardRedeemedEvent, "KicksGifted",
+        &KickChatServer::onKicksGiftedEvent, "StreamHostEvent",
+        &KickChatServer::onStreamHostEvent, "ChatroomUpdatedEvent",
+        &KickChatServer::onChatroomUpdatedEvent, "PredictionCreated",
+        &KickChatServer::onPredictionEvent, "PredictionUpdated",
+        &KickChatServer::onPredictionEvent, "PollUpdateEvent",
+        &KickChatServer::onPollUpdateEvent, "PollDeleteEvent",
+        &KickChatServer::onPollDeleteEvent,
 
         "KicksLeaderboardUpdated", &KickChatServer::onKnownIgnoredMessage,
         "GiftsLeaderboardUpdated", &KickChatServer::onKnownIgnoredMessage,
-        "PredictionUpdated", &KickChatServer::onKnownIgnoredMessage,
 
         "ChannelSubscriptionEvent", &KickChatServer::onKnownIgnoredMessage,
         "LuckyUsersWhoGotGiftSubscriptionsEvent",
@@ -244,8 +244,7 @@ bool KickChatServer::onAppEvent(uint64_t roomID, uint64_t channelID,
 
         "StreamHostedEvent", &KickChatServer::onKnownIgnoredMessage,
 
-        "ChatMessageSentEvent", &KickChatServer::onKnownIgnoredMessage
-    );
+        "ChatMessageSentEvent", &KickChatServer::onKnownIgnoredMessage);
 
     if (!fn)
     {
@@ -410,11 +409,48 @@ void KickChatServer::onPinnedMessageCreatedEvent(KickChannel *channel,
     appendRecordedKickEvent(
         channel, KickMessageBuilder::makePinnedMessage(channel, data),
         {{"kind", "messagePinned"}});
+
+    // Chillerino: also show it in the pinned message banner
+    auto json = data["message"].toObject();
+    TwitchChannel::PinnedMessage pin;
+    pin.messageId = json["id"].toQString();
+    pin.pinId = u"kick:"_s + pin.messageId;
+    pin.text = json["content"].toQString();
+    pin.authorId = QString::number(json["sender"]["id"].toUint64());
+    pin.authorLogin = json["sender"]["slug"].toQString();
+    pin.authorName = json["sender"]["username"].toQString();
+    if (pin.authorLogin.isEmpty())
+    {
+        pin.authorLogin = pin.authorName.toLower();
+    }
+    pin.authorColor = json["sender"]["identity"]["color"].toQString();
+    pin.pinnerName = data["pinnedBy"]["username"].toQString();
+    pin.pinnerLogin = data["pinnedBy"]["slug"].toQString();
+    pin.pinnedAt = QDateTime::currentDateTimeUtc();
+    // Kick sends the duration in seconds, sometimes as a string
+    auto durationValue = data["duration"];
+    auto duration = durationValue.toInt64();
+    if (duration <= 0)
+    {
+        duration = durationValue.toQString().toLongLong();
+    }
+    if (duration > 0)
+    {
+        pin.endsAt = pin.pinnedAt->addSecs(duration);
+    }
+
+    MessagePtr message = channel->findMessageByID(pin.messageId);
+    if (!message)
+    {
+        message = KickMessageBuilder::makeChatMessage(channel, json).first;
+    }
+    channel->setBannerPin(std::move(pin), std::move(message));
 }
 
 void KickChatServer::onPinnedMessageDeletedEvent(KickChannel *channel,
                                                  BoostJsonObject )
 {
+    channel->clearBannerPin();
     channel->addSystemMessage(u"The pinned message was unpinned."_s);
     recording::publicEvent(
         *channel, {{"kind", "messageUnpinned"}, {"text", "Message unpinned"}});
@@ -567,6 +603,176 @@ void KickChatServer::onKnownIgnoredMessage(KickChannel * ,
                                            BoostJsonObject )
 {
 
+}
+
+void KickChatServer::onPredictionEvent(KickChannel *channel,
+                                       BoostJsonObject data)
+{
+    auto json = data["prediction"].toObject();
+    TwitchChannel::PredictionEvent prediction;
+    prediction.id = json["id"].toQString();
+    if (prediction.id.isEmpty())
+    {
+        qCWarning(chatterinoKick) << "Failed to parse prediction event";
+        return;
+    }
+    prediction.title = json["title"].toQString();
+    auto state = json["state"].toQString().toUpper();
+    // Kick spells it with two Ls, Twitch with one
+    prediction.status = state == u"CANCELLED" ? u"CANCELED"_s : state;
+    prediction.predictionWindowSeconds =
+        static_cast<int>(json["duration"].toInt64());
+    prediction.createdAt = QDateTime::fromString(json["created_at"].toQString(),
+                                                 Qt::ISODateWithMs);
+    auto updatedAt = QDateTime::fromString(json["updated_at"].toQString(),
+                                           Qt::ISODateWithMs);
+    auto lockedAt =
+        QDateTime::fromString(json["locked_at"].toQString(), Qt::ISODateWithMs);
+    if (lockedAt.isValid())
+    {
+        prediction.lockedAt = lockedAt;
+    }
+    prediction.winningOutcomeId = json["winning_outcome_id"].toQString();
+
+    for (auto value : json["outcomes"].toArray())
+    {
+        auto outcome = value.toObject();
+        TwitchChannel::PredictionOutcome parsed;
+        parsed.id = outcome["id"].toQString();
+        parsed.title = outcome["title"].toQString();
+        parsed.totalPoints =
+            static_cast<qlonglong>(outcome["total_vote_amount"].toUint64());
+        parsed.totalUsers = static_cast<int>(outcome["vote_count"].toUint64());
+        prediction.outcomes.push_back(std::move(parsed));
+    }
+    if (prediction.outcomes.empty())
+    {
+        qCWarning(chatterinoKick) << "Prediction event without outcomes";
+        return;
+    }
+    // Like Twitch: blue and pink for two outcomes, otherwise all blue
+    for (size_t i = 0; i < prediction.outcomes.size(); ++i)
+    {
+        prediction.outcomes[i].color =
+            prediction.outcomes.size() == 2 && i == 1 ? u"PINK"_s : u"BLUE"_s;
+    }
+
+    // How long the banner stays: a while after voting closes, and briefly
+    // once it's resolved or cancelled
+    QDateTime hideAt;
+    const auto now = QDateTime::currentDateTimeUtc();
+    if (prediction.status == u"ACTIVE")
+    {
+        if (prediction.createdAt.isValid() &&
+            prediction.predictionWindowSeconds > 0)
+        {
+            hideAt = prediction.createdAt.addSecs(
+                prediction.predictionWindowSeconds + 15 * 60);
+        }
+    }
+    else if (prediction.status == u"LOCKED")
+    {
+        hideAt = (lockedAt.isValid()    ? lockedAt
+                  : updatedAt.isValid() ? updatedAt
+                                        : now)
+                     .addSecs(15 * 60);
+    }
+    else
+    {
+        hideAt = (updatedAt.isValid() ? updatedAt : now).addSecs(30);
+        if (hideAt < now)
+        {
+            hideAt = now.addSecs(30);
+        }
+    }
+
+    channel->setBannerPrediction(std::move(prediction), hideAt);
+}
+
+void KickChatServer::onPollUpdateEvent(KickChannel *channel,
+                                       BoostJsonObject data)
+{
+    auto json = data["poll"].toObject();
+    TwitchChannel::PollEvent poll;
+    poll.title = json["title"].toQString();
+    poll.durationSeconds = static_cast<int>(json["duration"].toInt64());
+    // Seconds left. Older events leave it out: then work it out from the
+    // poll we already show, or count the whole duration
+    int64_t remaining = json["remaining"].toInt64(-1);
+    const auto resultSeconds =
+        std::max<int64_t>(json["result_display_duration"].toInt64(), 15);
+    const auto now = QDateTime::currentDateTimeUtc();
+
+    QStringList labels;
+    for (auto value : json["options"].toArray())
+    {
+        auto option = value.toObject();
+        TwitchChannel::PollChoice choice;
+        choice.id = QString::number(option["id"].toInt64());
+        choice.title = option["label"].toQString();
+        choice.totalVotes = static_cast<int>(option["votes"].toInt64());
+        choice.freeVotes = choice.totalVotes;
+        poll.totalVotes += choice.totalVotes;
+        labels.append(choice.title);
+        poll.choices.push_back(std::move(choice));
+    }
+    if (poll.choices.empty())
+    {
+        qCWarning(chatterinoKick) << "Poll event without options";
+        return;
+    }
+
+    // Kick doesn't give polls an ID, so the question and options stand in
+    poll.id = u"kick:"_s + poll.title + u'|' + labels.join(u'|');
+
+    // Keep the start time of a poll we already know, so the age and timer
+    // don't jump on every vote
+    const auto &current = channel->bannerState().poll;
+    if (current && current->id == poll.id && current->createdAt.isValid())
+    {
+        poll.createdAt = current->createdAt;
+    }
+    else if (poll.durationSeconds > 0 && remaining >= 0)
+    {
+        poll.createdAt = now.addSecs(
+            -(poll.durationSeconds - std::max<int64_t>(remaining, 0)));
+    }
+    else
+    {
+        poll.createdAt = now;
+    }
+
+    if (remaining < 0)
+    {
+        remaining =
+            poll.durationSeconds > 0
+                ? std::max<int64_t>(
+                      now.secsTo(poll.createdAt.addSecs(poll.durationSeconds)),
+                      0)
+                : 0;
+    }
+
+    QDateTime hideAt;
+    if (remaining > 0)
+    {
+        poll.status = u"ACTIVE"_s;
+        poll.endsAt = now.addSecs(remaining);
+        poll.remainingDurationMilliseconds = static_cast<int>(remaining * 1000);
+        hideAt = poll.endsAt->addSecs(resultSeconds);
+    }
+    else
+    {
+        poll.status = u"COMPLETED"_s;
+        hideAt = now.addSecs(resultSeconds);
+    }
+
+    channel->setBannerPoll(std::move(poll), hideAt);
+}
+
+void KickChatServer::onPollDeleteEvent(KickChannel *channel,
+                                       BoostJsonObject /*data*/)
+{
+    channel->clearBannerPoll();
 }
 
 void KickChatServer::onJoin(uint64_t roomID) const

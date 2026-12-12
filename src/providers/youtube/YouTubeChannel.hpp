@@ -3,6 +3,7 @@
 #include "common/Channel.hpp"
 #include "common/ChannelChatters.hpp"
 #include "messages/Emote.hpp"
+#include "providers/BannerSource.hpp"
 #include "providers/youtube/YouTubeApi.hpp"
 #include "providers/youtube/YouTubeTypes.hpp"
 
@@ -21,7 +22,9 @@ namespace chatterino {
 class YouTubeChatServer;
 struct YouTubeAuthor;
 
-class YouTubeChannel : public Channel, public ChannelChatters
+class YouTubeChannel : public Channel,
+                       public ChannelChatters,
+                       public BannerSource
 {
 public:
     YouTubeChannel(QString stableSource, YouTubeChatServer &server);
@@ -117,6 +120,9 @@ private:
     QString displayNameForUser(const QString &channelID) const;
     /// Tracks pins and polls. Returns false if the event shouldn't be shown
     bool prepareBannerEvent(YouTubeMessage &source);
+    /// Chillerino: pins and polls in the banners above chat
+    void showPinBanner(const YouTubeMessage &source);
+    void showPollBanner(const QString &id, const YouTubePoll &poll, bool ended);
     void disableMessagesForBan(const QString &channelID);
     void restoreMessagesForUser(const QString &channelID);
     void rejectModerationAccess(const YouTubeApiError &error);

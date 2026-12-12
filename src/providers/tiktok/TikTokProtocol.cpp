@@ -419,8 +419,10 @@ std::optional<TikTokEvent> event(const Fields &wrapper, bool initial)
     const bool gift = type == u"WebcastGiftMessage";
     const bool subscription = type == u"WebcastSubNotifyMessage";
     const bool social = type == u"WebcastSocialMessage";
-    if (!chat && !emoteOnly && !gift && !subscription && !social &&
-        type != u"WebcastRoomUserSeqMessage" &&
+    const bool pin = type == u"WebcastRoomPinMessage";
+    const bool pollMessage = type == u"WebcastPollMessage";
+    if (!chat && !emoteOnly && !gift && !subscription && !social && !pin &&
+        !pollMessage && type != u"WebcastRoomUserSeqMessage" &&
         type != u"WebcastControlMessage" && type != u"WebcastImDeleteMessage" &&
         type != u"WebcastRoomVerifyMessage" &&
         type != u"WebcastAccessControlMessage")
@@ -438,6 +440,126 @@ std::optional<TikTokEvent> event(const Fields &wrapper, bool initial)
         result.time = QDateTime::fromSecsSinceEpoch(qint64(seconds), Qt::UTC);
     }
     result.historical = initial || wrapper.number(6) != 0;
+    if (pin)
+    {
+        // action 1 pins, 2 unpins. Only pinned chat messages are shown
+        const auto action = payload.number(33);
+        result.pinOperator = author(payload.bytes(32), {});
+        if (action == 2)
+        {
+            result.kind = TikTokEvent::Kind::Unpin;
+            result.id = id(payload.number(35));
+            return result;
+        }
+        const auto chatBytes = payload.bytes(2);
+        if (action != 1 || chatBytes.isEmpty())
+        {
+            return std::nullopt;
+        }
+        const Fields chatMessage(chatBytes);
+        const Fields chatCommon(chatMessage.bytes(1));
+        result.kind = TikTokEvent::Kind::Pin;
+        result.id = id(chatCommon.number(2) ? chatCommon.number(2)
+                                            : payload.number(35));
+        result.author = author(chatMessage.bytes(2), chatMessage.bytes(18));
+        result.text = chatMessage.text(3, 4096);
+        for (const auto &field : chatMessage.values)
+        {
+            if (field.wire == 2 && field.number == 13 &&
+                result.emotes.size() < 64)
+            {
+                const Fields indexed(field.bytes);
+                const auto index = indexed.number(1);
+                result.emotes.push_back(emote(
+                    indexed.bytes(2), index <= quint64(result.text.size() + 64)
+                                          ? int(index)
+                                          : -2));
+            }
+        }
+        result.pinSeconds =
+            qint64(std::min<quint64>(payload.number(34), 86400ULL * 7));
+        // Pins aren't chat history, even when they arrive on joining
+        result.historical = false;
+        return result;
+    }
+    if (pollMessage)
+    {
+        auto &poll = result.poll.emplace();
+        const Fields basic(payload.bytes(8));
+        poll.id = id(payload.number(3));
+        poll.title = basic.text(3, 512);
+        poll.durationSeconds =
+            qint64(std::min<quint64>(basic.number(9), 86400));
+        if (basic.values.end() !=
+            std::find_if(basic.values.begin(), basic.values.end(),
+                         [](const Field &field) {
+                             return field.number == 10 && field.wire == 0;
+                         }))
+        {
+            poll.remainingSeconds =
+                qint64(std::min<quint64>(basic.number(10), 86400));
+        }
+
+        // Start, vote update and end each carry the options
+        QByteArrayView options;
+        quint32 optionField = 2;
+        if (const auto start = payload.bytes(4); !start.isEmpty())
+        {
+            const Fields startContent(start);
+            if (poll.title.isEmpty())
+            {
+                poll.title = startContent.text(4, 512);
+            }
+            const auto starter = author(startContent.bytes(5), {});
+            poll.creatorName = starter.displayName;
+            const auto startTime = startContent.number(1);
+            const auto endTime = startContent.number(2);
+            if (poll.durationSeconds == 0 && endTime > startTime)
+            {
+                // Seconds or milliseconds, depending on TikTok's mood
+                auto span = endTime - startTime;
+                poll.durationSeconds = qint64(std::min<quint64>(
+                    span > 100000 ? span / 1000 : span, 86400));
+            }
+            options = start;
+            optionField = 3;
+        }
+        if (const auto update = payload.bytes(6); !update.isEmpty())
+        {
+            options = update;
+            optionField = 2;
+        }
+        if (const auto end = payload.bytes(5); !end.isEmpty())
+        {
+            options = end;
+            optionField = 2;
+            poll.ended = true;
+        }
+        if (!options.isEmpty())
+        {
+            const Fields content(options);
+            for (const auto &field : content.values)
+            {
+                if (field.number != optionField || field.wire != 2 ||
+                    poll.options.size() >= 16)
+                {
+                    continue;
+                }
+                const Fields option(field.bytes);
+                poll.options.push_back({
+                    .text = option.text(2, 256),
+                    .votes = std::min<quint64>(option.number(1), 1000000000),
+                });
+            }
+        }
+        if (poll.id.isEmpty() || poll.id == u"0")
+        {
+            poll.id = basic.text(7, 64);
+        }
+        result.kind = TikTokEvent::Kind::Poll;
+        result.historical = false;
+        return result;
+    }
     if (chat || emoteOnly || gift || subscription || social)
     {
         quint32 authorField = 2;

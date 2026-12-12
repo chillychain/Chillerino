@@ -388,8 +388,9 @@ void PredictionBanner::setToggleButtonVisible(bool visible)
     this->toggleButton_->setVisible(visible);
 }
 
-void PredictionBanner::setPrediction(const std::optional<TwitchChannel::PredictionEvent> &prediction,
-                                     TwitchChannel *channel)
+void PredictionBanner::setPrediction(
+    const std::optional<TwitchChannel::PredictionEvent> &prediction,
+    Channel *channel)
 {
     if (!prediction || !channel || !getSettings()->enablePredictions)
     {
@@ -397,7 +398,7 @@ void PredictionBanner::setPrediction(const std::optional<TwitchChannel::Predicti
         this->prediction_ = std::nullopt;
         this->autoDismissScheduledKey_.clear();
         this->expiryRefreshQueued_ = false;
-        this->twitchChannel_ = nullptr;
+        this->bannerChannel_ = nullptr;
         this->metadataLabel_->clear();
         this->titleLabel_->clear();
         this->leftOutcomeLabel_->clear();
@@ -413,7 +414,7 @@ void PredictionBanner::setPrediction(const std::optional<TwitchChannel::Predicti
         this->expiryRefreshQueued_ = false;
     }
     this->prediction_ = prediction;
-    this->twitchChannel_ = channel;
+    this->bannerChannel_ = channel;
 
     std::vector<double> newFractions;
     qlonglong totalPoints = 0;
@@ -803,9 +804,10 @@ void PredictionBanner::updateTimer()
             if (!this->expiryRefreshQueued_)
             {
                 this->expiryRefreshQueued_ = true;
-                if (this->twitchChannel_ != nullptr)
+                if (auto *twitch =
+                        dynamic_cast<TwitchChannel *>(this->bannerChannel_))
                 {
-                    this->twitchChannel_->refreshPrediction(true);
+                    twitch->refreshPrediction(true);
                 }
             }
             this->timerLabel_->setText("Closing soon");
@@ -1083,15 +1085,15 @@ void PredictionBanner::mousePressEvent(QMouseEvent *event)
 
 void PredictionBanner::openPredictionDialog()
 {
-    if (this->twitchChannel_ == nullptr)
+    auto *twitch = dynamic_cast<TwitchChannel *>(this->bannerChannel_);
+    if (twitch == nullptr)
     {
         return;
     }
 
     this->split_->setFocus(Qt::MouseFocusReason);
 
-    PredictionDialog::showDialog(this->twitchChannel_, this->split_,
-                                 this->prediction_);
+    PredictionDialog::showDialog(twitch, this->split_, this->prediction_);
 }
 
 QDateTime PredictionBanner::predictionEndsAt() const

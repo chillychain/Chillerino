@@ -24,8 +24,9 @@ class PredictionBanner : public BaseWidget
 public:
     explicit PredictionBanner(Split *split, QWidget *parent = nullptr);
 
-    void setPrediction(const std::optional<TwitchChannel::PredictionEvent> &prediction,
-                        TwitchChannel *channel);
+    void setPrediction(
+        const std::optional<TwitchChannel::PredictionEvent> &prediction,
+        Channel *channel);
 
     bool hasPrediction() const;
 
@@ -71,7 +72,7 @@ private:
     int titleFontSize_{13};
     int outcomeFontSize_{12};
 
-    TwitchChannel *twitchChannel_{};
+    Channel *bannerChannel_{};
     std::optional<TwitchChannel::PredictionEvent> prediction_;
     QTimer *updateTimer_{};
     QString dismissedPredictionKey_;
