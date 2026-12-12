@@ -469,11 +469,11 @@ void ModViewWindow::buildPanels()
     {
         this->addPanel(u"unbanRequests"_s, u"Unban Requests"_s,
                        notice(u"The channel is still joining. Reopen Mod View "
-                              "in a moment to see unban requests."_s,
+                              u"in a moment to see unban requests."_s,
                               this));
         this->addPanel(u"rewardRequests"_s, u"Reward Requests"_s,
                        notice(u"The channel is still joining. Reopen Mod View "
-                              "in a moment to see reward requests."_s,
+                              u"in a moment to see reward requests."_s,
                               this));
     }
     else
@@ -655,18 +655,18 @@ void ModViewWindow::applyTheme()
     const auto accent = theme->tabs.selected.backgrounds.regular.name();
     this->setStyleSheet(
         u"QMainWindow#ChillerinoModView { background: %1; }"
-        "QMainWindow#ChillerinoModView::separator { background: %4; "
-        "width: 4px; height: 4px; }"
-        "QMainWindow#ChillerinoModView::separator:hover { background: %5; }"
-        "QDockWidget { color: %2; }"
-        "QDockWidget::title { background: %3; padding: 4px 6px; "
-        "border-bottom: 1px solid %4; }"
-        "QMenuBar { background: %3; color: %2; border-bottom: 1px solid %4; }"
-        "QMenuBar::item { background: transparent; padding: 3px 10px; }"
-        "QMenuBar::item:selected { background: %4; }"
-        "QTabBar::tab { background: %3; color: %2; padding: 4px 10px; "
-        "border: 1px solid %4; border-bottom: none; }"
-        "QTabBar::tab:selected { background: %1; border-top: 2px solid %5; }"_s
+        u"QMainWindow#ChillerinoModView::separator { background: %4; "
+        u"width: 4px; height: 4px; }"
+        u"QMainWindow#ChillerinoModView::separator:hover { background: %5; }"
+        u"QDockWidget { color: %2; }"
+        u"QDockWidget::title { background: %3; padding: 4px 6px; "
+        u"border-bottom: 1px solid %4; }"
+        u"QMenuBar { background: %3; color: %2; border-bottom: 1px solid %4; }"
+        u"QMenuBar::item { background: transparent; padding: 3px 10px; }"
+        u"QMenuBar::item:selected { background: %4; }"
+        u"QTabBar::tab { background: %3; color: %2; padding: 4px 10px; "
+        u"border: 1px solid %4; border-bottom: none; }"
+        u"QTabBar::tab:selected { background: %1; border-top: 2px solid %5; }"_s
             .arg(background, text, header, border, accent));
 }
 
@@ -702,27 +702,27 @@ QWidget *ModViewWindow::createQuickActions()
     panel->setObjectName(u"ModViewQuickActions"_s);
     panel->setStyleSheet(
         u"#ModViewQuickActions QPushButton { border-radius: 4px; padding: "
-        "5px 8px; font-weight: 600; color: white; border: 1px solid "
-        "rgba(255,255,255,40); }"
-        "#ModViewQuickActions QPushButton:hover { border: 1px solid white; }"
-        "#ModViewQuickActions QPushButton[quick='mode'] { background: "
-        "#3a3f4b; color: #dfe3ea; }"
-        "#ModViewQuickActions QPushButton[quick='mode']:checked { "
-        "background: #2f7dd1; color: white; }"
-        "#ModViewQuickActions QPushButton[quick='shield'] { background: "
-        "#b3261e; }"
-        "#ModViewQuickActions QPushButton[quick='shieldoff'] { background: "
-        "#6b2a26; }"
-        "#ModViewQuickActions QPushButton[quick='clear'] { background: "
-        "#c26a00; }"
-        "#ModViewQuickActions QPushButton[quick='announce'] { background: "
-        "#7b3fd1; }"
-        "#ModViewQuickActions QPushButton[quick='shoutout'] { background: "
-        "#16875a; }"
-        "#ModViewQuickActions QPushButton[quick='raid'] { background: "
-        "#c2185b; }"
-        "#ModViewQuickActions QPushButton[quick='unraid'] { background: "
-        "#5c4450; }"_s);
+        u"5px 8px; font-weight: 600; color: white; border: 1px solid "
+        u"rgba(255,255,255,40); }"
+        u"#ModViewQuickActions QPushButton:hover { border: 1px solid white; }"
+        u"#ModViewQuickActions QPushButton[quick='mode'] { background: "
+        u"#3a3f4b; color: #dfe3ea; }"
+        u"#ModViewQuickActions QPushButton[quick='mode']:checked { "
+        u"background: #2f7dd1; color: white; }"
+        u"#ModViewQuickActions QPushButton[quick='shield'] { background: "
+        u"#b3261e; }"
+        u"#ModViewQuickActions QPushButton[quick='shieldoff'] { background: "
+        u"#6b2a26; }"
+        u"#ModViewQuickActions QPushButton[quick='clear'] { background: "
+        u"#c26a00; }"
+        u"#ModViewQuickActions QPushButton[quick='announce'] { background: "
+        u"#7b3fd1; }"
+        u"#ModViewQuickActions QPushButton[quick='shoutout'] { background: "
+        u"#16875a; }"
+        u"#ModViewQuickActions QPushButton[quick='raid'] { background: "
+        u"#c2185b; }"
+        u"#ModViewQuickActions QPushButton[quick='unraid'] { background: "
+        u"#5c4450; }"_s);
 
     auto action = [&](const QString &label, const QString &tooltip,
                       const QString &kind, std::function<void()> onClick) {
@@ -880,7 +880,7 @@ QWidget *ModViewWindow::createUserLookup()
     layout->addWidget(this->lookupView_, 1);
     this->lookupChannel_->addSystemMessage(
         u"Type a username to see their messages and the mod actions on them "
-        "in this channel."_s);
+        u"in this channel."_s);
 
     auto submit = [this] {
         this->lookUpUser(this->lookupInput_->text());
@@ -938,7 +938,7 @@ void ModViewWindow::lookUpUser(const QString &name)
     {
         this->lookupChannel_->addSystemMessage(
             u"Nothing from or about %1 in this session yet. New messages will "
-            "show up here."_s.arg(login));
+            u"show up here."_s.arg(login));
     }
 }
 

@@ -35,7 +35,7 @@ bool doBilibiliBan(const CommandContext &ctx)
     {
         channel->addSystemMessage(
             u"Usage: /ban <name|id:uid> - mutes a chatter in this room for "
-            "good."_s);
+            u"good."_s);
         return true;
     }
     channel->muteUser(channel->findUser(ctx.words.at(1)), -1);
@@ -53,8 +53,8 @@ bool doBilibiliTimeout(const CommandContext &ctx)
     {
         channel->addSystemMessage(
             u"Usage: /timeout <name|id:uid> [duration] - mutes a chatter. "
-            "Bilibili counts in whole hours, so shorter times round up to an "
-            "hour."_s);
+            u"Bilibili counts in whole hours, so shorter times round up to an "
+            u"hour."_s);
         return true;
     }
     int hours = 1;

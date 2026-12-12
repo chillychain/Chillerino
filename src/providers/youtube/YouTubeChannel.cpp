@@ -2129,7 +2129,7 @@ void YouTubeChannel::runOwnerAction(
                     if (error.httpStatus == 403)
                     {
                         message = u"only the channel owner can do that on "
-                                  "YouTube."_s;
+                                  u"YouTube."_s;
                     }
                     self->addSystemMessage(u"Couldn't "_s + what + u": "_s +
                                            message);

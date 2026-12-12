@@ -807,7 +807,7 @@ void BilibiliChannel::postModeration(
                 if (code == -101)
                 {
                     reason = u"your login expired. Paste a new cookie under "
-                             "Settings > Chillerino > Bilibili"_s;
+                             u"Settings > Chillerino > Bilibili"_s;
                 }
                 self->addSystemMessage(
                     u"Bilibili refused that: %1 (%2)"_s
@@ -833,7 +833,7 @@ void BilibiliChannel::muteUser(qint64 uid, int hours)
     {
         this->addSystemMessage(
             u"Only this room's streamer and moderators can mute chatters, "
-            "and you need to be logged in (Settings > Chillerino > Bilibili)."_s);
+            u"and you need to be logged in (Settings > Chillerino > Bilibili)."_s);
         return;
     }
     if (uid == 0 || this->roomID_ == 0)
@@ -848,7 +848,7 @@ void BilibiliChannel::muteUser(qint64 uid, int hours)
     form.addQueryItem(u"hour"_s, QString::number(hours));
     this->postModeration(
         u"https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/"
-        "AddSilentUser"_s,
+        u"AddSilentUser"_s,
         form, [](const QJsonObject &) {
             // The chat server sends ROOM_BLOCK_MSG, which shows it
         });
@@ -870,7 +870,7 @@ void BilibiliChannel::unmuteUser(qint64 uid)
     const auto roomID = this->roomID_;
     this->postModeration(
         u"https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/"
-        "GetSilentUserList"_s,
+        u"GetSilentUserList"_s,
         form, [weak, uid, roomID](const QJsonObject &data) {
             auto self = weak.lock();
             if (!self)
@@ -893,7 +893,7 @@ void BilibiliChannel::unmuteUser(qint64 uid)
             {
                 self->addSystemMessage(
                     u"That chatter isn't on the first page of this room's "
-                    "mute list."_s);
+                    u"mute list."_s);
                 return;
             }
             QUrlQuery remove;
@@ -901,7 +901,7 @@ void BilibiliChannel::unmuteUser(qint64 uid)
             remove.addQueryItem(u"id"_s, recordID);
             self->postModeration(
                 u"https://api.live.bilibili.com/banned_service/v1/Silent/"
-                "del_room_block_user"_s,
+                u"del_room_block_user"_s,
                 remove, [weak, name](const QJsonObject &) {
                     if (auto self = weak.lock())
                     {

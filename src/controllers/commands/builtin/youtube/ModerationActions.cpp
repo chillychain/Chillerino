@@ -162,7 +162,7 @@ QString doYouTubeBan(const CommandContext &ctx)
             {
                 channel->addSystemMessage(
                     u"That command is ambiguous. "
-                    "Use the message menu or specify a channel ID with id:."_s);
+                    u"Use the message menu or specify a channel ID with id:."_s);
                 return {};
             }
             target = std::move(candidate);
@@ -227,7 +227,7 @@ QString doYouTubeTimeout(const CommandContext &ctx)
             {
                 channel->addSystemMessage(
                     u"That command is ambiguous. "
-                    "Use the message menu or specify a channel ID with id:."_s);
+                    u"Use the message menu or specify a channel ID with id:."_s);
                 return {};
             }
             if (durationTarget.resolution == TargetResolution::Unique)
@@ -323,7 +323,7 @@ QString doYouTubePoll(const CommandContext &ctx)
     if (text.contains(u"--title"_s) || text.contains(u"--choice"_s))
     {
         static const QRegularExpression flag(
-            uR"(--(title|choice)\s+(?:"([^"]*)"|(\S+)))"_s);
+            QStringLiteral("--(title|choice)\\s+(?:\"([^\"]*)\"|(\\S+))"));
         auto it = flag.globalMatch(text);
         while (it.hasNext())
         {
@@ -359,7 +359,7 @@ QString doYouTubePoll(const CommandContext &ctx)
     {
         channel->addSystemMessage(
             u"Usage: /poll Question | Option 1 | Option 2 - up to 4 options. "
-            "Only the channel owner can start YouTube polls."_s);
+            u"Only the channel owner can start YouTube polls."_s);
         return {};
     }
     channel->startPoll(question, options);

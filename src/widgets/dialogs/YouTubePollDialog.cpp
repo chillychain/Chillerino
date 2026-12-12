@@ -64,7 +64,7 @@ YouTubePollPanel::YouTubePollPanel(std::weak_ptr<Channel> channel,
 
     this->status_ = new QLabel(
         u"Only the channel owner can run polls on YouTube. Results show in "
-        "the banner above chat."_s,
+        u"the banner above chat."_s,
         this);
     this->status_->setWordWrap(true);
     layout->addWidget(this->status_);

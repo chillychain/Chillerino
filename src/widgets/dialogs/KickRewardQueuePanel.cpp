@@ -22,7 +22,7 @@ QString kickRewardError(const QString &error)
         error.contains(u"scope"_s, Qt::CaseInsensitive))
     {
         return u"Kick needs permission for rewards. Log into your Kick "
-               "account again in Chillerino's settings, then press Refresh."_s;
+               u"account again in Chillerino's settings, then press Refresh."_s;
     }
     return error;
 }
@@ -107,7 +107,7 @@ void KickRewardQueuePanel::refresh()
     if (!channel->isBroadcaster())
     {
         this->setStatus(u"Kick only shows reward requests to the streamer, "
-                        "on their own channel."_s);
+                        u"on their own channel."_s);
         return;
     }
 

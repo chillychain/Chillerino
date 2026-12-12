@@ -1173,40 +1173,40 @@ void ChannelEventsChannel::addEmptyNotice()
     {
         case Channel::Type::YouTube:
             text = activity ? u"Super Chats, Super Stickers, memberships, "
-                              "gifted memberships, gifts and raids in this "
-                              "channel will show up here."_s
+                              u"gifted memberships, gifts and raids in this "
+                              u"channel will show up here."_s
                             : u"Hidden users, timeouts, deleted messages and "
-                              "YouTube's own moderation notices in this "
-                              "channel will show up here."_s;
+                              u"YouTube's own moderation notices in this "
+                              u"channel will show up here."_s;
             break;
         case Channel::Type::Kick:
             text = activity ? u"Follows, subs, gifted subs, Kicks, reward "
-                              "requests, hosts and raids in this channel will "
-                              "show up here."_s
+                              u"requests, hosts and raids in this channel will "
+                              u"show up here."_s
                             : u"Bans, timeouts and other mod actions in this "
-                              "channel will show up here."_s;
+                              u"channel will show up here."_s;
             break;
         case Channel::Type::TikTok:
             text = activity ? u"Follows, shares, gifts and subscriptions in "
-                              "this LIVE will show up here."_s
+                              u"this LIVE will show up here."_s
                             : u"Mod actions in this LIVE will show up here."_s;
             break;
         case Channel::Type::Bilibili:
             text = activity ? u"Follows, shares, Super Chats, paid gifts and "
-                              "guards in this room will show up here."_s
+                              u"guards in this room will show up here."_s
                             : u"Mutes, silent mode and moderator changes in "
-                              "this room will show up here."_s;
+                              u"this room will show up here."_s;
             break;
         default:
             text = activity
                        ? u"Subs, gifted subs, bits, raids, follows, "
-                         "redemptions, Power-ups, hype trains, polls, "
-                         "predictions, shoutouts and watch streaks in this "
-                         "channel will show up here."_s
+                         u"redemptions, Power-ups, hype trains, polls, "
+                         u"predictions, shoutouts and watch streaks in this "
+                         u"channel will show up here."_s
                        : u"Bans, timeouts, warnings, deleted messages, chat "
-                         "mode changes, VIP and mod changes, raids, "
-                         "shoutouts, unban requests and other mod actions in "
-                         "this channel will show up here."_s;
+                         u"mode changes, VIP and mod changes, raids, "
+                         u"shoutouts, unban requests and other mod actions in "
+                         u"this channel will show up here."_s;
             break;
     }
     this->addSystemMessage(text + u" Use Filter to choose which."_s);
@@ -1285,11 +1285,11 @@ ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
     const auto *theme = getTheme();
     header->setStyleSheet(
         u"#channelEventsHeader { background: %1; border-bottom: 1px solid %2; }"
-        "QLabel { color: %3; font-weight: 600; }"
-        "QToolButton { color: %3; background: transparent; border: 1px solid "
-        "%2; border-radius: 4px; padding: 2px 8px; }"
-        "QToolButton:hover { background: %2; }"
-        "QToolButton::menu-indicator { image: none; }"_s.arg(
+        u"QLabel { color: %3; font-weight: 600; }"
+        u"QToolButton { color: %3; background: transparent; border: 1px solid "
+        u"%2; border-radius: 4px; padding: 2px 8px; }"
+        u"QToolButton:hover { background: %2; }"
+        u"QToolButton::menu-indicator { image: none; }"_s.arg(
             theme->splits.header.background.name(),
             theme->splits.header.border.name(),
             theme->splits.header.text.name()));
@@ -1342,10 +1342,10 @@ public:
         const auto *theme = getTheme();
         header->setStyleSheet(
             u"#channelEventsPanelHeader { background: %1; }"
-            "QToolButton { color: %3; background: transparent; border: 1px "
-            "solid %2; border-radius: 4px; padding: 1px 8px; }"
-            "QToolButton:hover { background: %2; }"
-            "QToolButton::menu-indicator { image: none; }"_s.arg(
+            u"QToolButton { color: %3; background: transparent; border: 1px "
+            u"solid %2; border-radius: 4px; padding: 1px 8px; }"
+            u"QToolButton:hover { background: %2; }"
+            u"QToolButton::menu-indicator { image: none; }"_s.arg(
                 theme->splits.header.background.name(),
                 theme->splits.header.border.name(),
                 theme->splits.header.text.name()));
