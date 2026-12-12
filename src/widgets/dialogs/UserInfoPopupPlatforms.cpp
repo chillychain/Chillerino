@@ -158,6 +158,7 @@
 // Bilibili users
 
 using namespace chatterino::usercard;
+using namespace chatterino::literals;
 
 namespace {
 
