@@ -1008,6 +1008,8 @@ set(SOURCE_FILES
         widgets/dialogs/GifPickerDialog.hpp
         widgets/dialogs/KickLoginPage.cpp
         widgets/dialogs/KickLoginPage.hpp
+        widgets/dialogs/KickRewardQueuePanel.cpp
+        widgets/dialogs/KickRewardQueuePanel.hpp
         widgets/dialogs/LastRunCrashDialog.cpp
         widgets/dialogs/LastRunCrashDialog.hpp
         widgets/dialogs/LoginDialog.cpp
@@ -1074,11 +1076,9 @@ set(SOURCE_FILES
         widgets/dialogs/UpdateDialog.cpp
         widgets/dialogs/UpdateDialog.hpp
         widgets/dialogs/UserInfoPopup.cpp
-        widgets/dialogs/KickRewardQueuePanel.cpp
-        widgets/dialogs/KickRewardQueuePanel.hpp
-        widgets/dialogs/YouTubePollDialog.cpp
-        widgets/dialogs/YouTubePollDialog.hpp
         widgets/dialogs/UserInfoPopup.hpp
+        widgets/dialogs/UserInfoPopupPlatforms.cpp
+        widgets/dialogs/UserInfoPopupShared.hpp
         widgets/dialogs/UserBadgesView.cpp
         widgets/dialogs/UserBadgesView.hpp
         widgets/dialogs/UserLogsView.cpp
@@ -1089,6 +1089,8 @@ set(SOURCE_FILES
         widgets/dialogs/VanityDialog.hpp
         widgets/dialogs/WelcomeDialog.cpp
         widgets/dialogs/WelcomeDialog.hpp
+        widgets/dialogs/YouTubePollDialog.cpp
+        widgets/dialogs/YouTubePollDialog.hpp
         widgets/dialogs/YouTubeLoginPage.cpp
         widgets/dialogs/YouTubeLoginPage.hpp
         widgets/dialogs/switcher/NewPopupItem.cpp
