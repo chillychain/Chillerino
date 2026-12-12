@@ -21,11 +21,11 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QtConcurrent>
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVersionNumber>
-#include <QtConcurrent>
 
 #ifdef MOLTORINO_VELOPACK_ENABLED
 #    include <Velopack.hpp>
@@ -127,8 +127,7 @@ bool isTrustedAutomaticFeed(const QString &url)
     const auto expectedPath = updaterFeedPath();
     return candidate.isValid() && candidate.scheme() == "https" &&
            candidate.host().compare(api.host(), Qt::CaseInsensitive) == 0 &&
-           candidate.port(-1) == -1 &&
-           candidate.path() == expectedPath &&
+           candidate.port(-1) == -1 && candidate.path() == expectedPath &&
            candidate.userInfo().isEmpty() && candidate.query().isEmpty() &&
            candidate.fragment().isEmpty();
 }
@@ -176,16 +175,15 @@ QString velopackChannelFor(const QString &logicalChannel)
 #elif defined(Q_OS_LINUX)
     platformChannel = QStringLiteral("linux-x64");
 #endif
-    return platformChannel +
-           (logicalChannel == "internal" ? QStringLiteral("-internal")
-                                          : QStringLiteral("-stable"));
+    return platformChannel + (logicalChannel == "internal"
+                                  ? QStringLiteral("-internal")
+                                  : QStringLiteral("-stable"));
 }
 
 QString velopackPackageIdFor(const QString &logicalChannel)
 {
-    return logicalChannel == "internal"
-               ? "MoltoBenne.Moltorino7UpdaterTest"
-               : "MoltoBenne.Moltorino7";
+    return logicalChannel == "internal" ? "MoltoBenne.Moltorino7UpdaterTest"
+                                        : "MoltoBenne.Moltorino7";
 }
 
 #ifdef MOLTORINO_VELOPACK_ENABLED
@@ -200,7 +198,7 @@ Velopack::UpdateOptions updateOptions(const QString &channel,
 }
 #endif
 
-}
+}  // namespace
 
 MoltorinoUpdater::MoltorinoUpdater()
 {
@@ -295,8 +293,8 @@ void MoltorinoUpdater::init(bool automaticUpdatesEnabled)
         }
         else
         {
-            qCWarning(moltorinoUpdater)
-                << "Discarding updater state because the staged package is missing.";
+            qCWarning(moltorinoUpdater) << "Discarding updater state because "
+                                           "the staged package is missing.";
             this->clearPendingState();
             this->setStatus(MoltorinoUpdateStatus::Idle);
         }
@@ -387,8 +385,8 @@ bool MoltorinoUpdater::requestUpdatePrompt()
     {
         return false;
     }
-    if (this->pendingUpdate_.has_value() &&
-        !this->pendingValidatedThisRun_ && !this->operationInFlight_)
+    if (this->pendingUpdate_.has_value() && !this->pendingValidatedThisRun_ &&
+        !this->operationInFlight_)
     {
         this->checkForUpdates(true);
     }
@@ -416,7 +414,8 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
         .timeout(10000)
         .maximumResponseSize(1024 * 1024)
         .caller(this)
-        .onSuccess([this, userInitiated, generation](const NetworkResult &result) {
+        .onSuccess([this, userInitiated,
+                    generation](const NetworkResult &result) {
             if (generation != this->operationGeneration_)
             {
                 return;
@@ -428,10 +427,10 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
                 root.value("platform").toString() != updaterPlatformSlug() ||
                 serviceProtocol != this->protocol())
             {
-                this->finishError(
-                    generation,
-                    "The update service returned an unsupported protocol response.",
-                    userInitiated);
+                this->finishError(generation,
+                                  "The update service returned an unsupported "
+                                  "protocol response.",
+                                  userInitiated);
                 return;
             }
             auto release = root.value("release").toObject();
@@ -505,10 +504,10 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
 
             if (metadata.minimumUpdaterVersion > this->protocol())
             {
-                this->finishError(
-                    generation,
-                    "This update needs a newer version of Chillerino's updater.",
-                    userInitiated);
+                this->finishError(generation,
+                                  "This update needs a newer version of "
+                                  "Chillerino's updater.",
+                                  userInitiated);
                 return;
             }
 
@@ -519,14 +518,14 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
                 metadata.channel != this->channel_ ||
                 metadata.velopackChannel !=
                     velopackChannelFor(metadata.channel) ||
-                release.value("preview").toBool(false) ||
-                !validReleaseState ||
+                release.value("preview").toBool(false) || !validReleaseState ||
                 release.value("feedFileName").toString() != expectedFeedFile ||
                 !isTrustedAutomaticFeed(metadata.feedBaseUrl))
             {
-                this->finishError(generation,
-                                  "The update service returned incomplete release details.",
-                                  userInitiated);
+                this->finishError(
+                    generation,
+                    "The update service returned incomplete release details.",
+                    userInitiated);
                 return;
             }
 
@@ -534,13 +533,13 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
             const auto versionComparison = comparePackageVersions(
                 metadata.packageVersion, currentPackageVersion);
             const auto shouldAccept = shouldAcceptPackageVersion(
-                metadata.packageVersion, currentPackageVersion,
-                allowDowngrade);
+                metadata.packageVersion, currentPackageVersion, allowDowngrade);
             if (!shouldAccept.has_value())
             {
-                this->finishError(generation,
-                                  "The update service returned an invalid package version.",
-                                  userInitiated);
+                this->finishError(
+                    generation,
+                    "The update service returned an invalid package version.",
+                    userInitiated);
                 return;
             }
             if (!*shouldAccept)
@@ -548,7 +547,8 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
                 if (versionComparison.value_or(0) < 0)
                 {
                     qCWarning(moltorinoUpdater)
-                        << "Ignoring an updater downgrade without explicit rollback authorization from"
+                        << "Ignoring an updater downgrade without explicit "
+                           "rollback authorization from"
                         << currentPackageVersion << "to"
                         << metadata.packageVersion;
                 }
@@ -600,31 +600,29 @@ void MoltorinoUpdater::fetchMetadata(bool userInitiated, int generation)
             this->metadata_ = metadata;
             this->startVelopackUpdate(metadata, userInitiated, generation);
         })
-        .onError([this, userInitiated, generation](
-                     const NetworkResult &result) {
-            this->finishError(
-                generation,
-                QString("Could not contact the update service: %1")
-                    .arg(result.formatError()),
-                userInitiated);
-        })
+        .onError(
+            [this, userInitiated, generation](const NetworkResult &result) {
+                this->finishError(
+                    generation,
+                    QString("Could not contact the update service: %1")
+                        .arg(result.formatError()),
+                    userInitiated);
+            })
         .execute();
 }
 
 void MoltorinoUpdater::startVelopackUpdate(const ReleaseMetadata &metadata,
-                                            bool userInitiated,
-                                            int generation)
+                                           bool userInitiated, int generation)
 {
 #ifdef MOLTORINO_VELOPACK_ENABLED
     std::ignore = QtConcurrent::run(
-        &this->updatePool_,
-        [this, metadata, userInitiated, generation] {
+        &this->updatePool_, [this, metadata, userInitiated, generation] {
             try
             {
-                auto options = updateOptions(metadata.velopackChannel,
-                                             metadata.rollback);
-                Velopack::UpdateManager manager(metadata.feedBaseUrl.toStdString(),
-                                                &options);
+                auto options =
+                    updateOptions(metadata.velopackChannel, metadata.rollback);
+                Velopack::UpdateManager manager(
+                    metadata.feedBaseUrl.toStdString(), &options);
                 auto update = manager.CheckForUpdates();
                 if (!update.has_value())
                 {
@@ -644,8 +642,8 @@ void MoltorinoUpdater::startVelopackUpdate(const ReleaseMetadata &metadata,
                     normalizedVersion(QString::fromStdString(target.Version)) !=
                         normalizedVersion(metadata.packageVersion))
                 {
-                    throw std::runtime_error(
-                        "The published update feed does not match its release metadata.");
+                    throw std::runtime_error("The published update feed does "
+                                             "not match its release metadata.");
                 }
 
                 if (!isAppAboutToQuit())
@@ -668,8 +666,8 @@ void MoltorinoUpdater::startVelopackUpdate(const ReleaseMetadata &metadata,
                     *update,
                     [](void *raw, size_t progress) {
                         auto *context = static_cast<ProgressContext *>(raw);
-                        const auto bounded = static_cast<int>(
-                            std::min<size_t>(progress, 100));
+                        const auto bounded =
+                            static_cast<int>(std::min<size_t>(progress, 100));
                         if (isAppAboutToQuit())
                         {
                             return;
@@ -687,8 +685,7 @@ void MoltorinoUpdater::startVelopackUpdate(const ReleaseMetadata &metadata,
                 pending.channel = metadata.channel;
                 pending.velopackChannel = metadata.velopackChannel;
                 pending.build = metadata.build;
-                pending.packageVersion =
-                    QString::fromStdString(target.Version);
+                pending.packageVersion = QString::fromStdString(target.Version);
                 pending.summaryMarkdown = metadata.summaryMarkdown;
                 pending.feedBaseUrl = metadata.feedBaseUrl;
                 pending.rollback = metadata.rollback;
@@ -750,9 +747,8 @@ void MoltorinoUpdater::finishReady(int generation, PendingUpdate update)
     if (!this->hasStagedPackage())
     {
         this->clearPendingState();
-        this->setStatus(
-            MoltorinoUpdateStatus::Error,
-            "Could not verify the downloaded update.");
+        this->setStatus(MoltorinoUpdateStatus::Error,
+                        "Could not verify the downloaded update.");
         this->retryTimer_.start();
         return;
     }
@@ -769,7 +765,7 @@ void MoltorinoUpdater::revalidateDownloadedUpdate()
 }
 
 void MoltorinoUpdater::finishError(int generation, QString message,
-                                    bool userInitiated)
+                                   bool userInitiated)
 {
     if (generation != this->operationGeneration_)
     {
@@ -808,8 +804,7 @@ void MoltorinoUpdater::finishError(int generation, QString message,
 
 void MoltorinoUpdater::updateProgress(int generation, int progress)
 {
-    if (generation != this->operationGeneration_ ||
-        progress == this->progress_)
+    if (generation != this->operationGeneration_ || progress == this->progress_)
     {
         return;
     }
@@ -843,7 +838,8 @@ bool MoltorinoUpdater::scheduleApply(bool restart, QString &error)
             normalizedVersion(QString::fromStdString(asset->Version)) !=
                 normalizedVersion(this->pendingUpdate_->packageVersion))
         {
-            error = "The staged update package is missing or no longer matches. Check for updates again.";
+            error = "The staged update package is missing or no longer "
+                    "matches. Check for updates again.";
             return false;
         }
 
@@ -936,8 +932,7 @@ void MoltorinoUpdater::prepareForApplicationQuit()
         return;
     }
 
-    if (this->canRestartToUpdate() &&
-        !this->deferUpdateForExplicitRestart_)
+    if (this->canRestartToUpdate() && !this->deferUpdateForExplicitRestart_)
     {
         QString error;
         if (this->scheduleApply(this->restartRequested_, error))
@@ -1009,7 +1004,8 @@ void MoltorinoUpdater::loadPendingState()
     if (parseError.error != QJsonParseError::NoError || !document.isObject())
     {
         qCWarning(moltorinoUpdater)
-            << "Ignoring invalid persisted updater state:" << parseError.errorString();
+            << "Ignoring invalid persisted updater state:"
+            << parseError.errorString();
         file.close();
         QFile::remove(file.fileName());
         return;
@@ -1033,8 +1029,7 @@ void MoltorinoUpdater::loadPendingState()
     if (!object.value("preview").toBool(false) &&
         object.value("previewAuthorizationToken").toString().isEmpty() &&
         object.value("previewRollbackToken").toString().isEmpty() &&
-        !pending.releaseId.isEmpty() &&
-        !pending.build.isEmpty() &&
+        !pending.releaseId.isEmpty() && !pending.build.isEmpty() &&
         !pending.packageVersion.isEmpty() &&
         pending.channel == this->channel_ &&
         pending.velopackChannel == velopackChannelFor(pending.channel) &&
@@ -1130,12 +1125,12 @@ QString MoltorinoUpdater::installedPackageVersion() const
             QString::fromLatin1(UPDATE_API_BASE) + updaterFeedPath();
         auto options = updateOptions(velopackChannelFor(this->channel_));
         Velopack::UpdateManager manager(feed.toStdString(), &options);
-#ifdef Q_OS_WIN
+#    ifdef Q_OS_WIN
         if (manager.IsPortable())
         {
             return {};
         }
-#endif
+#    endif
         auto installedPackageId = QString::fromStdString(manager.GetAppId());
         installedPackageId.remove(QChar::Null);
         if (installedPackageId != velopackPackageIdFor(this->channel_))
@@ -1151,8 +1146,7 @@ QString MoltorinoUpdater::installedPackageVersion() const
     catch (const std::exception &ex)
     {
         qCWarning(moltorinoUpdater)
-            << "Could not inspect the installed Velopack package:"
-            << ex.what();
+            << "Could not inspect the installed Velopack package:" << ex.what();
         return {};
     }
 #else
@@ -1234,17 +1228,17 @@ void MoltorinoUpdater::showFullChangelog()
     const auto build = this->targetBuild().isEmpty()
                            ? Version::instance().internalVersion()
                            : this->targetBuild();
-    QMessageBox::information(
-        QApplication::activeWindow(), "Chillerino Changelog",
-        QString("No changelog is available for %1.")
-            .arg(build.toHtmlEscaped()));
+    QMessageBox::information(QApplication::activeWindow(),
+                             "Chillerino Changelog",
+                             QString("No changelog is available for %1.")
+                                 .arg(build.toHtmlEscaped()));
 }
 
 void MoltorinoUpdater::setStatus(MoltorinoUpdateStatus status,
-                                  const QString &error)
+                                 const QString &error)
 {
-    const bool changed = this->status_ != status ||
-                         this->errorMessage_ != error;
+    const bool changed =
+        this->status_ != status || this->errorMessage_ != error;
     this->status_ = status;
     this->errorMessage_ = error;
     if (status == MoltorinoUpdateStatus::Ready &&
@@ -1285,9 +1279,10 @@ QString MoltorinoUpdater::statusText() const
                 .arg(this->isRollback() ? "rollback" : "update")
                 .arg(this->progress_);
         case MoltorinoUpdateStatus::Ready:
-            return this->isRollback()
-                       ? "The rollback is downloaded and will install when Chillerino closes."
-                       : "The update is downloaded and will install when Chillerino closes.";
+            return this->isRollback() ? "The rollback is downloaded and will "
+                                        "install when Chillerino closes."
+                                      : "The update is downloaded and will "
+                                        "install when Chillerino closes.";
         case MoltorinoUpdateStatus::Applying:
             return this->isRollback()
                        ? "Chillerino will finish rolling back after it closes."
@@ -1404,11 +1399,9 @@ bool MoltorinoUpdater::canRestartToUpdate() const
 {
 #ifdef MOLTORINO_VELOPACK_ENABLED
     return this->status_ == MoltorinoUpdateStatus::Ready &&
-           this->pendingUpdate_.has_value() &&
-           this->pendingValidatedThisRun_ &&
+           this->pendingUpdate_.has_value() && this->pendingValidatedThisRun_ &&
            this->pendingValidationAge_.isValid() &&
-           this->pendingValidationAge_.elapsed() <=
-               READY_VALIDATION_LEASE_MS;
+           this->pendingValidationAge_.elapsed() <= READY_VALIDATION_LEASE_MS;
 #else
     return false;
 #endif
@@ -1424,4 +1417,4 @@ MoltorinoUpdater *getMoltorinoUpdater()
     return &MoltorinoUpdater::instance();
 }
 
-}
+}  // namespace chatterino

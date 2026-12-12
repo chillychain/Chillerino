@@ -6,14 +6,14 @@
 
 #include "Application.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
-#include "providers/kick/KickChatServer.hpp"
 #include "providers/bilibili/BilibiliChannel.hpp"
+#include "providers/kick/KickChatServer.hpp"
 #include "providers/lurkology/FirehoseChannel.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
 #include "providers/tiktok/TikTokTypes.hpp"
-#include "providers/youtube/YouTubeChatServer.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "providers/youtube/YouTubeChatServer.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
 #include "util/MultiChannel.hpp"
@@ -372,8 +372,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     ui.firehose = new AutoCheckedRadioButton("Firehose");
     layout->addWidget(ui.firehose);
 
-    ui.firehoseLabel = new QLabel(
-        "A live sample of chat from all over Twitch, via Lurkology");
+    ui.firehoseLabel =
+        new QLabel("A live sample of chat from all over Twitch, via Lurkology");
     ui.firehoseLabel->setVisible(false);
     ui.firehoseLabel->setWordWrap(true);
     layout->addWidget(ui.firehoseLabel);
@@ -827,8 +827,7 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
 
     if (this->ui_.notebook->isSelected(this->ui_.bilibiliPage))
     {
-        return BilibiliChannel::getOrCreate(
-            this->ui_.bilibiliSource->text());
+        return BilibiliChannel::getOrCreate(this->ui_.bilibiliSource->text());
     }
 
     if (this->ui_.notebook->isSelected(this->ui_.multiPage))
@@ -865,8 +864,7 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
         const auto channelName = this->ui_.channelName->text().trimmed();
         if (this->ui_.channelAnonymous->isChecked())
         {
-            return getApp()->getTwitch()->getOrAddAnonymousChannel(
-                channelName);
+            return getApp()->getTwitch()->getOrAddAnonymousChannel(channelName);
         }
 
         return getApp()->getTwitch()->getOrAddChannel(channelName);

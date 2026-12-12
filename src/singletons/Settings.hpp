@@ -388,10 +388,9 @@ public:
     BoolSetting colorUsernames = {"/appearance/messages/colorUsernames", true};
     BoolSetting linkChannelNames = {"/appearance/messages/linkChannelNames",
                                     false};
-    BoolSetting blockDomainHighlights = {
-        "/client/blockDomainHighlights", false};
-    QStringSetting yourDomain = {
-        "/client/yourDomain", ""};
+    BoolSetting blockDomainHighlights = {"/client/blockDomainHighlights",
+                                         false};
+    QStringSetting yourDomain = {"/client/yourDomain", ""};
     BoolSetting findAllUsernames = {"/appearance/messages/findAllUsernames",
                                     false};
     // BoolSetting customizable splitheader
@@ -442,7 +441,9 @@ public:
     BoolSetting showBadgesFfzAp = {"/appearance/badges/ffzap", true};
     BoolSetting showBadgesBluzyrino = {"/appearance/badges/bluzyrino", true};
     BoolSetting showBadgesJilChat = {"/appearance/badges/jilchat", true};
-    BoolSetting showBadgesWydios = {"/appearance/badges/wydios", false}; // False because it's my self-project that not many users use
+    BoolSetting showBadgesWydios = {
+        "/appearance/badges/wydios",
+        false};  // False because it's my self-project that not many users use
     BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", true};
     BoolSetting useCustomFfzModeratorBadges = {
         "/appearance/badges/useCustomFfzModeratorBadges", true};
@@ -980,11 +981,9 @@ public:
         "/external/imageUploader/deletionLink", ""};
 
     // Short Uploder
-    BoolSetting urlShortenerEnabled = {"/external/urlShortener/enabled", 
-                                        false};
+    BoolSetting urlShortenerEnabled = {"/external/urlShortener/enabled", false};
     QStringSetting urlShortenerUrl = {"/external/urlShortener/url", ""};
-    QStringSetting urlShortenerHeaders = {
-        "/external/urlShortener/headers", ""};
+    QStringSetting urlShortenerHeaders = {"/external/urlShortener/headers", ""};
     QStringSetting urlShortenerLink = {"/external/urlShortener/link", ""};
     QStringSetting urlShortenerDeletionLink = {
         "/external/urlShortener/deletionLink", ""};
@@ -1044,8 +1043,8 @@ public:
     BoolSetting showPronounsInChat = {"/misc/showPronounsInChat", false};
     BoolSetting showUsercardBadges = {"/usercard/showBadges", true};
     BoolSetting showUsercardSevenTVPaint = {"/usercard/showSevenTVPaint", true};
-    BoolSetting showUsercardFollowerCount = {
-        "/usercard/showFollowerCount", true};
+    BoolSetting showUsercardFollowerCount = {"/usercard/showFollowerCount",
+                                             true};
     BoolSetting showUsercardCreatedDate = {"/usercard/showCreatedDate", true};
     BoolSetting showUsercardFollowage = {"/usercard/showFollowage", true};
     BoolSetting showUsercardFollowageRelativeTime = {
@@ -1060,19 +1059,17 @@ public:
         "/usercard/showSubageRelativeTime", true};
     BoolSetting showUsercardSubGiftSource = {"/usercard/showSubGiftSource",
                                              true};
-    BoolSetting showUsercardChatterCount = {
-        "/usercard/showChatterCount", true};
+    BoolSetting showUsercardChatterCount = {"/usercard/showChatterCount", true};
     BoolSetting showUsercardLastLive = {"/usercard/showLastLive", true};
     BoolSetting showUsercardColor = {"/usercard/showColor", true};
     BoolSetting showUsercardStatus = {"/usercard/showStatus", true};
-    BoolSetting showSevenTVUsercardButton = {
-        "/usercard/showSevenTVButton", true};
+    BoolSetting showSevenTVUsercardButton = {"/usercard/showSevenTVButton",
+                                             true};
     BoolSetting showUsercardNameHistoryButton = {
         "/usercard/showNameHistoryButton", true};
-    BoolSetting showUsercardBanners = {
-        "/usercard/showBanners", false};
-    QStringSetting usercardBannerDisplayMode = {
-        "/usercard/bannerDisplayMode", "above"};
+    BoolSetting showUsercardBanners = {"/usercard/showBanners", false};
+    QStringSetting usercardBannerDisplayMode = {"/usercard/bannerDisplayMode",
+                                                "above"};
     BoolSetting showUsercardLoadMoreMessagesButton = {
         "/usercard/showLoadMoreMessagesButton", true};
     BoolSetting alwaysLoadMoreUsercardMessages = {
@@ -1115,8 +1112,8 @@ public:
                                               true};
     BoolSetting showUsercardCrossUnbanAction = {
         "/usercard/showCrossUnbanAction", true};
-    BoolSetting showLeadModRoleButtons = {
-        "/usercard/showLeadModRoleButtons", true};
+    BoolSetting showLeadModRoleButtons = {"/usercard/showLeadModRoleButtons",
+                                          true};
     BoolSetting showUsercardRoleManagementMenu = {
         "/usercard/showRoleManagementMenu", false};
     BoolSetting hideModActionsOnModUsercards = {
@@ -1185,8 +1182,8 @@ public:
         "/timeouts/reasonPromptPrefillSavedReason", true};
 
     BoolSetting pluginsEnabled = {"/plugins/supportEnabled", false};
-    ChatterinoSetting<QStringList> enabledPlugins = {
-        "/plugins/enabledPlugins", {}};
+    ChatterinoSetting<QStringList> enabledPlugins = {"/plugins/enabledPlugins",
+                                                     {}};
 
     // Sound
     EnumStringSetting<SoundBackend> soundBackend = {
@@ -1206,40 +1203,54 @@ public:
 
     /// Moltorino Settings
     BoolSetting enablePinnedMessages{"/moltorino/pinnedMessages/enabled", true};
-    BoolSetting alwaysExpandPinnedMessages{"/moltorino/pinnedMessages/alwaysExpand", false};
+    BoolSetting alwaysExpandPinnedMessages{
+        "/moltorino/pinnedMessages/alwaysExpand", false};
     /// Content text scale for the embedded pinned chat message.
     FloatSetting pinnedMessageScale{"/moltorino/pinnedMessages/scale", 1.f};
     /// Header controls and banner chrome scale, separate from message text.
     FloatSetting pinnedContentScale{"/moltorino/pinnedMessages/contentScale",
                                     1.1f};
-    BoolSetting showUnpinNotifications{"/moltorino/pinnedMessages/showUnpinNotifications", true};
-    IntSetting defaultPinDuration{"/moltorino/pinnedMessages/defaultDuration", -1};
+    BoolSetting showUnpinNotifications{
+        "/moltorino/pinnedMessages/showUnpinNotifications", true};
+    IntSetting defaultPinDuration{"/moltorino/pinnedMessages/defaultDuration",
+                                  -1};
     /// 0 = Dismiss (hide banner), 1 = Unpin message
-    IntSetting pinCloseButtonAction{"/moltorino/pinnedMessages/closeButtonAction", 1};
-    BoolSetting enablePinCommandMessages{"/moltorino/pinnedMessages/enablePinCommandMessages", true};
-    BoolSetting enablePinUserCommand{"/moltorino/pinnedMessages/enablePinUserCommand", true};
-    BoolSetting requireAtForPinUserCommand{"/moltorino/pinnedMessages/requireAtForPinUserCommand", false};
+    IntSetting pinCloseButtonAction{
+        "/moltorino/pinnedMessages/closeButtonAction", 1};
+    BoolSetting enablePinCommandMessages{
+        "/moltorino/pinnedMessages/enablePinCommandMessages", true};
+    BoolSetting enablePinUserCommand{
+        "/moltorino/pinnedMessages/enablePinUserCommand", true};
+    BoolSetting requireAtForPinUserCommand{
+        "/moltorino/pinnedMessages/requireAtForPinUserCommand", false};
     /// 0 = Time + Countdown, 1 = Time only, 2 = Countdown only, 3 = Hover only, 4 = Hidden
     IntSetting pinTimerDisplay{"/moltorino/pinnedMessages/timerDisplay", 0};
     /// "Relative" = "12m ago", or a QDateTime format like "h:mm a"
-    QStringSetting pinTimestampFormat{"/moltorino/pinnedMessages/timestampFormat", "Relative"};
+    QStringSetting pinTimestampFormat{
+        "/moltorino/pinnedMessages/timestampFormat", "Relative"};
     /// Custom banner background color (HexArgb). Empty = use theme default.
-    QStringSetting pinBannerBackgroundColor{"/moltorino/pinnedMessages/customBackgroundColor", ""};
+    QStringSetting pinBannerBackgroundColor{
+        "/moltorino/pinnedMessages/customBackgroundColor", ""};
     // Compatibility-only legacy master toggle. Pin/mod GQL actions now use
     // their own feature settings and Moltorino auth directly.
-    BoolSetting enablePinUnpinning{"/moltorino/pinnedMessages/enablePinUnpinning", true};
-    BoolSetting movePinToModerateMenu{"/moltorino/pinnedMessages/movePinToModerateMenu", false};
+    BoolSetting enablePinUnpinning{
+        "/moltorino/pinnedMessages/enablePinUnpinning", true};
+    BoolSetting movePinToModerateMenu{
+        "/moltorino/pinnedMessages/movePinToModerateMenu", false};
     /// 0 = Never, 1 = Only in moderation mode, 2 = Always
     IntSetting showPinButtonOnModeratorsMode{
         "/moltorino/pinnedMessages/showPinButtonOnModeratorsMode", 1};
-    QStringSetting customPinAuthToken{"/moltorino/pinnedMessages/customAuthToken", ""};
+    QStringSetting customPinAuthToken{
+        "/moltorino/pinnedMessages/customAuthToken", ""};
     QStringSetting moltorinoAuthAccounts{"/moltorino/auth/accounts", ""};
 
     /// Bot badge / Helix chat message sender configuration
     QStringSetting botBadgeClientID{"/moltorino/botBadge/clientId", ""};
     QStringSetting botBadgeClientSecret{"/moltorino/botBadge/clientSecret", ""};
-    QStringSetting botBadgeAppAccessToken{"/moltorino/botBadge/appAccessToken", ""};
-    QStringSetting botBadgeAppTokenExpiry{"/moltorino/botBadge/appTokenExpiry", ""};
+    QStringSetting botBadgeAppAccessToken{"/moltorino/botBadge/appAccessToken",
+                                          ""};
+    QStringSetting botBadgeAppTokenExpiry{"/moltorino/botBadge/appTokenExpiry",
+                                          ""};
     QStringSetting botBadgeUserID{"/moltorino/botBadge/userId", ""};
     QStringSetting botBadgeUserLogin{"/moltorino/botBadge/userLogin", ""};
     QStringSetting botBadgeUserName{"/moltorino/botBadge/userName", ""};
@@ -1285,8 +1296,7 @@ public:
         "/moltorino/predictions/showSystemMessages", true};
     BoolSetting predictionAutoCloseDialog{
         "/moltorino/predictions/autoCloseDialog", true};
-    BoolSetting pollAutoCloseDialog{"/moltorino/polls/autoCloseDialog",
-                                    false};
+    BoolSetting pollAutoCloseDialog{"/moltorino/polls/autoCloseDialog", false};
     /// 0 = Never, 10/30/60 = seconds after resolution to auto-dismiss banner
     IntSetting predictionAutoDismissSeconds{
         "/moltorino/predictions/autoDismissSeconds", 300};
@@ -1358,8 +1368,8 @@ public:
     BoolSetting youtubeShowRaids{"/moltorino/youtube/showRaids", true};
 
     /// Button that opens a channel's activity feed in its own window
-    BoolSetting showActivityPopupButton{
-        "/moltorino/popups/showActivityButton", true};
+    BoolSetting showActivityPopupButton{"/moltorino/popups/showActivityButton",
+                                        true};
     /// Button that opens a channel's mod actions in their own window
     BoolSetting showModActionsPopupButton{
         "/moltorino/popups/showModActionsButton", true};
@@ -1374,13 +1384,15 @@ public:
     /// Also open the stream in the default browser (Chrome, Brave, ...)
     BoolSetting solrinoAutoOpenBrowser{"/chillerino/autoOpen/browser", true};
     /// Twitch channels to open a tab for when they go live
-    ChatterinoSetting<QStringList> solrinoAutoOpenChannels = {"/chillerino/autoOpen/channels", {}};
+    ChatterinoSetting<QStringList> solrinoAutoOpenChannels = {
+        "/chillerino/autoOpen/channels", {}};
     BoolSetting solrinoAutoOpenSwitch{"/chillerino/autoOpen/switch", false};
     /// Channels from the list above whose tab closes when they go offline
     ChatterinoSetting<QStringList> solrinoAutoCloseChannels = {
         "/chillerino/autoOpen/closeWhenOffline", {}};
     /// Sends a shoutout command when someone raids a channel you moderate
-    BoolSetting solrinoAutoShoutoutRaids{"/chillerino/raids/autoShoutout", false};
+    BoolSetting solrinoAutoShoutoutRaids{"/chillerino/raids/autoShoutout",
+                                         false};
     ChatterinoSetting<QStringList> solrinoChannelSounds = {
         "/chillerino/channelSounds",
         {},
@@ -1406,8 +1418,7 @@ public:
 
     /// Chillerino stream player (libmpv)
     /// Quality: source, 1080p, 720p, 480p, 360p, 160p or audio
-    QStringSetting streamPlayerQuality{"/chillerino/player/quality",
-                                       "source"};
+    QStringSetting streamPlayerQuality{"/chillerino/player/quality", "source"};
     IntSetting streamPlayerVolume{"/chillerino/player/volume", 80};
     /// Show captions in the player when the stream has them
     BoolSetting streamPlayerCaptions{"/chillerino/player/captions", false};
@@ -1415,8 +1426,7 @@ public:
     BoolSetting streamPlayerShowChat{"/chillerino/player/showChat", false};
     IntSetting streamPlayerChatWidth{"/chillerino/player/chatWidth", 340};
     /// How many firehose messages to show a second
-    IntSetting firehoseMessagesPerSecond{"/chillerino/firehose/perSecond",
-                                         10};
+    IntSetting firehoseMessagesPerSecond{"/chillerino/firehose/perSecond", 10};
     BoolSetting streamPlayerAlwaysOnTop{"/chillerino/player/alwaysOnTop",
                                         false};
     BoolSetting streamPlayerShowStats{"/chillerino/player/showStats", true};
@@ -1424,8 +1434,8 @@ public:
     BoolSetting streamPlayerLowLatencyStart{
         "/chillerino/player/lowLatencyStart", true};
     /// Latency reducer: speeds playback up a little while it's behind
-    BoolSetting streamPlayerLatencyReducer{
-        "/chillerino/player/latencyReducer", true};
+    BoolSetting streamPlayerLatencyReducer{"/chillerino/player/latencyReducer",
+                                           true};
     /// Twitch/Kick: play low-latency parts while they're still being made
     BoolSetting streamPlayerPrefetch{"/chillerino/player/prefetch", true};
     /// Twitch: leave ad parts out (shows a wait screen during the break)
@@ -1440,11 +1450,10 @@ public:
     QStringSetting streamPlayerTargetDelay{"/chillerino/player/targetDelay",
                                            "2.0"};
     /// Seconds of video to keep buffered (lower = closer to live)
-    QStringSetting streamPlayerTargetBuffer{
-        "/chillerino/player/targetBuffer", "1.5"};
+    QStringSetting streamPlayerTargetBuffer{"/chillerino/player/targetBuffer",
+                                            "1.5"};
     /// Fastest catch-up speed, like "1.10"
-    QStringSetting streamPlayerMaxSpeed{"/chillerino/player/maxSpeed",
-                                        "1.10"};
+    QStringSetting streamPlayerMaxSpeed{"/chillerino/player/maxSpeed", "1.10"};
     /// Skip ahead when this many seconds behind ("0" = never)
     QStringSetting streamPlayerJumpBehind{"/chillerino/player/jumpBehind",
                                           "10"};
@@ -1474,12 +1483,14 @@ public:
         {},
     };
     /// The command sent for it. {user} becomes the raider's name.
-    QStringSetting solrinoRaidShoutoutCommand{"/chillerino/raids/shoutoutCommand",
-                                              "!so @{user}"};
+    QStringSetting solrinoRaidShoutoutCommand{
+        "/chillerino/raids/shoutoutCommand", "!so @{user}"};
     BoolSetting solrinoSmoothAnimations{"/chillerino/smoothAnimations", true};
-    QSizeSetting solrinoToolPopupSize = {"/appearance/popups/chillerinoTool", {}};
+    QSizeSetting solrinoToolPopupSize = {"/appearance/popups/chillerinoTool",
+                                         {}};
     /// New unban requests appear in chat for streamers and mods
-    BoolSetting solrinoUnbanRequestAlerts{"/chillerino/unbanRequestAlerts", true};
+    BoolSetting solrinoUnbanRequestAlerts{"/chillerino/unbanRequestAlerts",
+                                          true};
     QStringSetting solrinoLayoutLogo{"/chillerino/layout/logo", "left"};
 
     BoolSetting activityFeedFollows{"/moltorino/activityFeed/follows", false};
@@ -1512,10 +1523,9 @@ public:
     QStringSetting activityFeedChannels{"/moltorino/activityFeed/channels", ""};
     BoolSetting showModerationButtonsWithoutPermission{
         "/moltorino/moderation/showButtonsWithoutPermission", false};
-    BoolSetting nukePreviewEnabled{
-        "/moltorino/moderation/nuke/previewEnabled", true};
-    BoolSetting nukeShowSummary{
-        "/moltorino/moderation/nuke/showSummary", true};
+    BoolSetting nukePreviewEnabled{"/moltorino/moderation/nuke/previewEnabled",
+                                   true};
+    BoolSetting nukeShowSummary{"/moltorino/moderation/nuke/showSummary", true};
     BoolSetting nukeSkipVips{"/moltorino/moderation/nuke/skipVips", false};
     QStringSetting nukeModerationMessage{
         "/moltorino/moderation/nuke/moderationMessage", ""};
@@ -1523,8 +1533,8 @@ public:
         "/moltorino/moderation/raid/showStatusAboveInput", true};
 
     /// Client
-    BoolSetting spoofIrcMessagesAsWeb{
-        "/moltorino/client/spoofIrcMessagesAsWeb", true};
+    BoolSetting spoofIrcMessagesAsWeb{"/moltorino/client/spoofIrcMessagesAsWeb",
+                                      true};
     BoolSetting showClientDetectionHighlights{
         "/moltorino/client/showDetectionHighlights", false};
 
@@ -1574,15 +1584,15 @@ public:
     BoolSetting spamCommandUseIrc{"/moltorino/fun/spam/useIrc", false};
     BoolSetting showSpamPyramidStatusMessages{
         "/moltorino/fun/spam/showStatusMessages", true};
-    BoolSetting sendMessageAsWarnings{
-        "/moltorino/fun/sendMessageAsWarnings", false};
+    BoolSetting sendMessageAsWarnings{"/moltorino/fun/sendMessageAsWarnings",
+                                      false};
 
     /// Others
     BoolSetting showInputPlaceholder{"/moltorino/showInputPlaceholder", true};
     BoolSetting showMultiChannelDestinationSelector{
         "/moltorino/showMultiChannelDestinationSelector", true};
-    BoolSetting showCommandSuggestions{
-        "/moltorino/showCommandSuggestions", true};
+    BoolSetting showCommandSuggestions{"/moltorino/showCommandSuggestions",
+                                       true};
     BoolSetting showCommandArgumentHints{"/moltorino/showCommandArgumentHints",
                                          true};
     BoolSetting showEmoteTabCarousel{"/moltorino/showEmoteTabCarousel", false};

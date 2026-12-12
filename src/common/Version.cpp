@@ -160,7 +160,6 @@ bool Version::isNightly() const
 
 void Version::generateBuildString()
 {
-
     auto s = this->fullVersion();
 
     s +=
@@ -204,7 +203,8 @@ void Version::generateRunningString()
 void Version::generateExtraString()
 {
     this->extraString_ =
-        QString::fromUtf8("" STRINGIFY2(CHATTERINO_EXTRA_BUILD_STRING)).trimmed();
+        QString::fromUtf8("" STRINGIFY2(CHATTERINO_EXTRA_BUILD_STRING))
+            .trimmed();
 }
 
 #undef STRINGIFY2
@@ -217,4 +217,4 @@ const std::wstring &Version::appUserModelID() const
 }
 #endif
 
-}
+}  // namespace chatterino

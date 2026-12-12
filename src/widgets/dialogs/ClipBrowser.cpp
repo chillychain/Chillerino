@@ -161,14 +161,13 @@ ClipBrowser::ClipBrowser(QString login, QString userID, ChannelPtr channel,
             this->status_->setText(u"Posted the link in chat."_s);
         }
     });
-    QObject::connect(this->list_, &QListWidget::currentRowChanged, this,
-                     [this] {
-                         const bool selected = this->selectedClip() != nullptr;
-                         this->open_->setEnabled(selected);
-                         this->copy_->setEnabled(selected);
-                         this->post_->setEnabled(selected &&
-                                                 !this->channel_.expired());
-                     });
+    QObject::connect(
+        this->list_, &QListWidget::currentRowChanged, this, [this] {
+            const bool selected = this->selectedClip() != nullptr;
+            this->open_->setEnabled(selected);
+            this->copy_->setEnabled(selected);
+            this->post_->setEnabled(selected && !this->channel_.expired());
+        });
     this->open_->setEnabled(false);
     this->copy_->setEnabled(false);
     this->post_->setEnabled(false);
@@ -253,10 +252,8 @@ void ClipBrowser::loadPage()
                     .featured = obj.value("is_featured").toBool(),
                 });
             }
-            this->cursor_ = root.value("pagination")
-                                .toObject()
-                                .value("cursor")
-                                .toString();
+            this->cursor_ =
+                root.value("pagination").toObject().value("cursor").toString();
             this->refreshList();
         })
         .onError([this, generation](const NetworkResult &result) {
@@ -266,8 +263,7 @@ void ClipBrowser::loadPage()
             }
             this->loading_ = false;
             this->more_->setEnabled(true);
-            const auto message =
-                result.parseJson().value("message").toString();
+            const auto message = result.parseJson().value("message").toString();
             this->status_->setText(
                 u"Couldn't load clips: "_s +
                 (message.isEmpty() ? result.formatError() : message));
@@ -329,7 +325,8 @@ void ClipBrowser::refreshList()
         }
     }
 
-    const bool more = !this->cursor_.isEmpty() && this->clips_.size() < MAX_CLIPS;
+    const bool more =
+        !this->cursor_.isEmpty() && this->clips_.size() < MAX_CLIPS;
     this->more_->setEnabled(more && !this->loading_);
     if (this->clips_.isEmpty())
     {
@@ -368,9 +365,9 @@ void ClipBrowser::loadThumbnail(int index)
             {
                 return;
             }
-            pixmap = pixmap.scaled(THUMB_WIDTH, THUMB_HEIGHT,
-                                   Qt::KeepAspectRatio,
-                                   Qt::SmoothTransformation);
+            pixmap =
+                pixmap.scaled(THUMB_WIDTH, THUMB_HEIGHT, Qt::KeepAspectRatio,
+                              Qt::SmoothTransformation);
             this->thumbnails_.insert(url, pixmap);
             for (int row = 0; row < this->list_->count(); ++row)
             {

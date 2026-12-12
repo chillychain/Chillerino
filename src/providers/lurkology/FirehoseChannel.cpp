@@ -316,7 +316,8 @@ void FirehoseChannel::socketOpened(quint64 generation)
     this->failures_ = 0;
     this->drainTimer_.start();
     this->addSystemMessage(
-        u"Connected to the Twitch firehose (via Lurkology). Showing about %1 messages a second; change it in Settings > Chillerino > Firehose."_s.arg(getSettings()->firehoseMessagesPerSecond.getValue()));
+        u"Connected to the Twitch firehose (via Lurkology). Showing about %1 messages a second; change it in Settings > Chillerino > Firehose."_s
+            .arg(getSettings()->firehoseMessagesPerSecond.getValue()));
 }
 
 void FirehoseChannel::socketClosed(quint64 generation)

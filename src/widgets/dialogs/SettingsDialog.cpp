@@ -13,6 +13,7 @@
 #include "util/LayoutCreator.hpp"
 #include "widgets/BaseWindow.hpp"
 #include "widgets/helper/SettingsDialogTab.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 #include "widgets/settingspages/AboutPage.hpp"
 #include "widgets/settingspages/AccountsPage.hpp"
 #include "widgets/settingspages/BackupSharingPage.hpp"
@@ -24,14 +25,13 @@
 #include "widgets/settingspages/HighlightingPage.hpp"
 #include "widgets/settingspages/IgnoresPage.hpp"
 #include "widgets/settingspages/KeyboardSettingsPage.hpp"
+#include "widgets/settingspages/LayoutPage.hpp"
 #include "widgets/settingspages/ModerationPage.hpp"
 #include "widgets/settingspages/MoltorinoPage.hpp"
 #include "widgets/settingspages/NicknamesPage.hpp"
 #include "widgets/settingspages/NotificationPage.hpp"
 #include "widgets/settingspages/PluginsPage.hpp"
 #include "widgets/Window.hpp"
-#include "widgets/settingspages/LayoutPage.hpp"
-#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QDialogButtonBox>
 #include <QLineEdit>
@@ -431,9 +431,9 @@ void SettingsDialog::showDialog(SettingsDialogPreference preferredTab)
 
     if (instance->isMinimized())
     {
-        instance->setWindowState((instance->windowState() &
-                                  ~Qt::WindowMinimized) |
-                                 Qt::WindowActive);
+        instance->setWindowState(
+            (instance->windowState() & ~Qt::WindowMinimized) |
+            Qt::WindowActive);
     }
     if (instance->width() < 200 || instance->height() < 120)
     {

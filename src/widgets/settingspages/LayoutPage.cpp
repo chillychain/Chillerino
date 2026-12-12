@@ -4,10 +4,10 @@
 
 #include "widgets/settingspages/LayoutPage.hpp"
 
-#include "widgets/NotebookEnums.hpp"
 #include "Application.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
+#include "widgets/NotebookEnums.hpp"
 #include "widgets/settingspages/GeneralPageView.hpp"
 
 #include <QFormLayout>
@@ -244,11 +244,9 @@ protected:
         qreal along = sideways ? strip.top() + 4 : strip.left() + 4;
         for (size_t i = 0; i < names.size(); ++i)
         {
-            const QRectF tab = sideways
-                                   ? QRectF(strip.left(), along,
-                                            strip.width(), 24)
-                                   : QRectF(along, strip.top(), 64,
-                                            strip.height());
+            const QRectF tab =
+                sideways ? QRectF(strip.left(), along, strip.width(), 24)
+                         : QRectF(along, strip.top(), 64, strip.height());
             if (i == 0)
             {
                 p.fillRect(tab, theme->tabs.selected.backgrounds.regular);
@@ -279,21 +277,21 @@ protected:
         // Chat box
         const qreal boxHeight = 24;
         const bool boxOnTop = this->choice_.chatBox == "above";
-        const QRectF box(chat.left() + 6,
-                         boxOnTop ? chat.top() + 5
-                                  : chat.bottom() - boxHeight - 5,
-                         chat.width() - 12, boxHeight);
+        const QRectF box(
+            chat.left() + 6,
+            boxOnTop ? chat.top() + 5 : chat.bottom() - boxHeight - 5,
+            chat.width() - 12, boxHeight);
         QPainterPath boxShape;
         boxShape.addRoundedRect(box, 5, 5);
         p.fillPath(boxShape, faint);
         p.setPen(muted);
-        p.drawText(box.adjusted(8, 0, -8, 0),
-                   Qt::AlignVCenter | Qt::AlignLeft, "Send a message...");
+        p.drawText(box.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                   "Send a message...");
 
         // Messages
-        const QRectF messages = chat.adjusted(
-            10, boxOnTop ? boxHeight + 12 : 8, -10,
-            boxOnTop ? -6 : -(boxHeight + 12));
+        const QRectF messages =
+            chat.adjusted(10, boxOnTop ? boxHeight + 12 : 8, -10,
+                          boxOnTop ? -6 : -(boxHeight + 12));
         const std::array<QColor, 4> colors{
             QColor(255, 92, 92), QColor(90, 170, 255), QColor(120, 220, 130),
             QColor(240, 180, 80)};
@@ -341,8 +339,8 @@ LayoutPage::LayoutPage()
     layout->setContentsMargins(14, 12, 14, 12);
     layout->setSpacing(10);
 
-    auto *intro = new QLabel(
-        "Pick how Chillerino is arranged. Nothing changes until you press Save.");
+    auto *intro = new QLabel("Pick how Chillerino is arranged. Nothing changes "
+                             "until you press Save.");
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -360,7 +358,8 @@ LayoutPage::LayoutPage()
     auto *presets = new QHBoxLayout();
     addPreset(presets, "Basic", "The layout Chillerino starts with", {});
     addPreset(presets, "Side tabs", "Tabs down the left", {.tabs = 1});
-    addPreset(presets, "Bottom tabs", "Tabs under the chat, title in the middle",
+    addPreset(presets, "Bottom tabs",
+              "Tabs under the chat, title in the middle",
               {.tabs = 3, .logo = QStringLiteral("center")});
     addPreset(presets, "Mirrored", "Tabs on the right, controls on the left",
               {.tabs = 2,
@@ -375,23 +374,23 @@ LayoutPage::LayoutPage()
 
     auto *form = new QFormLayout();
     form->setLabelAlignment(Qt::AlignLeft);
-    this->tabs_ = addChoice(form, "Chat tabs",
-                            {{"Top", 0}, {"Left", 1}, {"Right", 2}, {"Bottom", 3}});
-    this->chatBox_ = addChoice(form, "Chat box",
-                               {{"Below the chat", "below"},
-                                {"Above the chat", "above"}});
-    this->logo_ = addChoice(form, "Window title",
-                            {{"Left", "left"},
-                             {"Middle", "center"},
-                             {"Hidden", "hidden"}});
+    this->tabs_ =
+        addChoice(form, "Chat tabs",
+                  {{"Top", 0}, {"Left", 1}, {"Right", 2}, {"Bottom", 3}});
+    this->chatBox_ =
+        addChoice(form, "Chat box",
+                  {{"Below the chat", "below"}, {"Above the chat", "above"}});
+    this->logo_ = addChoice(
+        form, "Window title",
+        {{"Left", "left"}, {"Middle", "center"}, {"Hidden", "hidden"}});
     this->gear_ = addChoice(form, "Settings gear",
                             {{"Right", "right"}, {"Left", "left"}});
-    this->account_ = addChoice(form, "Account name",
-                               {{"Right", "right"}, {"Left", "left"}});
+    this->account_ =
+        addChoice(form, "Account name", {{"Right", "right"}, {"Left", "left"}});
     layout->addLayout(form);
 
-    for (auto *box :
-         {this->tabs_, this->chatBox_, this->logo_, this->gear_, this->account_})
+    for (auto *box : {this->tabs_, this->chatBox_, this->logo_, this->gear_,
+                      this->account_})
     {
         QObject::connect(box, &QComboBox::activated, this, [this] {
             this->readControls();

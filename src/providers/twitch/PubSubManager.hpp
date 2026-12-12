@@ -94,8 +94,10 @@ public:
     void listenToPolls(const QString &channelID);
     void listenToRaids(const QString &channelID);
     void listenToHypeTrain(const QString &channelID);
-    void listenToUserPredictions(const QString &userID, const QString &authToken);
-    void listenToUserChannelPoints(const QString &userID, const QString &authToken);
+    void listenToUserPredictions(const QString &userID,
+                                 const QString &authToken);
+    void listenToUserChannelPoints(const QString &userID,
+                                   const QString &authToken);
     void listenToChatWarnings(const QString &userID, const QString &authToken);
     void listenToChatHighlights(const QString &userID, const QString &channelID,
                                 const QString &authToken);
@@ -135,4 +137,4 @@ private:
 #endif
 };
 
-}
+}  // namespace chatterino

@@ -21,10 +21,14 @@ namespace chatterino {
 namespace {
 
 const QStringList INPUT_OPTIONS{
-    QStringLiteral("-v"), QStringLiteral("error"),
-    QStringLiteral("-protocol_whitelist"), QStringLiteral("file,pipe"),
-    QStringLiteral("-probesize"), QStringLiteral("5000000"),
-    QStringLiteral("-analyzeduration"), QStringLiteral("5000000"),
+    QStringLiteral("-v"),
+    QStringLiteral("error"),
+    QStringLiteral("-protocol_whitelist"),
+    QStringLiteral("file,pipe"),
+    QStringLiteral("-probesize"),
+    QStringLiteral("5000000"),
+    QStringLiteral("-analyzeduration"),
+    QStringLiteral("5000000"),
 };
 
 QString mediaTool(const QString &name)
@@ -107,7 +111,7 @@ double ratio(const QString &text, QChar separator)
     return denominator > 0 ? numerator / denominator : 0;
 }
 
-}
+}  // namespace
 
 bool isThemeVideoInput(const QString &source)
 {
@@ -168,8 +172,8 @@ ThemeVideoInfo inspectThemeVideo(const QString &source,
     {
         return cancellation.stop_requested()
                    ? cancelled()
-                   : ThemeVideoInfo{
-                         QStringLiteral("Chillerino couldn't read that video.")};
+                   : ThemeVideoInfo{QStringLiteral(
+                         "Chillerino couldn't read that video.")};
     }
     const auto document = QJsonDocument::fromJson(metadata).object();
     const auto streams = document.value(QStringLiteral("streams")).toArray();
@@ -327,9 +331,10 @@ ThemeWallpaperData prepareThemeVideo(const QString &source,
     if (bytes.size() > THEME_BACKGROUND_BYTES || !file.atEnd() ||
         file.error() != QFile::NoError)
     {
-        return {{}, QStringLiteral("Chillerino couldn't read that background.")};
+        return {{},
+                QStringLiteral("Chillerino couldn't read that background.")};
     }
     return {std::move(bytes), {}, QStringLiteral("webm")};
 }
 
-}
+}  // namespace chatterino

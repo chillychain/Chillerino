@@ -8,8 +8,8 @@
 #include "controllers/notifications/NotificationController.hpp"
 #include "controllers/notifications/NotificationModel.hpp"
 #include "singletons/Settings.hpp"
-#include "singletons/Toasts.hpp"
 #include "singletons/SolrinoAutoOpen.hpp"
+#include "singletons/Toasts.hpp"
 #include "util/LayoutCreator.hpp"
 #include "util/Twitch.hpp"
 #include "widgets/helper/EditableModelView.hpp"
@@ -188,4 +188,4 @@ QComboBox *NotificationPage::createToastReactionComboBox()
 
     return toastReactionOptions;
 }
-}
+}  // namespace chatterino

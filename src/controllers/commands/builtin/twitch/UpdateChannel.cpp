@@ -201,7 +201,6 @@ QString setGame(const CommandContext &ctx)
 
             if (games.size() > 1)
             {
-
                 for (const auto &game : games)
                 {
                     if (game.name.toLower() == gameName.toLower())
@@ -229,4 +228,4 @@ QString setGame(const CommandContext &ctx)
     return "";
 }
 
-}
+}  // namespace chatterino::commands

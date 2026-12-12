@@ -5,6 +5,7 @@
 #include "widgets/settingspages/HighlightingPage.hpp"
 
 #include "Application.hpp"
+#include "controllers/filters/lang/Tokenizer.hpp"
 #include "controllers/highlights/BadgeHighlightModel.hpp"
 #include "controllers/highlights/ChattyHighlightImport.hpp"
 #include "controllers/highlights/FilterHighlights.hpp"
@@ -16,7 +17,6 @@
 #include "controllers/highlights/HighlightPhrase.hpp"
 #include "controllers/highlights/HighlightWordList.hpp"
 #include "controllers/highlights/UserHighlightModel.hpp"
-#include "controllers/filters/lang/Tokenizer.hpp"
 #include "messages/layouts/MessageLayoutElement.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "providers/colors/ColorProvider.hpp"
@@ -194,8 +194,8 @@ void askForPattern(QWidget *parent, bool filter,
         {
             QString error;
             const bool valid = isValidHighlightFilter(text, &error);
-            status->setText(valid ? "Looks good." : "Not a valid filter: " +
-                                                        error);
+            status->setText(valid ? "Looks good."
+                                  : "Not a valid filter: " + error);
             ok->setEnabled(valid);
             return;
         }
@@ -244,10 +244,9 @@ void askForPattern(QWidget *parent, bool filter,
 void showPingPopupColumn(EditableModelView *view)
 {
     auto *header = view->getTableView()->horizontalHeader();
-    header->moveSection(header->visualIndex(HighlightModel::Column::PingPopup),
-                        header->visualIndex(
-                            HighlightModel::Column::ShowInMentions) +
-                            1);
+    header->moveSection(
+        header->visualIndex(HighlightModel::Column::PingPopup),
+        header->visualIndex(HighlightModel::Column::ShowInMentions) + 1);
     view->getTableView()->model()->setHeaderData(
         HighlightModel::Column::PingPopup, Qt::Horizontal,
         "Show a ping popup (the colour follows this highlight's colour when "
@@ -2102,13 +2101,14 @@ public:
         this->channel_ = new QLineEdit(this);
         this->channel_->setPlaceholderText("Optional channel name");
         this->platform_ = new QComboBox(this);
-        this->platform_->addItem("Twitch",
-                                static_cast<int>(MessagePlatform::AnyOrTwitch));
+        this->platform_->addItem(
+            "Twitch", static_cast<int>(MessagePlatform::AnyOrTwitch));
         this->platform_->addItem("YouTube",
-                                static_cast<int>(MessagePlatform::YouTube));
-        this->platform_->addItem("Kick", static_cast<int>(MessagePlatform::Kick));
+                                 static_cast<int>(MessagePlatform::YouTube));
+        this->platform_->addItem("Kick",
+                                 static_cast<int>(MessagePlatform::Kick));
         this->platform_->addItem("TikTok",
-                                static_cast<int>(MessagePlatform::TikTok));
+                                 static_cast<int>(MessagePlatform::TikTok));
         form->addRow("Sender:", this->sender_);
         form->addRow("Channel:", this->channel_);
         form->addRow("Platform:", this->platform_);
@@ -2327,7 +2327,7 @@ private:
     QPlainTextEdit *explanation_{};
 };
 
-}
+}  // namespace
 
 HighlightingPage::HighlightingPage()
 {
@@ -2337,10 +2337,8 @@ HighlightingPage::HighlightingPage()
 
     auto layout = layoutCreator.emplace<QVBoxLayout>().withoutMargin();
     {
-
         auto tabs = layout.emplace<QTabWidget>();
         {
-
             auto highlights = tabs.appendTab(new QVBoxLayout, "Messages");
             {
                 highlights.emplace<QLabel>(
@@ -2358,12 +2356,11 @@ HighlightingPage::HighlightingPage()
                         .getElement();
                 this->addChannelScopeButton(view);
                 view->addRegexHelpLink();
-                view->setTitles({"Pattern", "Show in\nMentions",
-                                 "Flash\ntaskbar", "Enable\nregex",
-                                 "Case-\nsensitive", "Play\nsound",
-                                 "Custom\nsound", "Message\ncolor",
-                                 "Matched\ntext", "Applies\nin",
-                                 "Ping\npopup"});
+                view->setTitles(
+                    {"Pattern", "Show in\nMentions", "Flash\ntaskbar",
+                     "Enable\nregex", "Case-\nsensitive", "Play\nsound",
+                     "Custom\nsound", "Message\ncolor", "Matched\ntext",
+                     "Applies\nin", "Ping\npopup"});
                 showPingPopupColumn(view);
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(
                     QHeaderView::Fixed);
@@ -2415,8 +2412,7 @@ HighlightingPage::HighlightingPage()
                 auto addRegex =
                     tools.emplace<QPushButton>("Add regex highlight...");
                 QObject::connect(
-                    addRegex.getElement(), &QPushButton::clicked, this,
-                    [this] {
+                    addRegex.getElement(), &QPushButton::clicked, this, [this] {
                         askForPattern(this, false, [](const QString &text) {
                             getSettings()->highlightedMessages.append(
                                 HighlightPhrase{
@@ -3166,7 +3162,7 @@ void HighlightingPage::importWordList()
     if (imported->chattySyntax)
     {
         this->importChattyHighlights(std::move(imported->text),
-                                    std::move(imported->suggestedName));
+                                     std::move(imported->suggestedName));
         return;
     }
     QPointer<WordListEditorDialog> dialog = new WordListEditorDialog(
@@ -3187,11 +3183,11 @@ void HighlightingPage::importWordList()
 }
 
 void HighlightingPage::importChattyHighlights(QString source,
-                                            QString suggestedName)
+                                              QString suggestedName)
 {
     QPointer<ChattyHighlightImportDialog> dialog =
         new ChattyHighlightImportDialog(this, std::move(source),
-                                       std::move(suggestedName));
+                                        std::move(suggestedName));
     const auto cleanup = qScopeGuard([dialog] {
         delete dialog;
     });
@@ -3302,4 +3298,4 @@ void HighlightingPage::removeSelectedWordList()
     this->refreshWordLists();
 }
 
-}
+}  // namespace chatterino

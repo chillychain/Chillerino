@@ -182,8 +182,8 @@ QHash<QString, QPointer<chatterino::StreamPlayerWindow>> &openPlayers()
 /// yt-dlp next to Chillerino.exe, or on the PATH
 QString ytdlpPath()
 {
-    const auto local = QDir(QCoreApplication::applicationDirPath())
-                           .filePath(u"yt-dlp.exe"_s);
+    const auto local =
+        QDir(QCoreApplication::applicationDirPath()).filePath(u"yt-dlp.exe"_s);
     if (QFileInfo::exists(local))
     {
         return local;
@@ -200,8 +200,8 @@ double settingNumber(const QString &value, double fallback)
 
 QString attribute(const QString &line, const QString &name)
 {
-    const QRegularExpression pattern(
-        QRegularExpression::escape(name) + uR"re(=(?:"([^"]*)"|([^,]*)))re"_s);
+    const QRegularExpression pattern(QRegularExpression::escape(name) +
+                                     uR"re(=(?:"([^"]*)"|([^,]*)))re"_s);
     const auto match = pattern.match(line);
     if (!match.hasMatch())
     {
@@ -219,13 +219,12 @@ void StreamPlayerWindow::showFor(const QString &login)
     StreamPlayerWindow::showFor(StreamPlatform::Twitch, login);
 }
 
-void StreamPlayerWindow::showFor(StreamPlatform platform,
-                                 const QString &source)
+void StreamPlayerWindow::showFor(StreamPlatform platform, const QString &source)
 {
     // YouTube handles and video IDs care about capitals
-    const auto name =
-        platform == StreamPlatform::YouTube ? source.trimmed()
-                                            : source.trimmed().toLower();
+    const auto name = platform == StreamPlatform::YouTube
+                          ? source.trimmed()
+                          : source.trimmed().toLower();
     const auto key = QString::number(static_cast<int>(platform)) + u':' + name;
     if (auto existing = openPlayers().value(key))
     {
@@ -363,8 +362,7 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login,
     this->volume_->setMaximumWidth(110);
     this->volume_->setToolTip(u"Volume"_s);
     this->volumeLabel_ = new QLabel(this);
-    this->volumeLabel_->setText(
-        QString::number(this->volume_->value()) + u'%');
+    this->volumeLabel_->setText(QString::number(this->volume_->value()) + u'%');
     this->volumeLabel_->setMinimumWidth(
         this->volumeLabel_->fontMetrics().horizontalAdvance(u"100%"_s) + 4);
     this->volumeLabel_->setToolTip(u"Volume"_s);
@@ -402,11 +400,10 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login,
                          getSettings()->streamPlayerCaptions = on;
                          this->applyCaptions();
                      });
-    QObject::connect(this->chat_, &QPushButton::toggled, this,
-                     [this](bool on) {
-                         getSettings()->streamPlayerShowChat = on;
-                         this->setChatVisible(on);
-                     });
+    QObject::connect(this->chat_, &QPushButton::toggled, this, [this](bool on) {
+        getSettings()->streamPlayerShowChat = on;
+        this->setChatVisible(on);
+    });
     QObject::connect(this->splitter_, &QSplitter::splitterMoved, this, [this] {
         if (this->chatView_ && this->chatView_->isVisible())
         {
@@ -425,13 +422,12 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login,
                          this->setFlag("mute", muted);
                          this->mute_->setText(muted ? u"Unmute"_s : u"Mute"_s);
                      });
-    QObject::connect(this->volume_, &QSlider::valueChanged, this,
-                     [this](int value) {
-                         this->setDouble("volume", value);
-                         getSettings()->streamPlayerVolume = value;
-                         this->volumeLabel_->setText(QString::number(value) +
-                                                     u'%');
-                     });
+    QObject::connect(
+        this->volume_, &QSlider::valueChanged, this, [this](int value) {
+            this->setDouble("volume", value);
+            getSettings()->streamPlayerVolume = value;
+            this->volumeLabel_->setText(QString::number(value) + u'%');
+        });
     QObject::connect(this->quality_, &QComboBox::activated, this,
                      [this](int index) {
                          this->playVariant(index);
@@ -570,7 +566,8 @@ void StreamPlayerWindow::createPlayer()
     set("user-agent", u"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                       u"AppleWebKit/537.36 (KHTML, like Gecko) "
                       u"Chrome/126.0.0.0 Safari/537.36"_s);
-    set("volume", QString::number(getSettings()->streamPlayerVolume.getValue()));
+    set("volume",
+        QString::number(getSettings()->streamPlayerVolume.getValue()));
     const bool lowLatencyMode = getSettings()->streamPlayerLowLatencyMode;
     QStringList lavfOptions;
     if (getSettings()->streamPlayerLowLatencyStart)
@@ -654,11 +651,8 @@ void StreamPlayerWindow::startStream()
     this->setStatus(u"Connecting to "_s + this->login_ + u"..."_s);
 
     QJsonObject variables{
-        {"login", this->login_},
-        {"isLive", true},
-        {"isVod", false},
-        {"vodID", ""},
-        {"playerType", "site"},
+        {"login", this->login_}, {"isLive", true},       {"isVod", false},
+        {"vodID", ""},           {"playerType", "site"},
     };
     const QJsonObject payload{
         {"operationName", "PlaybackAccessToken_Template"},
@@ -677,11 +671,11 @@ void StreamPlayerWindow::startStream()
     // With a Twitch device login (Settings > Chillerino), Turbo and
     // subscriptions apply as they would on the site
     const auto auth = MoltorinoAuth::resolveSelectedUserToken(nullptr);
-    auto request = NetworkRequest(u"https://gql.twitch.tv/gql"_s,
-                                  NetworkRequestType::Post)
-                       .caller(this)
-                       .timeout(15000)
-                       .json(payload);
+    auto request =
+        NetworkRequest(u"https://gql.twitch.tv/gql"_s, NetworkRequestType::Post)
+            .caller(this)
+            .timeout(15000)
+            .json(payload);
     if (auth.hasToken() && !auth.clientId.isEmpty())
     {
         request = std::move(request)
@@ -720,8 +714,7 @@ void StreamPlayerWindow::startStream()
                 return;
             }
             this->retryLater(u"Couldn't reach Twitch ("_s +
-                             result.formatError() +
-                             u"). Trying again soon."_s);
+                             result.formatError() + u"). Trying again soon."_s);
         })
         .execute();
 }
@@ -774,11 +767,11 @@ void StreamPlayerWindow::loadPlaylist(const QString &token,
                 }
                 else if (!line.startsWith(u'#') && !pendingGroup.isNull())
                 {
-                    const auto name = groupNames.value(pendingGroup,
-                                                       pendingGroup);
+                    const auto name =
+                        groupNames.value(pendingGroup, pendingGroup);
                     variants.push_back({
-                        .name = name == u"audio_only"_s ? u"Audio only"_s
-                                                        : name,
+                        .name =
+                            name == u"audio_only"_s ? u"Audio only"_s : name,
                         .group = pendingGroup,
                         .url = line,
                     });
@@ -807,8 +800,7 @@ void StreamPlayerWindow::loadPlaylist(const QString &token,
                 return;
             }
             this->retryLater(u"Couldn't load the stream ("_s +
-                             result.formatError() +
-                             u"). Trying again soon."_s);
+                             result.formatError() + u"). Trying again soon."_s);
         })
         .execute();
 }
@@ -839,8 +831,8 @@ void StreamPlayerWindow::setVariants(QVector<Variant> variants)
             }
             else if (wanted != u"source"_s)
             {
-                const int wantedHeight = wanted.left(wanted.indexOf(u'p'))
-                                             .toInt();
+                const int wantedHeight =
+                    wanted.left(wanted.indexOf(u'p')).toInt();
                 int bestHeight = -1;
                 for (int i = 0; i < this->variants_.size(); ++i)
                 {
@@ -903,7 +895,8 @@ void StreamPlayerWindow::loadVariants(const QUrl &url)
                     pending = groupNames.value(attribute(line, u"VIDEO"_s));
                     if (pending.isEmpty())
                     {
-                        const auto resolution = attribute(line, u"RESOLUTION"_s);
+                        const auto resolution =
+                            attribute(line, u"RESOLUTION"_s);
                         const auto height =
                             resolution.section(u'x', 1, 1).toInt();
                         const auto fps = static_cast<int>(std::round(
@@ -931,8 +924,8 @@ void StreamPlayerWindow::loadVariants(const QUrl &url)
                                     : pending;
                     variants.push_back({
                         .name = name,
-                        .group = name == u"Audio only"_s ? u"audio_only"_s
-                                                         : name,
+                        .group =
+                            name == u"Audio only"_s ? u"audio_only"_s : name,
                         .url = url.resolved(QUrl(line)).toString(),
                     });
                 }
@@ -947,13 +940,12 @@ void StreamPlayerWindow::loadVariants(const QUrl &url)
                 });
             }
             // Best first, like Twitch's list
-            std::stable_sort(variants.begin(), variants.end(),
-                             [](const Variant &a, const Variant &b) {
-                                 return a.name.left(a.name.indexOf(u'p'))
-                                            .toInt() >
-                                        b.name.left(b.name.indexOf(u'p'))
-                                            .toInt();
-                             });
+            std::stable_sort(
+                variants.begin(), variants.end(),
+                [](const Variant &a, const Variant &b) {
+                    return a.name.left(a.name.indexOf(u'p')).toInt() >
+                           b.name.left(b.name.indexOf(u'p')).toInt();
+                });
             // Same height twice (different bitrates): keep the first
             QVector<Variant> unique;
             for (const auto &variant : variants)
@@ -973,8 +965,7 @@ void StreamPlayerWindow::loadVariants(const QUrl &url)
                 return;
             }
             this->retryLater(u"Couldn't load the stream ("_s +
-                             result.formatError() +
-                             u"). Trying again soon."_s);
+                             result.formatError() + u"). Trying again soon."_s);
         })
         .execute();
 }
@@ -984,29 +975,27 @@ void StreamPlayerWindow::resolveKick()
     const auto generation = ++this->generation_;
     this->setHeaders({});
     this->setStatus(u"Connecting to "_s + this->login_ + u" on Kick..."_s);
-    KickApi::privateChannelInfo(
-        this->login_,
-        [self = QPointer(this), generation](const auto &result) {
-            if (!self || generation != self->generation_)
-            {
-                return;
-            }
-            if (!result)
-            {
-                self->retryLater(u"Couldn't reach Kick ("_s + result.error() +
-                                 u"). Trying again soon."_s);
-                return;
-            }
-            if (!result->isLive.value_or(false) ||
-                result->playbackUrl.isEmpty())
-            {
-                self->retryLater(self->login_ +
-                                 u" isn't live on Kick right now. Checking "
-                                 u"again every 20 seconds."_s);
-                return;
-            }
-            self->loadVariants(QUrl(result->playbackUrl));
-        });
+    KickApi::privateChannelInfo(this->login_, [self = QPointer(this),
+                                               generation](const auto &result) {
+        if (!self || generation != self->generation_)
+        {
+            return;
+        }
+        if (!result)
+        {
+            self->retryLater(u"Couldn't reach Kick ("_s + result.error() +
+                             u"). Trying again soon."_s);
+            return;
+        }
+        if (!result->isLive.value_or(false) || result->playbackUrl.isEmpty())
+        {
+            self->retryLater(self->login_ +
+                             u" isn't live on Kick right now. Checking "
+                             u"again every 20 seconds."_s);
+            return;
+        }
+        self->loadVariants(QUrl(result->playbackUrl));
+    });
 }
 
 void StreamPlayerWindow::resolveYouTube()
@@ -1062,8 +1051,8 @@ void StreamPlayerWindow::resolveYouTube()
                 return;
             }
             const auto json = result.parseJson();
-            const auto hls = json["streamingData"_L1]["hlsManifestUrl"_L1]
-                                 .toString();
+            const auto hls =
+                json["streamingData"_L1]["hlsManifestUrl"_L1].toString();
             if (hls.isEmpty())
             {
                 const auto reason =
@@ -1103,7 +1092,8 @@ void StreamPlayerWindow::playYouTubeWithYtdlp(const QString &videoID,
     QVector<Variant> variants;
     const QList<std::pair<QString, QString>> formats{
         {u"Best"_s, u"bestvideo+bestaudio/best"_s},
-        {u"1080p"_s, u"bestvideo[height<=?1080]+bestaudio/best[height<=?1080]"_s},
+        {u"1080p"_s,
+         u"bestvideo[height<=?1080]+bestaudio/best[height<=?1080]"_s},
         {u"720p"_s, u"bestvideo[height<=?720]+bestaudio/best[height<=?720]"_s},
         {u"480p"_s, u"bestvideo[height<=?480]+bestaudio/best[height<=?480]"_s},
         {u"360p"_s, u"bestvideo[height<=?360]+bestaudio/best[height<=?360]"_s},
@@ -1141,8 +1131,9 @@ void StreamPlayerWindow::resolveTikTok()
     }
     this->setStatus(u"Connecting to TikTok..."_s);
     NetworkRequest(
-        QUrl(u"https://webcast.tiktok.com/webcast/room/info/?aid=1988&room_id="_s +
-             roomID))
+        QUrl(
+            u"https://webcast.tiktok.com/webcast/room/info/?aid=1988&room_id="_s +
+            roomID))
         .caller(this)
         .timeout(15000)
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -1157,15 +1148,15 @@ void StreamPlayerWindow::resolveTikTok()
                 result.parseJson()["data"_L1]["stream_url"_L1].toObject();
             QVector<Variant> variants;
             // Every quality TikTok offers, from the player's own data
-            const auto sdk = QJsonDocument::fromJson(
-                                 stream["live_core_sdk_data"_L1]["pull_data"_L1]
-                                       ["stream_data"_L1]
-                                           .toString()
-                                           .toUtf8())
-                                 .object()["data"_L1]
-                                 .toObject();
+            const auto sdk =
+                QJsonDocument::fromJson(stream["live_core_sdk_data"_L1]
+                                              ["pull_data"_L1]["stream_data"_L1]
+                                                  .toString()
+                                                  .toUtf8())
+                    .object()["data"_L1]
+                    .toObject();
             static const QStringList order{u"origin"_s, u"uhd"_s, u"hd"_s,
-                                           u"sd"_s, u"ld"_s, u"ao"_s};
+                                           u"sd"_s,     u"ld"_s,  u"ao"_s};
             static const QHash<QString, QString> names{
                 {u"origin"_s, u"Source"_s}, {u"uhd"_s, u"1080p"_s},
                 {u"hd"_s, u"720p"_s},       {u"sd"_s, u"480p"_s},
@@ -1279,8 +1270,7 @@ void StreamPlayerWindow::resolveBilibili()
             // stop after a segment, which ends playback
             QString link;
             QString name;
-            for (const auto &protocol :
-                 {u"http_stream"_s, u"http_hls"_s})
+            for (const auto &protocol : {u"http_stream"_s, u"http_hls"_s})
             {
                 for (const auto &stream : playurl["stream"_L1].toArray())
                 {
@@ -1522,9 +1512,8 @@ void StreamPlayerWindow::checkCaptions()
         const bool isSub = qstrcmp(type, "sub") == 0;
         api.freeFn(type);
         std::int64_t id = -1;
-        if (isSub &&
-            api.getProperty(this->mpv_, (prefix + "id").constData(),
-                            MPV_FORMAT_INT64, &id) >= 0)
+        if (isSub && api.getProperty(this->mpv_, (prefix + "id").constData(),
+                                     MPV_FORMAT_INT64, &id) >= 0)
         {
             found = static_cast<int>(id);
         }
@@ -1532,9 +1521,8 @@ void StreamPlayerWindow::checkCaptions()
     const bool changed = found != this->captionTrack_;
     this->captionTrack_ = found;
     this->captions_->setEnabled(found >= 0);
-    this->captions_->setToolTip(found >= 0
-                                    ? u"Captions"_s
-                                    : u"This stream has no captions"_s);
+    this->captions_->setToolTip(found >= 0 ? u"Captions"_s
+                                           : u"This stream has no captions"_s);
     if (changed)
     {
         this->applyCaptions();
@@ -1614,9 +1602,8 @@ void StreamPlayerWindow::setChatVisible(bool visible)
     this->chatView_->setVisible(visible);
     if (visible)
     {
-        const auto chatWidth =
-            std::clamp(getSettings()->streamPlayerChatWidth.getValue(), 200,
-                       800);
+        const auto chatWidth = std::clamp(
+            getSettings()->streamPlayerChatWidth.getValue(), 200, 800);
         const auto total = this->splitter_->width();
         if (total > chatWidth + 200)
         {
@@ -1812,8 +1799,8 @@ void StreamPlayerWindow::applyAlwaysOnTop()
     // Changed through Windows directly: changing Qt's window flags would
     // rebuild the window and cut off the video
     ::SetWindowPos(reinterpret_cast<HWND>(this->winId()),
-                   this->onTop_->isChecked() ? HWND_TOPMOST : HWND_NOTOPMOST,
-                   0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                   this->onTop_->isChecked() ? HWND_TOPMOST : HWND_NOTOPMOST, 0,
+                   0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 #endif
 }
 
@@ -1912,8 +1899,7 @@ QString openStreamPlayer(const CommandContext &ctx)
         }
         if (auto m = youtube.match(arg); m.hasMatch())
         {
-            StreamPlayerWindow::showFor(StreamPlatform::YouTube,
-                                        m.captured(1));
+            StreamPlayerWindow::showFor(StreamPlatform::YouTube, m.captured(1));
             return {};
         }
         if (arg.startsWith(u"bilibili:"_s, Qt::CaseInsensitive) ||

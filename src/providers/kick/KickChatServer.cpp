@@ -27,7 +27,7 @@ namespace {
 using namespace Qt::Literals::StringLiterals;
 
 template <typename T>
-T stringSwitch(std::string_view )
+T stringSwitch(std::string_view)
 {
     return {};
 }
@@ -43,7 +43,7 @@ T stringSwitch(std::string_view provided, std::string_view match, T &&value,
     return stringSwitch<T>(provided, std::forward<decltype(rest)>(rest)...);
 }
 
-}
+}  // namespace
 
 namespace chatterino {
 
@@ -72,7 +72,7 @@ void appendRecordedKickEvent(KickChannel *channel, const MessagePtr &message,
         });
 }
 
-}
+}  // namespace
 
 KickChatServer::KickChatServer()
     : liveController_(*this)
@@ -291,7 +291,6 @@ void KickChatServer::onChatMessage(KickChannel *channel, BoostJsonObject data)
 
         if (highlighted && showInMentions)
         {
-
             getApp()->getTwitch()->getMentionsChannel()->addMessage(
                 msg, MessageContext::Original);
         }
@@ -373,9 +372,9 @@ void KickChatServer::onMessageDeleted(KickChannel *channel,
 {
     auto messageID = data["message"]["id"].toQString();
     recording::publicEvent(*channel, {{"kind", "messageDeleted"},
-                                     {"id", "delete:" + messageID},
-                                     {"targetMessageId", messageID},
-                                     {"text", "Message deleted"}});
+                                      {"id", "delete:" + messageID},
+                                      {"targetMessageId", messageID},
+                                      {"text", "Message deleted"}});
     auto msg = channel->findMessageByID(messageID);
     if (!msg)
     {
@@ -390,8 +389,7 @@ void KickChatServer::onMessageDeleted(KickChannel *channel,
     }
 }
 
-void KickChatServer::onChatroomClear(KickChannel *channel,
-                                     BoostJsonObject )
+void KickChatServer::onChatroomClear(KickChannel *channel, BoostJsonObject)
 {
     recording::publicEvent(*channel,
                            {{"kind", "chatCleared"}, {"text", "Chat cleared"}});
@@ -448,7 +446,7 @@ void KickChatServer::onPinnedMessageCreatedEvent(KickChannel *channel,
 }
 
 void KickChatServer::onPinnedMessageDeletedEvent(KickChannel *channel,
-                                                 BoostJsonObject )
+                                                 BoostJsonObject)
 {
     channel->clearBannerPin();
     channel->addSystemMessage(u"The pinned message was unpinned."_s);
@@ -599,10 +597,8 @@ void KickChatServer::onChatroomUpdatedEvent(KickChannel *channel,
     channel->updateRoomModes(newMode);
 }
 
-void KickChatServer::onKnownIgnoredMessage(KickChannel * ,
-                                           BoostJsonObject )
+void KickChatServer::onKnownIgnoredMessage(KickChannel *, BoostJsonObject)
 {
-
 }
 
 void KickChatServer::onPredictionEvent(KickChannel *channel,
@@ -927,4 +923,4 @@ void KickChatServer::initializeSeventvEventApi(SeventvEventAPI *api)
         });
 }
 
-}
+}  // namespace chatterino

@@ -112,7 +112,7 @@ void tryMigrateLinuxSettingsInto(const QString &destinationPath)
     }
 }
 
-}
+}  // namespace
 
 Paths::Paths()
     : Paths(Modes::instance())
@@ -224,7 +224,6 @@ void Paths::initRootDirectory(const Modes &modes)
     assert(this->portable_.has_value());
 
     this->rootAppDataDirectory = [&]() -> QString {
-
         if (modes.isPortable)
         {
             return QCoreApplication::applicationDirPath();
@@ -253,7 +252,6 @@ void Paths::initRootDirectory(const Modes &modes)
 
 void Paths::initSubDirectories()
 {
-
     assert(!this->rootAppDataDirectory.isEmpty());
 
     auto makePath = [&](const QString &name) -> QString {
@@ -287,4 +285,4 @@ void Paths::initSubDirectories()
 #endif
 }
 
-}
+}  // namespace chatterino

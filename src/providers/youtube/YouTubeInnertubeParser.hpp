@@ -30,4 +30,4 @@ struct YouTubeInnertubeParseResult {
 [[nodiscard]] YouTubeLiveMetadata parseYouTubeUpdatedMetadata(
     const QJsonObject &response);
 
-}
+}  // namespace chatterino

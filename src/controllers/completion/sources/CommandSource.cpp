@@ -12,8 +12,8 @@
 #include "controllers/completion/sources/Helpers.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/potat/PotatCommands.hpp"
-#include "providers/twitch/TwitchCommon.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchCommon.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "util/Helpers.hpp"
@@ -166,10 +166,9 @@ QString commandUsage(const QString &command)
 void addCommand(const QString &command, std::vector<CommandItem> &out,
                 bool useBuiltInUsage)
 {
-    const auto normalized =
-        command.startsWith('/') || command.startsWith('.')
-            ? command
-            : QStringLiteral("/") + command;
+    const auto normalized = command.startsWith('/') || command.startsWith('.')
+                                ? command
+                                : QStringLiteral("/") + command;
     const auto usage = useBuiltInUsage ? commandUsage(normalized) : QString{};
     const auto hintMode =
         normalized.compare(QStringLiteral("/nuke"), Qt::CaseInsensitive) == 0
@@ -300,16 +299,11 @@ const QSet<QString> &currentAccountModCommands()
 const QSet<QString> &moltorinoModerationCommands()
 {
     static const QSet<QString> commands{
-        "/blockterm",
-        "/cancelpoll",
-        "/cancelprediction",
-        "/completeprediction",
-        "/endpoll",
-        "/lockprediction",
-        "/modlogs",
-        "/pin",
-        "/unblockterm",
-        "/unpin",
+        "/blockterm",        "/cancelpoll",
+        "/cancelprediction", "/completeprediction",
+        "/endpoll",          "/lockprediction",
+        "/modlogs",          "/pin",
+        "/unblockterm",      "/unpin",
     };
     return commands;
 }
@@ -388,8 +382,8 @@ bool hasBotBadgeAuth()
 
 QString normalizedCommand(const CommandItem &item)
 {
-    const auto prefix = item.prefix.isEmpty() ? QStringLiteral("/")
-                                              : item.prefix;
+    const auto prefix =
+        item.prefix.isEmpty() ? QStringLiteral("/") : item.prefix;
     return (prefix + item.name).toLower();
 }
 
@@ -544,8 +538,7 @@ bool shouldHideCommand(const CommandItem &item, bool hideUnavailable,
     {
         return !hasCurrentAccountBroadcasterRights &&
                !(moltorinoFeatureHandlesCommand(command) &&
-                 (hasMoltorinoBroadcasterAccess ||
-                  hasCurrentAccountModRights ||
+                 (hasMoltorinoBroadcasterAccess || hasCurrentAccountModRights ||
                   hasMoltorinoModerationAccess));
     }
 
@@ -555,8 +548,7 @@ bool shouldHideCommand(const CommandItem &item, bool hideUnavailable,
     }
 
     if (moltorinoModerationCommands().contains(command) &&
-        moltorinoFeatureHandlesCommand(command) &&
-        hasMoltorinoModerationAccess)
+        moltorinoFeatureHandlesCommand(command) && hasMoltorinoModerationAccess)
     {
         return false;
     }
@@ -712,8 +704,7 @@ void CommandSource::update(const QString &query)
                 }
             }
         }
-        const bool hideUnavailable =
-            getSettings()->hideUnavailableModCommands;
+        const bool hideUnavailable = getSettings()->hideUnavailableModCommands;
         const bool hasCurrentAccountModRights =
             this->channel_ != nullptr && this->channel_->hasModRights();
         const bool hasCurrentAccountBroadcasterRights =

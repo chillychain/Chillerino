@@ -92,7 +92,6 @@ public:
 
     virtual void initEventAPIs(BttvLiveUpdates *bttvLiveUpdates,
                                SeventvEventAPI *seventvEventAPI) = 0;
-
 };
 
 class TwitchIrcServer final : public ITwitchIrcServer, public QObject
@@ -280,4 +279,4 @@ private:
     std::chrono::steady_clock::time_point lastErrorTimeAmount_;
 };
 
-}
+}  // namespace chatterino

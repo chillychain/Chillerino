@@ -14,7 +14,7 @@ constexpr QStringView REGEX_START_BOUNDARY(u"(?:\\b|(?<=\\s)|^)");
 constexpr QStringView REGEX_END_BOUNDARY(u"(?:\\b|(?=\\s)|$)");
 constexpr std::size_t MAX_RETAINED_MATCHES = 128;
 
-}
+}  // namespace
 
 QColor HighlightPhrase::FALLBACK_HIGHLIGHT_COLOR = QColor(127, 63, 73, 127);
 QColor HighlightPhrase::FALLBACK_SELF_MESSAGE_HIGHLIGHT_COLOR =
@@ -28,7 +28,8 @@ QColor HighlightPhrase::FALLBACK_ELEVATED_MESSAGE_HIGHLIGHT_COLOR =
 QColor HighlightPhrase::FALLBACK_THREAD_HIGHLIGHT_COLOR =
     QColor(143, 48, 24, 60);
 QColor HighlightPhrase::FALLBACK_SUB_COLOR = QColor(196, 102, 255, 100);
-QColor HighlightPhrase::FALLBACK_AUTOMOD_HIGHLIGHT_COLOR = QColor(64, 64, 64, 140);
+QColor HighlightPhrase::FALLBACK_AUTOMOD_HIGHLIGHT_COLOR =
+    QColor(64, 64, 64, 140);
 QColor HighlightPhrase::FALLBACK_LOW_TRUST_HIGHLIGHT_COLOR =
     QColor(255, 140, 0, 70);
 QColor HighlightPhrase::FALLBACK_WATCH_STREAK_COLOR = QColor(0, 130, 255, 70);
@@ -53,13 +54,13 @@ bool HighlightPhrase::operator==(const HighlightPhrase &other) const
     return std::tie(this->pattern_, this->showInMentions_, this->hasSound_,
                     this->hasAlert_, this->isRegex_, this->isCaseSensitive_,
                     this->soundUrl_, this->color_, this->matchColor_,
-                    this->matchStyle_, this->matchPaintID_,
-                    this->channelScope_, this->pingPopup_) ==
+                    this->matchStyle_, this->matchPaintID_, this->channelScope_,
+                    this->pingPopup_) ==
            std::tie(other.pattern_, other.showInMentions_, other.hasSound_,
                     other.hasAlert_, other.isRegex_, other.isCaseSensitive_,
                     other.soundUrl_, other.color_, other.matchColor_,
-                    other.matchStyle_, other.matchPaintID_,
-                    other.channelScope_, other.pingPopup_);
+                    other.matchStyle_, other.matchPaintID_, other.channelScope_,
+                    other.pingPopup_);
 }
 
 HighlightPhrase::HighlightPhrase(const QString &pattern, bool showInMentions,
@@ -122,8 +123,7 @@ HighlightPhrase::HighlightPhrase(const QString &pattern, bool showInMentions,
 {
     if (!this->color_)
     {
-        this->color_ =
-            std::make_shared<QColor>(FALLBACK_HIGHLIGHT_COLOR);
+        this->color_ = std::make_shared<QColor>(FALLBACK_HIGHLIGHT_COLOR);
     }
     if (!this->matchColor_)
     {
@@ -247,4 +247,4 @@ const HighlightChannelScope &HighlightPhrase::getChannelScope() const
     return this->channelScope_;
 }
 
-}
+}  // namespace chatterino

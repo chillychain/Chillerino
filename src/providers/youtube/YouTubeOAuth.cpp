@@ -1,8 +1,8 @@
 #include "providers/youtube/YouTubeOAuth.hpp"
 
 #include "providers/youtube/YouTubeApi.hpp"
-#include "providers/youtube/YouTubeCredentialStore.hpp"
 #include "providers/youtube/YouTubeCredentials.hpp"
+#include "providers/youtube/YouTubeCredentialStore.hpp"
 #include "util/HttpServer.hpp"
 
 #include <QCoreApplication>
@@ -258,9 +258,9 @@ private:
                     return;
                 }
 
-                self->issuedTokenToRevoke_ =
-                    result->refreshToken.isEmpty() ? result->accessToken
-                                                   : result->refreshToken;
+                self->issuedTokenToRevoke_ = result->refreshToken.isEmpty()
+                                                 ? result->accessToken
+                                                 : result->refreshToken;
                 if (result->refreshToken.isEmpty())
                 {
                     self->fail(
@@ -271,10 +271,10 @@ private:
                 }
                 if (!includesRequiredScope(result->grantedScope))
                 {
-                    self->fail(
-                        u"Google did not grant the YouTube permission "
-                        u"Chillerino needs. Try again and approve the requested "
-                        u"YouTube access."_s);
+                    self->fail(u"Google did not grant the YouTube permission "
+                               u"Chillerino needs. Try again and approve the "
+                               u"requested "
+                               u"YouTube access."_s);
                     return;
                 }
                 self->loadIdentity(std::move(*result));
@@ -285,9 +285,9 @@ private:
     {
         const auto accessToken = tokens.accessToken;
         YouTubeApi::getOwnChannelAuthenticated(
-            accessToken, [self = QPointer(this), tokens = std::move(tokens)](
-                             Expected<YouTubeOwnChannel, YouTubeApiError>
-                                 result) mutable {
+            accessToken,
+            [self = QPointer(this), tokens = std::move(tokens)](
+                Expected<YouTubeOwnChannel, YouTubeApiError> result) mutable {
                 if (!self)
                 {
                     return;
@@ -404,7 +404,7 @@ private:
     bool finished_ = false;
 };
 
-}
+}  // namespace
 
 namespace chatterino {
 
@@ -423,4 +423,4 @@ YouTubeOAuth::CancelCallback YouTubeOAuth::start(
     };
 }
 
-}
+}  // namespace chatterino

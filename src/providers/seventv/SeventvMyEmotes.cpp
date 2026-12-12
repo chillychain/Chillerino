@@ -245,11 +245,11 @@ mutation SolrinoRemoveEmote($set: Id!, $emote: Id!, $alias: String) {
                         this->emotes_.remove(emoteId);
                     }
                     this->updated.invoke();
-                    done(true, (adding ? QStringLiteral("Added %1 to %2.")
-                                       : QStringLiteral("Removed %1 from %2."))
-                                   .arg(name.isEmpty() ? QStringLiteral("it")
-                                                       : name,
-                                        where));
+                    done(true,
+                         (adding ? QStringLiteral("Added %1 to %2.")
+                                 : QStringLiteral("Removed %1 from %2."))
+                             .arg(name.isEmpty() ? QStringLiteral("it") : name,
+                                  where));
                 })
                 .onError([done](const NetworkResult &result) {
                     done(false, QStringLiteral("Couldn't reach 7TV: ") +

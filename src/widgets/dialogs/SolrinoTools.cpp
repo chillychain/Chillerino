@@ -1,25 +1,24 @@
-#include "widgets/helper/SolrinoPing.hpp"
-#include "singletons/SolrinoInstance.hpp"
 #include "widgets/dialogs/SolrinoTools.hpp"
 
 #include "Application.hpp"
 #include "common/Channel.hpp"
+#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/filters/FilterRecord.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
-#include "providers/twitch/TwitchChannel.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
-#include "controllers/accounts/AccountController.hpp"
+#include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/api/TwitchGql.hpp"
+#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
-#include "providers/moltorino/MoltorinoAuth.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Settings.hpp"
+#include "singletons/SolrinoInstance.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/Clipboard.hpp"
@@ -28,6 +27,7 @@
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/DraggablePopup.hpp"
 #include "widgets/helper/ChannelView.hpp"
+#include "widgets/helper/SolrinoPing.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
@@ -35,17 +35,15 @@
 
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
-#include <QHash>
-#include <QRegularExpression>
-#include <QRandomGenerator>
-#include <QInputDialog>
 #include <QApplication>
 #include <QCursor>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
+#include <QHash>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -56,6 +54,8 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
+#include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QTimer>
@@ -157,10 +157,9 @@ public:
         this->status_->hide();
         layout->addWidget(this->status_);
 
-        QObject::connect(this->search_, &QLineEdit::textChanged, this,
-                         [this] {
-                             this->rebuild();
-                         });
+        QObject::connect(this->search_, &QLineEdit::textChanged, this, [this] {
+            this->rebuild();
+        });
         QObject::connect(this->list_, &QListWidget::itemClicked, this,
                          [this](QListWidgetItem *item) {
                              this->activate(item);
@@ -178,8 +177,9 @@ public:
         }
         this->show();
         const auto size = this->size();
-        this->showAndMoveTo(center - QPoint(size.width() / 2, size.height() / 2),
-                            widgets::BoundsChecking::DesiredPosition);
+        this->showAndMoveTo(
+            center - QPoint(size.width() / 2, size.height() / 2),
+            widgets::BoundsChecking::DesiredPosition);
         this->raise();
         this->activateWindow();
         this->search_->setFocus();
@@ -363,7 +363,8 @@ private:
     {
         const float scale = this->scale();
         auto *app = getApp();
-        const auto uiFont = app->getFonts()->getFont(FontStyle::UiMedium, scale);
+        const auto uiFont =
+            app->getFonts()->getFont(FontStyle::UiMedium, scale);
         this->title_->setFont(
             app->getFonts()->getFont(FontStyle::UiMediumBold, scale));
         this->subtitle_->setFont(uiFont);
@@ -381,8 +382,8 @@ private:
         auto muted = text;
         muted.setAlpha(160);
         const auto card = this->theme->splits.header.background;
-        const auto hover = this->theme->isLightTheme() ? card.darker(104)
-                                                       : card.lighter(108);
+        const auto hover =
+            this->theme->isLightTheme() ? card.darker(104) : card.lighter(108);
         this->closeButton_->setColor(text);
         this->setStyleSheet(
             QString(R"(
@@ -469,19 +470,17 @@ protected:
             const auto object = messages.at(i).toObject();
             const auto id = object.value("id").toString();
             const auto body = object.value("text").toString();
-            const auto line =
-                QString("#%1  %2: %3")
-                    .arg(object.value("channel").toString(),
-                         object.value("user").toString(), body);
+            const auto line = QString("#%1  %2: %3")
+                                  .arg(object.value("channel").toString(),
+                                       object.value("user").toString(), body);
             if (!line.contains(query, Qt::CaseInsensitive))
             {
                 continue;
             }
-            const auto when =
-                QDateTime::fromString(object.value("time").toString(),
-                                      Qt::ISODate)
-                    .toLocalTime()
-                    .toString("MMM d, h:mm ap");
+            const auto when = QDateTime::fromString(
+                                  object.value("time").toString(), Qt::ISODate)
+                                  .toLocalTime()
+                                  .toString("MMM d, h:mm ap");
             this->addRow(
                 line, when + "\nClick to copy this message.",
                 [this, body] {
@@ -582,7 +581,8 @@ protected:
                     this->send(phrase);
                 },
                 [phrase] {
-                    auto current = getSettings()->solrinoQuickPhrases.getValue();
+                    auto current =
+                        getSettings()->solrinoQuickPhrases.getValue();
                     current.removeAll(phrase);
                     getSettings()->solrinoQuickPhrases = current;
                     getSettings()->requestSave();
@@ -665,8 +665,8 @@ protected:
             return;
         }
 
-        const auto cutoff = QDateTime::currentDateTime().addSecs(
-            -60 * STATS_WINDOW_MINUTES);
+        const auto cutoff =
+            QDateTime::currentDateTime().addSecs(-60 * STATS_WINDOW_MINUTES);
         int count = 0;
         std::unordered_set<QString> chatters;
         std::map<QString, int> emotes;
@@ -698,10 +698,9 @@ protected:
                              "have loaded.")
                          .arg(STATS_WINDOW_MINUTES),
                      {});
-        this->addRow(QString("Unique chatters: %1").arg(chatters.size()),
-                     QString("In the last %1 minutes.")
-                         .arg(STATS_WINDOW_MINUTES),
-                     {});
+        this->addRow(
+            QString("Unique chatters: %1").arg(chatters.size()),
+            QString("In the last %1 minutes.").arg(STATS_WINDOW_MINUTES), {});
         this->addRow(QString("Messages: %1").arg(count), {}, {});
 
         std::vector<std::pair<QString, int>> top(emotes.begin(), emotes.end());
@@ -768,10 +767,10 @@ protected:
         for (int i = int(history.size()) - 1; i >= 0; --i)
         {
             const auto &action = history[size_t(i)];
-            const auto line = QString("%1  #%2  %3%4")
-                                  .arg(action.time.toString("h:mm ap"),
-                                       action.channelName, action.command,
-                                       action.undone ? "  (undone)" : "");
+            const auto line =
+                QString("%1  #%2  %3%4")
+                    .arg(action.time.toString("h:mm ap"), action.channelName,
+                         action.command, action.undone ? "  (undone)" : "");
             if (!line.contains(query, Qt::CaseInsensitive))
             {
                 continue;
@@ -850,8 +849,7 @@ class ModPresetsPopup : public ToolPopup
 {
 public:
     explicit ModPresetsPopup(QWidget *parent)
-        : ToolPopup(false, parent, "Mod presets",
-                    "Name = /command {user} ...")
+        : ToolPopup(false, parent, "Mod presets", "Name = /command {user} ...")
     {
         this->setSubtitle("Right-click a chatter's message to use these.");
     }
@@ -920,7 +918,8 @@ public:
 protected:
     void populate(const QString &query) override
     {
-        const auto add = [&](const QString &name, std::function<void(Split *)> run) {
+        const auto add = [&](const QString &name,
+                             std::function<void(Split *)> run) {
             if (name.contains(query, Qt::CaseInsensitive))
             {
                 this->addRow(name, "", [this, run = std::move(run)] {
@@ -964,7 +963,8 @@ protected:
         });
         add("Toggle focus view", &toggleFocusView);
         add("Test ping popup", [](Split *s) {
-            const auto channel = s != nullptr ? s->getSelectedChannel() : nullptr;
+            const auto channel =
+                s != nullptr ? s->getSelectedChannel() : nullptr;
             showSolrinoPing("Chillerino",
                             channel != nullptr ? channel->getName() : "chat",
                             "This is what a ping looks like.", false,
@@ -1042,11 +1042,27 @@ void recordModCommand(const QStringList &words, const ChannelPtr &channel)
     }
     const auto name = words.front().toLower();
     static const QStringList commands{
-        "/ban",     "/timeout", "/unban",  "/untimeout", "/delete",
-        "/warn",    "/clear",   "/mod",    "/unmod",     "/vip",
-        "/unvip",   "/slow",    "/slowoff", "/followers", "/followersoff",
-        "/subscribers", "/subscribersoff", "/emoteonly", "/emoteonlyoff",
-        "/shieldmode", "/shieldmodeoff",
+        "/ban",
+        "/timeout",
+        "/unban",
+        "/untimeout",
+        "/delete",
+        "/warn",
+        "/clear",
+        "/mod",
+        "/unmod",
+        "/vip",
+        "/unvip",
+        "/slow",
+        "/slowoff",
+        "/followers",
+        "/followersoff",
+        "/subscribers",
+        "/subscribersoff",
+        "/emoteonly",
+        "/emoteonlyoff",
+        "/shieldmode",
+        "/shieldmodeoff",
     };
     if (!commands.contains(name))
     {
@@ -1144,8 +1160,8 @@ void toggleFocusView(Split *split)
     }
     if (id.isNull())
     {
-        auto record =
-            std::make_shared<FilterRecord>(FOCUS_FILTER_NAME, FOCUS_FILTER_TEXT);
+        auto record = std::make_shared<FilterRecord>(FOCUS_FILTER_NAME,
+                                                     FOCUS_FILTER_TEXT);
         id = record->getId();
         getSettings()->filterRecords.append(record);
     }
@@ -1173,9 +1189,9 @@ void chooseChannelSound(Split *split)
         return;
     }
     const auto name = split->getSelectedChannel()->getName();
-    const auto path = QFileDialog::getOpenFileName(
-        split, "Alert sound for #" + name, {},
-        "Audio files (*.wav *.mp3 *.flac *.ogg)");
+    const auto path =
+        QFileDialog::getOpenFileName(split, "Alert sound for #" + name, {},
+                                     "Audio files (*.wav *.mp3 *.flac *.ogg)");
     if (path.isEmpty())
     {
         return;
@@ -1296,8 +1312,8 @@ void shoutoutRaider(const ChannelPtr &channel, const QString &raiderLogin)
             }
         }
 
-        auto command = getSettings()->solrinoRaidShoutoutCommand.getValue()
-                           .trimmed();
+        auto command =
+            getSettings()->solrinoRaidShoutoutCommand.getValue().trimmed();
         if (command.isEmpty())
         {
             command = QStringLiteral("!so @{user}");
@@ -1373,20 +1389,23 @@ void startUnbanRequestWatcher()
                         {
                             continue;
                         }
-                        const auto name = request.requester.displayName.isEmpty()
-                                              ? request.requester.login
-                                              : request.requester.displayName;
+                        const auto name =
+                            request.requester.displayName.isEmpty()
+                                ? request.requester.login
+                                : request.requester.displayName;
                         const auto said = request.requesterMessage.trimmed();
                         const auto text =
                             said.isEmpty()
                                 ? QStringLiteral("%1 asked to be unbanned.")
                                       .arg(name)
-                                : QStringLiteral("%1 asked to be unbanned: \"%2\"")
+                                : QStringLiteral(
+                                      "%1 asked to be unbanned: \"%2\"")
                                       .arg(name, said);
 
                         MessageBuilder builder;
                         builder->flags.set(MessageFlag::System);
-                        builder->flags.set(MessageFlag::DoNotTriggerNotification);
+                        builder->flags.set(
+                            MessageFlag::DoNotTriggerNotification);
                         builder->messageText = text;
                         builder->searchText = text;
                         builder.emplace<TimestampElement>();
@@ -1462,9 +1481,8 @@ void shareWatchStreakIn(const ChannelPtr &channel, const QString &message)
         [weak](const QString &error) {
             if (auto channel = weak.lock())
             {
-                channel->addSystemMessage(
-                    MoltorinoAuth::normalizeAuthError("share your watch streak",
-                                                      error));
+                channel->addSystemMessage(MoltorinoAuth::normalizeAuthError(
+                    "share your watch streak", error));
             }
         });
 }
@@ -1481,10 +1499,9 @@ void shareWatchStreak(Split *split, const QString &message, bool askForMessage)
     if (askForMessage)
     {
         bool ok = false;
-        text = QInputDialog::getText(
-            split, "Share your watch streak",
-            "Add a message to go with it (optional):", QLineEdit::Normal,
-            message, &ok);
+        text = QInputDialog::getText(split, "Share your watch streak",
+                                     "Add a message to go with it (optional):",
+                                     QLineEdit::Normal, message, &ok);
         if (!ok)
         {
             return;

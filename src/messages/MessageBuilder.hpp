@@ -3,11 +3,11 @@
 #include "common/Aliases.hpp"
 #include "common/Outcome.hpp"
 #include "messages/MessageColor.hpp"
-#include <QColor>
 #include "messages/MessageElement.hpp"
 #include "messages/MessageFlag.hpp"
 
 #include <IrcMessage>
+#include <QColor>
 #include <QRegularExpression>
 #include <QString>
 #include <QTime>
@@ -99,7 +99,6 @@ struct HighlightAlert {
 class MessageBuilder
 {
 public:
-
     MessageBuilder();
 
     MessageBuilder(SystemMessageTag, const QString &text,
@@ -328,4 +327,4 @@ private:
     std::vector<EmotePtr> pendingPrefixModifiers_;
 };
 
-}
+}  // namespace chatterino

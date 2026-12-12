@@ -119,9 +119,8 @@ void jsonRequest(const QUrl &url, NetworkRequestType type,
                  const QString &accessToken, const QJsonObject *body,
                  bool hideBody, ApiJsonCallback callback)
 {
-    auto request = NetworkRequest(url, type)
-                       .timeout(20000)
-                       .maximumResponseSize(16 * 1024 * 1024);
+    auto request = NetworkRequest(url, type).timeout(20000).maximumResponseSize(
+        16 * 1024 * 1024);
     if (!accessToken.isEmpty())
     {
         request = std::move(request).header("Authorization",
@@ -168,15 +167,14 @@ void deleteLiveChatBan(const QString &banID, const QString &accessToken,
     jsonRequest(
         apiUrl(u"liveChat/bans"_s, query), NetworkRequestType::Delete,
         accessToken, nullptr, false,
-        [banID, accessToken, callback = std::move(callback), mayRetry](
-            Expected<QJsonObject, YouTubeApiError> result) mutable {
+        [banID, accessToken, callback = std::move(callback),
+         mayRetry](Expected<QJsonObject, YouTubeApiError> result) mutable {
             if (!result && mayRetry &&
                 youtube::detail::shouldRetryLiveChatBanDelete(result.error()))
             {
                 QTimer::singleShot(
-                    1250ms,
-                    [banID, accessToken,
-                     callback = std::move(callback)]() mutable {
+                    1250ms, [banID, accessToken,
+                             callback = std::move(callback)]() mutable {
                         deleteLiveChatBan(banID, accessToken,
                                           std::move(callback), false);
                     });
@@ -314,8 +312,8 @@ QJsonObject jsonObjectAfter(QByteArrayView page, QByteArrayView marker)
         else if (c == '}' && --depth == 0)
         {
             const auto json = page.sliced(start, i - start + 1);
-            const auto document = QJsonDocument::fromJson(
-                QByteArray(json.data(), json.size()));
+            const auto document =
+                QJsonDocument::fromJson(QByteArray(json.data(), json.size()));
             return document.object();
         }
     }
@@ -585,9 +583,8 @@ QString makeLiveChatID(const QString &videoID, const QString &channelID)
     QByteArray proto;
     proto.append(field('\x0a', field('\x0a', video)));
     proto.append(field('\x2a', field('\x0a', channel) + field('\x12', video)));
-    return QString::fromLatin1(
-        proto.toBase64(QByteArray::Base64Encoding |
-                       QByteArray::OmitTrailingEquals));
+    return QString::fromLatin1(proto.toBase64(QByteArray::Base64Encoding |
+                                              QByteArray::OmitTrailingEquals));
 }
 
 /// Chillerino: finds a channel's live chat from YouTube's public pages, for
@@ -625,9 +622,9 @@ void resolveLocalSource(const ParsedSource &parsed, bool mayRetryAsHandle,
                 .channelID = result->channelID,
                 .displayName = result->displayName,
                 .videoID = hasChat ? result->videoID : QString{},
-                .liveChatID = hasChat ? makeLiveChatID(result->videoID,
-                                                       result->channelID)
-                                      : QString{},
+                .liveChatID =
+                    hasChat ? makeLiveChatID(result->videoID, result->channelID)
+                            : QString{},
                 .streamTitle = hasChat ? result->title : QString{},
                 .scheduledStartTime = result->scheduledStartTime,
                 .readTransport = YouTubeReadTransport::Innertube,
@@ -714,7 +711,7 @@ void tokenRequest(
         .execute();
 }
 
-}
+}  // namespace
 
 namespace chatterino {
 
@@ -753,20 +750,19 @@ youtube::detail::PublicLivePageState youtube::detail::parsePublicLivePage(
         state.displayName = details.value("author").toString();
         state.title = details.value("title").toString();
         state.isUpcoming = details.value("isUpcoming").toBool();
-        const auto scheduled =
-            player.value("playabilityStatus")
-                .toObject()
-                .value("liveStreamability")
-                .toObject()
-                .value("liveStreamabilityRenderer")
-                .toObject()
-                .value("offlineSlate")
-                .toObject()
-                .value("liveStreamOfflineSlateRenderer")
-                .toObject()
-                .value("scheduledStartTime")
-                .toString()
-                .toLongLong();
+        const auto scheduled = player.value("playabilityStatus")
+                                   .toObject()
+                                   .value("liveStreamability")
+                                   .toObject()
+                                   .value("liveStreamabilityRenderer")
+                                   .toObject()
+                                   .value("offlineSlate")
+                                   .toObject()
+                                   .value("liveStreamOfflineSlateRenderer")
+                                   .toObject()
+                                   .value("scheduledStartTime")
+                                   .toString()
+                                   .toLongLong();
         if (scheduled > 0)
         {
             state.scheduledStartTime = QDateTime::fromSecsSinceEpoch(scheduled);
@@ -799,8 +795,8 @@ bool YouTubeApi::isRelayConfigured()
     const bool localTest =
         url.scheme() == u"http"_s &&
         (url.host() == u"127.0.0.1"_s || url.host() == u"localhost"_s);
-    return url.isValid() && !url.host().isEmpty() &&
-           url.userInfo().isEmpty() && !url.hasQuery() && !url.hasFragment() &&
+    return url.isValid() && !url.host().isEmpty() && url.userInfo().isEmpty() &&
+           !url.hasQuery() && !url.hasFragment() &&
            (url.scheme() == u"https"_s || localTest);
 }
 
@@ -852,9 +848,9 @@ void YouTubeApi::resolveSource(const QString &source,
 {
     if (!isConfigured())
     {
-        callback(makeUnexpected(
-            u"YouTube chat is not configured in this build. "
-            u"The builder must set a YouTube read relay."_s));
+        callback(
+            makeUnexpected(u"YouTube chat is not configured in this build. "
+                           u"The builder must set a YouTube read relay."_s));
         return;
     }
     const auto parsed = parseSource(source);
@@ -1094,34 +1090,33 @@ void YouTubeApi::getRecentLiveChatMessages(
         {u"part"_s, u"id,snippet,authorDetails"_s},
         {u"maxResults"_s, u"2000"_s},
     };
-    jsonRequest(
-        apiUrl(u"liveChat/messages"_s, query), NetworkRequestType::Get,
-        accessToken, nullptr, false,
-        [callback = std::move(callback)](
-            Expected<QJsonObject, YouTubeApiError> result) mutable {
-            if (!result)
-            {
-                callback(makeUnexpected(result.error()));
-                return;
-            }
+    jsonRequest(apiUrl(u"liveChat/messages"_s, query), NetworkRequestType::Get,
+                accessToken, nullptr, false,
+                [callback = std::move(callback)](
+                    Expected<QJsonObject, YouTubeApiError> result) mutable {
+                    if (!result)
+                    {
+                        callback(makeUnexpected(result.error()));
+                        return;
+                    }
 
-            std::vector<YouTubeMessage> messages;
-            const auto items = result->value(u"items"_s).toArray();
-            messages.reserve(items.size());
-            for (const auto &item : items)
-            {
-                if (!item.isObject())
-                {
-                    continue;
-                }
-                auto message = parseYouTubeMessage(item.toObject());
-                if (!message.isIgnored())
-                {
-                    messages.emplace_back(std::move(message));
-                }
-            }
-            callback(std::move(messages));
-        });
+                    std::vector<YouTubeMessage> messages;
+                    const auto items = result->value(u"items"_s).toArray();
+                    messages.reserve(items.size());
+                    for (const auto &item : items)
+                    {
+                        if (!item.isObject())
+                        {
+                            continue;
+                        }
+                        auto message = parseYouTubeMessage(item.toObject());
+                        if (!message.isIgnored())
+                        {
+                            messages.emplace_back(std::move(message));
+                        }
+                    }
+                    callback(std::move(messages));
+                });
 }
 
 void YouTubeApi::deleteMessage(const QString &messageID,
@@ -1393,14 +1388,12 @@ void YouTubeApi::removeModerator(const QString &liveChatID,
     start({}, 0);
 }
 
-bool youtube::detail::shouldRetryLiveChatBanDelete(
-    const YouTubeApiError &error)
+bool youtube::detail::shouldRetryLiveChatBanDelete(const YouTubeApiError &error)
 {
     const auto reason = error.reason.trimmed();
-    return reason.compare(u"invalidLiveChatBanId"_s,
-                          Qt::CaseInsensitive) == 0 ||
-           reason.compare(u"liveChatBanNotFound"_s,
-                          Qt::CaseInsensitive) == 0;
+    return reason.compare(u"invalidLiveChatBanId"_s, Qt::CaseInsensitive) ==
+               0 ||
+           reason.compare(u"liveChatBanNotFound"_s, Qt::CaseInsensitive) == 0;
 }
 
 bool youtube::detail::shouldResolveLiveChatMessageDelete(
@@ -1417,8 +1410,9 @@ std::optional<QString> youtube::detail::findMatchingLiveChatMessageID(
     QStringView messageText, const QDateTime &publishedAt)
 {
     constexpr qint64 MATCH_WINDOW_MS = 60'000;
-    const auto normalizedText =
-        messageText.toString().normalized(QString::NormalizationForm_C).trimmed();
+    const auto normalizedText = messageText.toString()
+                                    .normalized(QString::NormalizationForm_C)
+                                    .trimmed();
     if (authorChannelID.isEmpty() || normalizedText.isEmpty())
     {
         return std::nullopt;
@@ -1434,8 +1428,7 @@ std::optional<QString> youtube::detail::findMatchingLiveChatMessageID(
                     candidate.text.trimmed().isEmpty()
                 ? candidate.amountDisplayString
                 : candidate.text;
-        if (!candidate.isUserChatMessage() ||
-            candidate.id.isEmpty() ||
+        if (!candidate.isUserChatMessage() || candidate.id.isEmpty() ||
             candidate.author.channelId != authorChannelID ||
             candidateText.normalized(QString::NormalizationForm_C).trimmed() !=
                 normalizedText)
@@ -1459,8 +1452,8 @@ std::optional<QString> youtube::detail::findMatchingLiveChatMessageID(
 
         const auto signedDifference =
             candidate.publishedAt.msecsTo(publishedAt);
-        const auto difference = signedDifference < 0 ? -signedDifference
-                                                      : signedDifference;
+        const auto difference =
+            signedDifference < 0 ? -signedDifference : signedDifference;
         if (difference > MATCH_WINDOW_MS)
         {
             continue;
@@ -1482,4 +1475,4 @@ std::optional<QString> youtube::detail::findMatchingLiveChatMessageID(
                                          : std::nullopt;
 }
 
-}
+}  // namespace chatterino

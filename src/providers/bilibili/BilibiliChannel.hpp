@@ -38,7 +38,8 @@ public:
     /// Runs once the saved login has been read
     static void onLoginLoaded(std::function<void()> action);
     /// Asks Bilibili whether the saved cookie is logged in, and as whom
-    static void checkLogin(std::function<void(bool loggedIn, QString name)> done);
+    static void checkLogin(
+        std::function<void(bool loggedIn, QString name)> done);
     static void setLoginCookie(const QString &cookie);
     static bool isLoggedIn();
     /// The logged in user's Bilibili ID, or 0
@@ -107,8 +108,8 @@ public:
 private:
     void start();
     void requestDanmuInfo(quint64 generation, bool withLogin);
-    void connectChat(qint64 roomID, const QString &token,
-                     const QString &host, int port, bool withLogin);
+    void connectChat(qint64 roomID, const QString &token, const QString &host,
+                     int port, bool withLogin);
     void retry(const QString &error);
     void handlePackets(const QByteArray &data, int depth);
     void handleCommand(const QJsonObject &command);

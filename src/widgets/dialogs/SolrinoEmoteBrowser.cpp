@@ -116,13 +116,13 @@ protected:
         const QRectF box = QRectF(this->rect()).adjusted(1.5, 1.5, -1.5, -1.5);
         QPainterPath shape;
         shape.addRoundedRect(box, 9, 9);
-        const QColor fill = this->isChecked()  ? QColor(227, 16, 28, 60)
+        const QColor fill = this->isChecked() ? QColor(227, 16, 28, 60)
                             : this->hovered_  ? QColor(255, 255, 255, 22)
                                               : QColor(255, 255, 255, 10);
         painter.fillPath(shape, fill);
-        painter.setPen(QPen(this->isChecked() ? QColor(255, 92, 77)
-                                              : QColor(255, 255, 255, 30),
-                            this->isChecked() ? 1.6 : 1));
+        painter.setPen(QPen(
+            this->isChecked() ? QColor(255, 92, 77) : QColor(255, 255, 255, 30),
+            this->isChecked() ? 1.6 : 1));
         painter.drawPath(shape);
 
         const QRect picture((this->width() - 48) / 2, 8, 48, 48);
@@ -287,7 +287,8 @@ SolrinoEmoteBrowser::SolrinoEmoteBrowser(QWidget *parent)
         }
         if (this->sendToChat && this->sendToChat(message))
         {
-            this->setStatus(QStringLiteral("Sent \"%1\" in chat.").arg(message));
+            this->setStatus(
+                QStringLiteral("Sent \"%1\" in chat.").arg(message));
         }
         else
         {
@@ -324,9 +325,9 @@ SolrinoEmoteBrowser::SolrinoEmoteBrowser(QWidget *parent)
         for (auto *tile : this->tiles_)
         {
             if (tile->animated() &&
-                view.intersects(QRect(
-                    tile->mapTo(this->scroll_->viewport(), QPoint(0, 0)),
-                    tile->size())))
+                view.intersects(
+                    QRect(tile->mapTo(this->scroll_->viewport(), QPoint(0, 0)),
+                          tile->size())))
             {
                 tile->update();
             }
@@ -370,9 +371,9 @@ void SolrinoEmoteBrowser::refreshPickedButton()
     this->addButton_->setEnabled(true);
     this->addButton_->setText(added ? QStringLiteral("Remove from my channel")
                                     : QStringLiteral("Add to my channel"));
-    this->pickedName_->setText(
-        added ? this->picked_->name() + QStringLiteral("  (already added)")
-              : this->picked_->name());
+    this->pickedName_->setText(added ? this->picked_->name() +
+                                           QStringLiteral("  (already added)")
+                                     : this->picked_->name());
 }
 
 void SolrinoEmoteBrowser::setUiScale(float scale)
@@ -490,8 +491,8 @@ query SolrinoEmoteBrowser($query: String, $sort: Sort!, $page: Int, $perPage: In
             const auto root = result.parseJson();
             if (const auto error = gqlError(root); !error.isEmpty())
             {
-                self->setStatus(QStringLiteral("Couldn't load emotes: ") + error,
-                                true);
+                self->setStatus(
+                    QStringLiteral("Couldn't load emotes: ") + error, true);
                 return;
             }
             const auto items = root.value("data")
@@ -509,10 +510,8 @@ query SolrinoEmoteBrowser($query: String, $sort: Sort!, $page: Int, $perPage: In
                 Emote emote;
                 emote.id = item.value("id").toString();
                 emote.name = item.value("defaultName").toString();
-                emote.animated = item.value("flags")
-                                     .toObject()
-                                     .value("animated")
-                                     .toBool();
+                emote.animated =
+                    item.value("flags").toObject().value("animated").toBool();
                 emote.owner = item.value("owner")
                                   .toObject()
                                   .value("mainConnection")
@@ -537,9 +536,9 @@ query SolrinoEmoteBrowser($query: String, $sort: Sort!, $page: Int, $perPage: In
             }
             self->loading_ = false;
             self->moreButton_->setEnabled(true);
-            self->setStatus(QStringLiteral("Couldn't reach 7TV: ") +
-                                result.formatError(),
-                            true);
+            self->setStatus(
+                QStringLiteral("Couldn't reach 7TV: ") + result.formatError(),
+                true);
         })
         .execute();
 }

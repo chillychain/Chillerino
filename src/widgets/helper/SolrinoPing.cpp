@@ -1,14 +1,14 @@
-#include "widgets/helper/SolrinoTransitions.hpp"
 #include "widgets/helper/SolrinoPing.hpp"
 
 #include "Application.hpp"
-#include "singletons/Settings.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "providers/twitch/api/Helix.hpp"
+#include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
 #include "widgets/dialogs/SolrinoTools.hpp"
 #include "widgets/helper/ChannelView.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 #include "widgets/splits/Split.hpp"
 
 #include <QBuffer>
@@ -147,12 +147,11 @@ QPixmap toCircle(const QImage &source, int size, double ratio)
 {
     const int pixels = int(std::lround(size * ratio));
     const int side = std::min(source.width(), source.height());
-    const auto square =
-        source
-            .copy((source.width() - side) / 2, (source.height() - side) / 2,
-                  side, side)
-            .scaled(pixels, pixels, Qt::IgnoreAspectRatio,
-                    Qt::SmoothTransformation);
+    const auto square = source
+                            .copy((source.width() - side) / 2,
+                                  (source.height() - side) / 2, side, side)
+                            .scaled(pixels, pixels, Qt::IgnoreAspectRatio,
+                                    Qt::SmoothTransformation);
 
     QPixmap result(pixels, pixels);
     result.fill(Qt::transparent);
@@ -347,13 +346,13 @@ public:
     /// With a parent it sits in that chat. Without one it's a screen overlay.
     PingCard(QWidget *parent, QString sender, QString channel, QString message,
              bool isWhisper, const QColor &highlightColor = {})
-        : QWidget(parent,
-                  parent != nullptr
-                      ? Qt::Widget
-                      : Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
-                            Qt::Tool | Qt::WindowTransparentForInput |
-                            Qt::WindowDoesNotAcceptFocus |
-                            Qt::NoDropShadowWindowHint)
+        : QWidget(parent, parent != nullptr
+                              ? Qt::Widget
+                              : Qt::FramelessWindowHint |
+                                    Qt::WindowStaysOnTopHint | Qt::Tool |
+                                    Qt::WindowTransparentForInput |
+                                    Qt::WindowDoesNotAcceptFocus |
+                                    Qt::NoDropShadowWindowHint)
         , sender_(std::move(sender))
         , channel_(std::move(channel))
         , message_(std::move(message).simplified())
@@ -499,8 +498,8 @@ protected:
 
         // A red flash around the edge when it arrives
         const double flash =
-            1.0 - std::clamp(double(elapsed - this->flashStart_) / FLASH_MS, 0.0,
-                             1.0);
+            1.0 - std::clamp(double(elapsed - this->flashStart_) / FLASH_MS,
+                             0.0, 1.0);
         if (flash > 0 && this->smooth_)
         {
             QPainterPath edge;
@@ -552,15 +551,15 @@ private:
 
     double drainProgress(qint64 elapsed) const
     {
-        return std::clamp(double(elapsed - this->drainStart_) / this->drainMs_, 0.0,
-                          1.0);
+        return std::clamp(double(elapsed - this->drainStart_) / this->drainMs_,
+                          0.0, 1.0);
     }
 
     double leavingProgress(qint64 elapsed) const
     {
         return std::clamp(
-            double(elapsed - this->drainStart_ - this->drainMs_) / FADE_OUT_MS, 0.0,
-            1.0);
+            double(elapsed - this->drainStart_ - this->drainMs_) / FADE_OUT_MS,
+            0.0, 1.0);
     }
 
     void tick()
@@ -579,9 +578,8 @@ private:
         }
 
         // Eased so stacked cards glide rather than jump
-        this->position_ +=
-            (QPointF(this->target_) - this->position_) *
-            (this->smooth_ ? 0.22 : 1.0);
+        this->position_ += (QPointF(this->target_) - this->position_) *
+                           (this->smooth_ ? 0.22 : 1.0);
         this->applyPosition();
         this->update();
     }
@@ -591,10 +589,10 @@ private:
         const auto elapsed = this->clock_.elapsed();
         const double in = easeOut(double(elapsed) / SLIDE_IN_MS);
         const double out = smooth(this->leavingProgress(elapsed));
-        const int offset =
-            this->smooth_ && this->slide_ ? int((1.0 - in) * SLIDE_DISTANCE +
-                                out * (SLIDE_DISTANCE * 0.5))
-                          : 0;
+        const int offset = this->smooth_ && this->slide_
+                               ? int((1.0 - in) * SLIDE_DISTANCE +
+                                     out * (SLIDE_DISTANCE * 0.5))
+                               : 0;
         const QPoint next(int(std::lround(this->position_.x())) + offset,
                           int(std::lround(this->position_.y())));
         if (next != this->pos())
@@ -758,7 +756,8 @@ private:
         const double maxTag = (tagRight - textLeft) * 0.42;
         const auto tag = tagMetrics.elidedText(tagText, Qt::ElideRight, maxTag);
         const double tagWidth = tagMetrics.horizontalAdvance(tag) + 15;
-        const QRectF tagRect(tagRight - tagWidth, card.top() + 13, tagWidth, 19);
+        const QRectF tagRect(tagRight - tagWidth, card.top() + 13, tagWidth,
+                             19);
         p.setPen(QPen(tint(QColor(255, 80, 84, 90)), 1));
         p.setBrush(tint(QColor(150, 12, 22, 110)));
         p.drawRoundedRect(tagRect, 9.5, 9.5);
@@ -787,11 +786,12 @@ private:
         p.drawText(QPointF(textLeft, base), name);
         p.setFont(actionFont);
         p.setPen(WHITE);
-        p.drawText(QPointF(textLeft + nameMetrics.horizontalAdvance(name), base),
-                   actionMetrics.elidedText(
-                       action, Qt::ElideRight,
-                       std::max(0.0, tagRect.left() - 6 - textLeft -
-                                         nameMetrics.horizontalAdvance(name))));
+        p.drawText(
+            QPointF(textLeft + nameMetrics.horizontalAdvance(name), base),
+            actionMetrics.elidedText(
+                action, Qt::ElideRight,
+                std::max(0.0, tagRect.left() - 6 - textLeft -
+                                  nameMetrics.horizontalAdvance(name))));
 
         // What they said
         const auto bodyFont = uiFont(12.5, false);
@@ -976,13 +976,13 @@ private:
                 continue;
             }
             // Fits narrow chats, and leaves room for the scrollbar
-            const int width = std::clamp(
-                int((parent->width() - 24) / card->scale()), MIN_CARD_WIDTH,
-                CARD_WIDTH);
+            const int width =
+                std::clamp(int((parent->width() - 24) / card->scale()),
+                           MIN_CARD_WIDTH, CARD_WIDTH);
             card->setCardWidth(width);
-            card->setTarget({parent->width() - 16 - card->width() +
-                                 card->scaled(SHADOW),
-                             y - card->scaled(SHADOW)});
+            card->setTarget(
+                {parent->width() - 16 - card->width() + card->scaled(SHADOW),
+                 y - card->scaled(SHADOW)});
             y += card->scaled(CARD_HEIGHT) + GAP;
         }
     }
@@ -1012,8 +1012,9 @@ private:
                 const int shadow = card->scaled(SHADOW);
                 const int width = card->width() - shadow * 2;
                 const int height = card->scaled(CARD_HEIGHT);
-                const int x = area.left() +
-                              int(std::lround(place.x * (area.width() - width)));
+                const int x =
+                    area.left() +
+                    int(std::lround(place.x * (area.width() - width)));
                 if (first)
                 {
                     y = area.top() +
@@ -1073,7 +1074,8 @@ public:
         QPoint spot;
         if (place.chosen)
         {
-            spot = {area.left() + int(std::lround(place.x * (area.width() - width))),
+            spot = {area.left() +
+                        int(std::lround(place.x * (area.width() - width))),
                     area.top() +
                         int(std::lround(place.y * (area.height() - height)))};
         }
@@ -1095,7 +1097,8 @@ protected:
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         painter.scale(this->scale_, this->scale_);
 
-        const QRectF card(SHADOW, SHADOW, this->width() / this->scale_ - SHADOW * 2,
+        const QRectF card(SHADOW, SHADOW,
+                          this->width() / this->scale_ - SHADOW * 2,
                           CARD_HEIGHT);
         for (int i = SHADOW; i > 0; i -= 2)
         {
@@ -1116,22 +1119,25 @@ protected:
         painter.setBrush(Qt::NoBrush);
         painter.drawPath(shape);
 
-        const QRectF logo(card.left() + 16, card.center().y() - PICTURE_SIZE / 2.0,
-                          PICTURE_SIZE, PICTURE_SIZE);
+        const QRectF logo(card.left() + 16,
+                          card.center().y() - PICTURE_SIZE / 2.0, PICTURE_SIZE,
+                          PICTURE_SIZE);
         painter.drawPixmap(logo, this->logo_, QRectF(this->logo_.rect()));
 
         const double textLeft = logo.right() + 12;
         const double textRight = this->buttonRect(Done).left() - 10;
         painter.setFont(uiFont(14, true));
         painter.setPen(WHITE);
-        painter.drawText(QRectF(textLeft, card.top() + 16, textRight - textLeft, 22),
-                         Qt::AlignLeft | Qt::AlignVCenter,
-                         QStringLiteral("Pings show up here"));
+        painter.drawText(
+            QRectF(textLeft, card.top() + 16, textRight - textLeft, 22),
+            Qt::AlignLeft | Qt::AlignVCenter,
+            QStringLiteral("Pings show up here"));
         painter.setFont(uiFont(12, false));
         painter.setPen(MUTED);
-        painter.drawText(QRectF(textLeft, card.top() + 40, textRight - textLeft, 34),
-                         Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                         QStringLiteral("Drag this anywhere, on any screen."));
+        painter.drawText(
+            QRectF(textLeft, card.top() + 40, textRight - textLeft, 34),
+            Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+            QStringLiteral("Drag this anywhere, on any screen."));
 
         for (const auto which : {Done, Reset})
         {
@@ -1150,9 +1156,9 @@ protected:
             }
             painter.setFont(uiFont(12, true));
             painter.setPen(Qt::white);
-            painter.drawText(box, Qt::AlignCenter,
-                             primary ? QStringLiteral("Done")
-                                     : QStringLiteral("Reset"));
+            painter.drawText(
+                box, Qt::AlignCenter,
+                primary ? QStringLiteral("Done") : QStringLiteral("Reset"));
         }
     }
 
@@ -1217,7 +1223,8 @@ protected:
         {
             this->close();
         }
-        else if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+        else if (event->key() == Qt::Key_Return ||
+                 event->key() == Qt::Key_Enter)
         {
             this->save();
             this->close();
@@ -1257,9 +1264,9 @@ private:
     void save()
     {
         const int shadow = this->scaled(SHADOW);
-        const QRect card(this->pos() + QPoint(shadow, shadow),
-                         QSize(this->width() - shadow * 2,
-                               this->scaled(CARD_HEIGHT)));
+        const QRect card(
+            this->pos() + QPoint(shadow, shadow),
+            QSize(this->width() - shadow * 2, this->scaled(CARD_HEIGHT)));
         auto *screen = QGuiApplication::screenAt(card.center());
         if (screen == nullptr)
         {
@@ -1274,10 +1281,10 @@ private:
             return space > 0 ? std::clamp(double(offset) / space, 0.0, 1.0)
                              : 0.0;
         };
-        const double x = share(card.left() - area.left(),
-                               area.width() - card.width());
-        const double y = share(card.top() - area.top(),
-                               area.height() - card.height());
+        const double x =
+            share(card.left() - area.left(), area.width() - card.width());
+        const double y =
+            share(card.top() - area.top(), area.height() - card.height());
         getSettings()->solrinoPingPlace =
             QStringLiteral("%1;%2;%3")
                 .arg(screen->name(), QString::number(x, 'f', 4),
@@ -1310,8 +1317,7 @@ void moveSolrinoPingPopup()
 
 void showSolrinoPing(const QString &sender, const QString &channel,
                      const QString &message, bool isWhisper,
-                     const QString &pictureLogin,
-                     const QColor &highlightColor)
+                     const QString &pictureLogin, const QColor &highlightColor)
 {
     auto *settings = getSettings();
 

@@ -28,6 +28,7 @@
 #include <QAbstractListModel>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
@@ -35,7 +36,6 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
-#include <QElapsedTimer>
 #include <QListView>
 #include <QPainter>
 #include <QPointer>
@@ -247,7 +247,8 @@ QString chatterKey(const QString &login, MessagePlatform platform,
     auto key = QString::number(static_cast<int>(platform));
     key += QChar(0);
     const auto source = channelName.trimmed();
-    key += platform == MessagePlatform::YouTube ? source : source.toCaseFolded();
+    key +=
+        platform == MessagePlatform::YouTube ? source : source.toCaseFolded();
     key += QChar(0);
     key += identityKind;
     key += QChar(0);
@@ -261,7 +262,7 @@ QString channelKey(MessagePlatform platform, const QString &channelName)
     return QStringLiteral("%1:%2")
         .arg(static_cast<int>(platform))
         .arg(platform == MessagePlatform::YouTube ? source
-                                                 : source.toCaseFolded());
+                                                  : source.toCaseFolded());
 }
 
 QString platformName(MessagePlatform platform)
@@ -475,11 +476,11 @@ void finishCommunityRequest(const QString &login,
 
         while (cache.entries.size() > COMMUNITY_CACHE_LIMIT)
         {
-            const auto oldest = std::min_element(
-                cache.entries.begin(), cache.entries.end(),
-                [](const auto &left, const auto &right) {
-                    return left.lastUsedAt < right.lastUsedAt;
-                });
+            const auto oldest =
+                std::min_element(cache.entries.begin(), cache.entries.end(),
+                                 [](const auto &left, const auto &right) {
+                                     return left.lastUsedAt < right.lastUsedAt;
+                                 });
             cache.entries.erase(oldest);
         }
     }
@@ -1244,7 +1245,7 @@ QString countLabel(int count, const QString &singular, const QString &plural)
                                        count == 1 ? singular : plural);
 }
 
-}
+}  // namespace
 
 class ChatterListWidgetPrivate
 {
@@ -1367,15 +1368,14 @@ public:
             }
             this->lastOpened.start();
             this->lastOpenedLogin = login;
-            this->q->userClicked(login,
-                                 static_cast<MessagePlatform>(
-                                     index.data(PlatformRole).toInt()),
-                                 index.data(ChannelNameRole).toString(),
-                                 index.data(UserIdRole).toString());
+            this->q->userClicked(
+                login,
+                static_cast<MessagePlatform>(index.data(PlatformRole).toInt()),
+                index.data(ChannelNameRole).toString(),
+                index.data(UserIdRole).toString());
         };
         QObject::connect(this->list, &QListView::clicked, this->q, openUser);
-        QObject::connect(this->list, &QListView::activated, this->q,
-                         openUser);
+        QObject::connect(this->list, &QListView::activated, this->q, openUser);
         QObject::connect(this->list, &QListView::entered, this->q,
                          [this](const QModelIndex &index) {
                              this->list->viewport()->setCursor(
@@ -1385,8 +1385,7 @@ public:
                          });
         QObject::connect(this->list, &QListView::viewportEntered, this->q,
                          [this] {
-                             this->list->viewport()->setCursor(
-                                 Qt::ArrowCursor);
+                             this->list->viewport()->setCursor(Qt::ArrowCursor);
                          });
 
         this->liveUpdate.setSingleShot(true);
@@ -2260,4 +2259,4 @@ void ChatterListWidget::scaleChangedEvent(float scale)
     }
 }
 
-}
+}  // namespace chatterino

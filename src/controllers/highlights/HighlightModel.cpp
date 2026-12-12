@@ -47,7 +47,7 @@ void setMatchAppearanceItem(QStandardItem *item, const QColor &color,
     item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled);
 }
 
-}
+}  // namespace
 
 HighlightModel::HighlightModel(QObject *parent)
     : SignalVectorModel<HighlightPhrase>(Column::COUNT, parent)
@@ -116,7 +116,6 @@ HighlightChannelScope HighlightModel::channelScopeFromItem(
 HighlightPhrase HighlightModel::getItemFromRow(
     std::vector<QStandardItem *> &row, const HighlightPhrase &original)
 {
-
     auto highlightColor = original.getColor();
     *highlightColor =
         row[Column::Color]->data(Qt::DecorationRole).value<QColor>();
@@ -482,9 +481,8 @@ void HighlightModel::afterInit()
     auto lowTrustColor =
         ColorProvider::instance().color(ColorType::LowTrustHighlight);
     setColorItem(lowTrustRow[Column::Color], *lowTrustColor, false);
-    setMatchAppearanceItem(lowTrustRow[Column::MatchAppearance],
-                           *lowTrustColor, HighlightMatchStyle::Outline, {},
-                           false);
+    setMatchAppearanceItem(lowTrustRow[Column::MatchAppearance], *lowTrustColor,
+                           HighlightMatchStyle::Outline, {}, false);
     disableChannelScope(lowTrustRow);
 
     setBoolItem(lowTrustRow[Column::PingPopup],
@@ -630,11 +628,9 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
                 }
                 else if (rowIndex == HighlightRowIndexes::RedeemedRow)
                 {
-
                 }
                 else if (rowIndex == HighlightRowIndexes::FirstMessageRow)
                 {
-
                 }
 
                 else if (rowIndex == HighlightRowIndexes::ThreadMessageRow)
@@ -675,11 +671,9 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
                 }
                 else if (rowIndex == HighlightRowIndexes::RedeemedRow)
                 {
-
                 }
                 else if (rowIndex == HighlightRowIndexes::FirstMessageRow)
                 {
-
                 }
 
                 else if (rowIndex == HighlightRowIndexes::ThreadMessageRow)
@@ -710,8 +704,7 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
                         settings->pingSelfHighlight.setValue(value.toBool());
                         break;
                     case HighlightRowIndexes::WhisperRow:
-                        settings->pingWhisperHighlight.setValue(
-                            value.toBool());
+                        settings->pingWhisperHighlight.setValue(value.toBool());
                         break;
                     case HighlightRowIndexes::SubRow:
                         settings->pingSubHighlight.setValue(value.toBool());
@@ -720,8 +713,7 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
                         settings->pingThreadHighlight.setValue(value.toBool());
                         break;
                     case HighlightRowIndexes::AutomodRow:
-                        settings->pingAutomodHighlight.setValue(
-                            value.toBool());
+                        settings->pingAutomodHighlight.setValue(value.toBool());
                         break;
                     case HighlightRowIndexes::LowTrustRow:
                         settings->pingLowTrustHighlight.setValue(
@@ -734,15 +726,12 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
         }
         break;
         case Column::UseRegex: {
-
         }
         break;
         case Column::CaseSensitive: {
-
         }
         break;
         case Column::SoundPath: {
-
             if (role == Qt::UserRole)
             {
                 if (rowIndex == HighlightRowIndexes::SelfHighlightRow)
@@ -779,7 +768,6 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
         }
         break;
         case Column::Color: {
-
             if (role == Qt::DecorationRole)
             {
                 const auto setColor = [&](auto &setting, ColorType ty) {
@@ -914,4 +902,4 @@ void HighlightModel::customRowSetData(const std::vector<QStandardItem *> &row,
     getApp()->getWindows()->forceLayoutChannelViews();
 }
 
-}
+}  // namespace chatterino

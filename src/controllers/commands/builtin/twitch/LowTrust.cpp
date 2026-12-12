@@ -7,8 +7,8 @@
 #include "Application.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
-#include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/Command.hpp"
+#include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
@@ -214,4 +214,4 @@ QString unrestrictUser(const CommandContext &ctx)
     return "";
 }
 
-}
+}  // namespace chatterino::commands

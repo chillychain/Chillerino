@@ -76,8 +76,8 @@ std::optional<FilterHighlightResult> applyFilterHighlights(Channel *channel,
 {
     const auto &items = compiled();
     if (items.empty() || message.flags.has(MessageFlag::Highlighted) ||
-        message.flags.hasAny({MessageFlag::System, MessageFlag::Timeout,
-                              MessageFlag::Whisper}))
+        message.flags.hasAny(
+            {MessageFlag::System, MessageFlag::Timeout, MessageFlag::Whisper}))
     {
         return std::nullopt;
     }
@@ -88,8 +88,8 @@ std::optional<FilterHighlightResult> applyFilterHighlights(Channel *channel,
     const auto channelName = normalizeHighlightChannelName(channel->getName());
     for (const auto &item : items)
     {
-        if (!item.phrase.getChannelScope().appliesToNormalized(
-                message.platform, channelName))
+        if (!item.phrase.getChannelScope().appliesToNormalized(message.platform,
+                                                               channelName))
         {
             continue;
         }

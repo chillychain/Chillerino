@@ -23,7 +23,7 @@ void setLowTrust(const std::shared_ptr<Channel> &channel,
                  TwitchChannel *twitchChannel, const QString &login,
                  LowTrustAction action);
 
-}
+}  // namespace chatterino
 
 namespace chatterino::commands {
 
@@ -35,4 +35,4 @@ QString unmonitorUser(const CommandContext &ctx);
 
 QString unrestrictUser(const CommandContext &ctx);
 
-}
+}  // namespace chatterino::commands

@@ -61,10 +61,11 @@ QPixmap pictureOnScreen(QWidget *widget, QRect area = {})
             const double dpr = image->devicePixelRatio();
             const QRect inWindow(widget->mapTo(window, area.topLeft()),
                                  area.size());
-            const QRect pixels(QPoint(int(std::lround(inWindow.x() * dpr)),
-                                      int(std::lround(inWindow.y() * dpr))),
-                               QSize(int(std::lround(inWindow.width() * dpr)),
-                                     int(std::lround(inWindow.height() * dpr))));
+            const QRect pixels(
+                QPoint(int(std::lround(inWindow.x() * dpr)),
+                       int(std::lround(inWindow.y() * dpr))),
+                QSize(int(std::lround(inWindow.width() * dpr)),
+                      int(std::lround(inWindow.height() * dpr))));
             if (!pixels.isEmpty() && image->rect().contains(pixels))
             {
                 auto picture = QPixmap::fromImage(image->copy(pixels));
@@ -80,7 +81,8 @@ QPixmap pictureOnScreen(QWidget *widget, QRect area = {})
 /// instead of being resampled, which is much slower for a whole window
 QPointF onPixel(QPointF point, double dpr)
 {
-    return {std::round(point.x() * dpr) / dpr, std::round(point.y() * dpr) / dpr};
+    return {std::round(point.x() * dpr) / dpr,
+            std::round(point.y() * dpr) / dpr};
 }
 const auto PAGE_OVERLAY = QStringLiteral("SolrinoPageTransition");
 const auto CHANGE_OVERLAY = QStringLiteral("SolrinoChangeFade");
@@ -109,19 +111,19 @@ public:
     {
         this->timer_.setTimerType(Qt::PreciseTimer);
         this->timer_.setInterval(frameMs());
-        QObject::connect(&this->timer_, &QTimer::timeout, this,
-                         [this, step = std::move(step),
-                          done = std::move(done)] {
-                             const double t = double(this->clock_.elapsed()) /
-                                              this->duration_;
-                             step(std::min(t, 1.0));
-                             if (t >= 1.0)
-                             {
-                                 this->timer_.stop();
-                                 done();
-                                 this->deleteLater();
-                             }
-                         });
+        QObject::connect(
+            &this->timer_, &QTimer::timeout, this,
+            [this, step = std::move(step), done = std::move(done)] {
+                const double t =
+                    double(this->clock_.elapsed()) / this->duration_;
+                step(std::min(t, 1.0));
+                if (t >= 1.0)
+                {
+                    this->timer_.stop();
+                    done();
+                    this->deleteLater();
+                }
+            });
         this->clock_.start();
         this->timer_.start();
     }
@@ -280,7 +282,6 @@ public:
     }
 
 private:
-
     QPixmap oldPicture_;
     QPixmap newPicture_;
     QPointer<QWidget> newPage_;
@@ -402,8 +403,7 @@ void fadeChange(QWidget *widget, bool includeBehind)
     }
 
     // What's on screen already has whatever is behind the widget in it
-    QPixmap picture = includeBehind ? pictureOnScreen(widget)
-                                    : widget->grab();
+    QPixmap picture = includeBehind ? pictureOnScreen(widget) : widget->grab();
 
     for (auto *running : widget->findChildren<QWidget *>(
              CHANGE_OVERLAY, Qt::FindDirectChildrenOnly))

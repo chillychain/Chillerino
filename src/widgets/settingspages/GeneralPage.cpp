@@ -19,10 +19,10 @@
 #include "singletons/Theme.hpp"
 #include "util/FuzzyConvert.hpp"
 #include "util/Helpers.hpp"
-#include "widgets/helper/SolrinoPing.hpp"
 #include "util/IncognitoBrowser.hpp"
 #include "widgets/BaseWindow.hpp"
 #include "widgets/helper/FontSettingWidget.hpp"
+#include "widgets/helper/SolrinoPing.hpp"
 #include "widgets/settingspages/GeneralPageView.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
 
@@ -95,7 +95,7 @@ void addKeyboardModifierSetting(GeneralPageView &layout, const QString &title,
         },
         false);
 }
-}
+}  // namespace
 
 namespace chatterino {
 
@@ -181,10 +181,9 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "or white highlights stay red). Which highlights make "
                      "ping popups is set on the Highlights page.")
         ->addTo(layout);
-    SettingWidget::dropdown("Ping popup time", s.solrinoPingSeconds,
-                            {{"4 seconds", "4"},
-                             {"6 seconds", "6"},
-                             {"10 seconds", "10"}})
+    SettingWidget::dropdown(
+        "Ping popup time", s.solrinoPingSeconds,
+        {{"4 seconds", "4"}, {"6 seconds", "6"}, {"10 seconds", "10"}})
         ->setTooltip("How long a ping popup stays before it fades away.")
         ->addTo(layout);
     SettingWidget::dropdown("Ping popup animation", s.solrinoPingAnimation,
@@ -296,7 +295,6 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                 }
                 else
                 {
-
                     return NotebookTabLocation::Top;
                 }
             },
@@ -833,8 +831,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "another with the results when it ends.")
         ->addTo(layout);
 
-    SettingWidget::checkbox("Show chat mode changes",
-                            s.youtubeShowModeChanges)
+    SettingWidget::checkbox("Show chat mode changes", s.youtubeShowModeChanges)
         ->setTooltip("Adds a line to chat when slow mode, members-only mode "
                      "or other chat settings change.")
         ->addTo(layout);
@@ -1276,16 +1273,18 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         "reduce bandwidth usage and to speed up loading.");
 
     auto *cachePathLabel = layout.addDescription("placeholder :D");
-    getSettings()->cachePath.connect([cachePathLabel](const auto &,
-                                                      auto) mutable {
-        QString newPath = getApp()->getPaths().cacheDirectory();
+    getSettings()->cachePath.connect(
+        [cachePathLabel](const auto &, auto) mutable {
+            QString newPath = getApp()->getPaths().cacheDirectory();
 
-        QString pathShortened = "Cache saved at <a href=\"file:///" + newPath +
-                                R"("><span style="color: white;">)" +
-                                shortenString(newPath, 50) + "</span></a>";
-        cachePathLabel->setText(pathShortened);
-        cachePathLabel->setToolTip(newPath);
-    }, this->managedConnections_);
+            QString pathShortened = "Cache saved at <a href=\"file:///" +
+                                    newPath +
+                                    R"("><span style="color: white;">)" +
+                                    shortenString(newPath, 50) + "</span></a>";
+            cachePathLabel->setText(pathShortened);
+            cachePathLabel->setToolTip(newPath);
+        },
+        this->managedConnections_);
 
     {
         auto *box = new QHBoxLayout;
@@ -1493,9 +1492,8 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "while this is off.")
         ->addTo(layout);
     SettingWidget::checkbox("Bluzyrino", s.showBadgesBluzyrino)
-        ->setTooltip(
-            "Applies to everyone's badges on this device. Manage your "
-            "own badge visibility in Vanity.")
+        ->setTooltip("Applies to everyone's badges on this device. Manage your "
+                     "own badge visibility in Vanity.")
         ->addTo(layout);
     SettingWidget::checkbox("Wydios", s.showBadgesWydios)
         ->addKeywords({"wydios", "wy"})
@@ -1629,8 +1627,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         presetCombo->setCurrentIndex(-1);
 
         QPalette palette = presetCombo->palette();
-        palette.setColor(QPalette::PlaceholderText,
-                         QColor(255, 255, 255));
+        palette.setColor(QPalette::PlaceholderText, QColor(255, 255, 255));
         presetCombo->setPalette(palette);
         s.searchEnabled.connect(
             [presetCombo](bool value) {
@@ -2066,4 +2063,4 @@ void GeneralPage::onShow()
     getTheme()->reloadAvailableThemes();
 }
 
-}
+}  // namespace chatterino

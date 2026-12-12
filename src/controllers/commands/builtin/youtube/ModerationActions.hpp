@@ -22,4 +22,4 @@ QString doYouTubeDelete(const CommandContext &ctx);
 QString doYouTubeMod(const CommandContext &ctx, bool moderator);
 QString doYouTubePoll(const CommandContext &ctx);
 QString doYouTubeEndPoll(const CommandContext &ctx);
-}
+}  // namespace chatterino::commands

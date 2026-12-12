@@ -19,12 +19,12 @@
 #include "singletons/WindowManager.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/SolrinoTransitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/ClosedSplits.hpp"
 #include "widgets/splits/DraggedSplit.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/Window.hpp"
-#include "widgets/helper/SolrinoTransitions.hpp"
 
 #include <QApplication>
 #include <QJsonArray>
@@ -241,15 +241,14 @@ void SplitContainer::addSplit(Split *split)
 
     auto &&conns = this->connectionsPerSplit_[split];
 
-    conns.managedConnect(
-        split->getChannelView().tabHighlightRequested,
-        [this, split](const TabHighlight &highlight) {
-            if (this->tab_ != nullptr)
-            {
-                this->tab_->updateHighlightState(highlight,
-                                                 split->getChannelView());
-            }
-        });
+    conns.managedConnect(split->getChannelView().tabHighlightRequested,
+                         [this, split](const TabHighlight &highlight) {
+                             if (this->tab_ != nullptr)
+                             {
+                                 this->tab_->updateHighlightState(
+                                     highlight, split->getChannelView());
+                             }
+                         });
 
     conns.managedConnect(split->channelChanged, [this, split] {
         if (auto *recordings = getApp()->getChatRecordings())

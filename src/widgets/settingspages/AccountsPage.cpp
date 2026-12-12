@@ -68,7 +68,8 @@ AccountsPage::AccountsPage()
                 "<b>YouTube credential cleanup needs attention.</b> "
                 "The account is disconnected, but Chillerino could not finish "
                 "revoking or removing its Google credential. Any token kept "
-                "for a retry remains saved locally. Follow the detail below, or "
+                "for a retry remains saved locally. Follow the detail below, "
+                "or "
                 "remove Chillerino from "
                 "<a href=\"https://myaccount.google.com/connections\">Google "
                 "Account connections</a>."
@@ -128,4 +129,4 @@ AccountsPage::AccountsPage()
         refreshTikTokWarning);
 }
 
-}
+}  // namespace chatterino

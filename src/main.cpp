@@ -87,7 +87,8 @@ int main(int argc, char **argv)
             {"channel", version.updateChannel()},
 #if defined(Q_OS_WIN)
             {"platform", "windows"},
-            {"appUserModelId", QString::fromStdWString(version.appUserModelID())},
+            {"appUserModelId",
+             QString::fromStdWString(version.appUserModelID())},
 #elif defined(Q_OS_MACOS)
             {"platform", "macos"},
 #elif defined(Q_OS_LINUX)

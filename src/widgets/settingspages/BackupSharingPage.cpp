@@ -129,12 +129,13 @@ void restartAfterStaging(QWidget *parent, const QString &action)
 
     QMessageBox::warning(
         parent, QStringLiteral("Restart needed"),
-        QStringLiteral("%1 is ready, but Chillerino couldn't restart. Close and "
-                       "reopen Chillerino to finish.")
+        QStringLiteral(
+            "%1 is ready, but Chillerino couldn't restart. Close and "
+            "reopen Chillerino to finish.")
             .arg(action));
 }
 
-}
+}  // namespace
 
 namespace chatterino {
 
@@ -998,4 +999,4 @@ void BackupSharingPage::onShow()
     this->refreshRecoveryFiles();
 }
 
-}
+}  // namespace chatterino

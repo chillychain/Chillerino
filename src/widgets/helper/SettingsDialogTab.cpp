@@ -6,8 +6,8 @@
 
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/SettingsTheme.hpp"
-#include "widgets/settingspages/SettingsPage.hpp"
 #include "widgets/helper/SolrinoTransitions.hpp"
+#include "widgets/settingspages/SettingsPage.hpp"
 
 #include <QPainter>
 #include <QStyleOption>

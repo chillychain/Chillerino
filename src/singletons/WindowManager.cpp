@@ -403,8 +403,7 @@ void WindowManager::updateWordTypeMask()
     flags.set(settings->showBadgesHomiesCustom.getValue()
                   ? MEF::BadgeHomiesCustom
                   : MEF::None);
-    flags.set(settings->showBadgesMoltorino ? MEF::BadgeMoltorino
-                                            : MEF::None);
+    flags.set(settings->showBadgesMoltorino ? MEF::BadgeMoltorino : MEF::None);
 
     // username
     flags.set(MEF::Username);
@@ -485,9 +484,10 @@ bool WindowManager::isTwitchChannelOpen(const QString &login) const
         }
         window->getNotebook().forEachSplit([&](Split *split) {
             const auto channel = split->getChannel();
-            open = open ||
-                   (channel && channel->getType() == Channel::Type::Twitch &&
-                    channel->getName().compare(login, Qt::CaseInsensitive) == 0);
+            open =
+                open ||
+                (channel && channel->getType() == Channel::Type::Twitch &&
+                 channel->getName().compare(login, Qt::CaseInsensitive) == 0);
         });
     }
     return open;
@@ -550,7 +550,6 @@ bool WindowManager::shouldSuppressTabGroupAlerts(const Channel *channel) const
             const auto *tab = page->getTab();
             if (tab == nullptr || !tab->isGroupMuted())
             {
-
                 return false;
             }
         }
@@ -784,8 +783,8 @@ void WindowManager::openChannelOrMessageFromTray(const QString &channelName,
         return;
     }
 
-    split->setChannel(getApp()->getTwitch()->getOrAddChannel(
-        normalizedChannel));
+    split->setChannel(
+        getApp()->getTwitch()->getOrAddChannel(normalizedChannel));
     mainWindow.getNotebook().select(page);
     page->setSelected(split);
     split->setFocus();
@@ -853,14 +852,14 @@ bool WindowManager::hideMainWindowToTray()
         return false;
     }
 
-#ifndef QT_NO_SESSIONMANAGER
+#    ifndef QT_NO_SESSIONMANAGER
     if (qApp != nullptr && qApp->isSavingSession())
     {
         qCDebug(chatterinoWindowmanager)
             << "Skipping tray hide during session shutdown";
         return false;
     }
-#endif
+#    endif
 
     if (this->trayController_ == nullptr ||
         !this->trayController_->canHideToTray())
@@ -964,7 +963,6 @@ void WindowManager::initialize()
     }
     else if (this->mainWindow_->getNotebook().getPageCount() == 0)
     {
-
         qCWarning(chatterinoWindowmanager)
             << "Loaded a main window without tabs; creating an empty tab";
         this->mainWindow_->getNotebook().addPage(true);

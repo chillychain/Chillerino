@@ -20,12 +20,10 @@
 #include "controllers/commands/builtin/twitch/ChatSettings.hpp"
 #include "controllers/commands/builtin/twitch/Chatters.hpp"
 #include "controllers/commands/builtin/twitch/DeleteMessages.hpp"
-#include "controllers/commands/builtin/twitch/GetModerators.hpp"
 #include "controllers/commands/builtin/twitch/GetFounders.hpp"
+#include "controllers/commands/builtin/twitch/GetModerators.hpp"
 #include "controllers/commands/builtin/twitch/GetVIPs.hpp"
 #include "controllers/commands/builtin/twitch/LowTrust.hpp"
-#include "widgets/dialogs/ClipBrowser.hpp"
-#include "widgets/StreamPlayer.hpp"
 #include "controllers/commands/builtin/twitch/ModVipActions.hpp"
 #include "controllers/commands/builtin/twitch/Nuke.hpp"
 #include "controllers/commands/builtin/twitch/Pin.hpp"
@@ -65,7 +63,9 @@
 #include "util/MultiChannel.hpp"
 #include "util/QStringHash.hpp"
 #include "util/Twitch.hpp"
+#include "widgets/dialogs/ClipBrowser.hpp"
 #include "widgets/dialogs/SolrinoTools.hpp"
+#include "widgets/StreamPlayer.hpp"
 
 #include <QString>
 #include <QStringBuilder>
@@ -713,31 +713,38 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/cancelpoll", &commands::cancelPoll);
     this->registerCommand("/endpoll", &commands::endPoll);
 
-    this->registerCommand("/saved", [](const QStringList &, ChannelPtr) -> QString {
-        solrino::showSavedMessages(nullptr);
-        return "";
-    });
-    this->registerCommand("/phrases", [](const QStringList &, ChannelPtr) -> QString {
-        solrino::showQuickPhrases(nullptr);
-        return "";
-    });
-    this->registerCommand("/chatstats", [](const QStringList &, ChannelPtr) -> QString {
-        solrino::showChatStats(nullptr);
-        return "";
-    });
-    this->registerCommand("/modhistory", [](const QStringList &, ChannelPtr) -> QString {
-        solrino::showModHistory(nullptr);
-        return "";
-    });
-    this->registerCommand("/palette", [](const QStringList &, ChannelPtr) -> QString {
-        solrino::showCommandPalette(nullptr);
-        return "";
-    });
-    this->registerCommand("/sharestreak", [](const QStringList &words, ChannelPtr channel) -> QString {
-        // "/sharestreak 10 in a row!" shares it with that message
-        solrino::shareWatchStreakIn(channel, words.mid(1).join(' '));
-        return "";
-    });
+    this->registerCommand("/saved",
+                          [](const QStringList &, ChannelPtr) -> QString {
+                              solrino::showSavedMessages(nullptr);
+                              return "";
+                          });
+    this->registerCommand("/phrases",
+                          [](const QStringList &, ChannelPtr) -> QString {
+                              solrino::showQuickPhrases(nullptr);
+                              return "";
+                          });
+    this->registerCommand("/chatstats",
+                          [](const QStringList &, ChannelPtr) -> QString {
+                              solrino::showChatStats(nullptr);
+                              return "";
+                          });
+    this->registerCommand("/modhistory",
+                          [](const QStringList &, ChannelPtr) -> QString {
+                              solrino::showModHistory(nullptr);
+                              return "";
+                          });
+    this->registerCommand("/palette",
+                          [](const QStringList &, ChannelPtr) -> QString {
+                              solrino::showCommandPalette(nullptr);
+                              return "";
+                          });
+    this->registerCommand(
+        "/sharestreak",
+        [](const QStringList &words, ChannelPtr channel) -> QString {
+            // "/sharestreak 10 in a row!" shares it with that message
+            solrino::shareWatchStreakIn(channel, words.mid(1).join(' '));
+            return "";
+        });
 
     this->registerCommand("/prediction", &commands::showPredictions);
     this->registerCommand("/lockprediction", &commands::lockPrediction);
@@ -773,12 +780,13 @@ CommandController::CommandController(const Paths &paths)
             s.requestSave();
 
             ctx.channel->addSystemMessage(
-                enabling ? (s.botBadgeOverrideAllAccounts.getValue()
-                                ? QStringLiteral(
-                                      "Bot mode enabled for all accounts.")
-                                : QStringLiteral(
-                                      "Bot mode enabled for the bot account only."))
-                         : QStringLiteral("Bot mode disabled."));
+                enabling
+                    ? (s.botBadgeOverrideAllAccounts.getValue()
+                           ? QStringLiteral(
+                                 "Bot mode enabled for all accounts.")
+                           : QStringLiteral(
+                                 "Bot mode enabled for the bot account only."))
+                    : QStringLiteral("Bot mode disabled."));
             return "";
         }
 
@@ -809,10 +817,9 @@ CommandController::CommandController(const Paths &paths)
             settings.sendMessageAsWarnings = enabled;
             settings.requestSave();
             ctx.channel->addSystemMessage(
-                enabled
-                    ? QStringLiteral(
-                          "Warning chat enabled in channels you moderate.")
-                    : QStringLiteral("Warning chat disabled."));
+                enabled ? QStringLiteral(
+                              "Warning chat enabled in channels you moderate.")
+                        : QStringLiteral("Warning chat disabled."));
             return "";
         });
 }

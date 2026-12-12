@@ -631,8 +631,7 @@ bool isTranslatableContentElement(const MessageElement &element,
                       MessageElementFlag::RepeatedMessageCounter,
                       MessageElementFlag::ReplyButton,
                       MessageElementFlag::ModeratorTools,
-                      MessageElementFlag::Timestamp,
-                      MessageElementFlag::Badges,
+                      MessageElementFlag::Timestamp, MessageElementFlag::Badges,
                       MessageElementFlag::Username,
                       MessageElementFlag::KickUsername,
                       MessageElementFlag::ChannelName}))
@@ -645,12 +644,11 @@ bool isTranslatableContentElement(const MessageElement &element,
         return false;
     }
 
-    return flags.hasAny({MessageElementFlag::Text, MessageElementFlag::Emote,
-                         MessageElementFlag::EmojiAll,
-                         MessageElementFlag::BitsStatic,
-                         MessageElementFlag::BitsAnimated,
-                         MessageElementFlag::BitsAmount,
-                         MessageElementFlag::Mention});
+    return flags.hasAny(
+        {MessageElementFlag::Text, MessageElementFlag::Emote,
+         MessageElementFlag::EmojiAll, MessageElementFlag::BitsStatic,
+         MessageElementFlag::BitsAnimated, MessageElementFlag::BitsAmount,
+         MessageElementFlag::Mention});
 }
 
 bool shouldPreserveAfterTranslatedContent(const MessageElement &element)
@@ -729,8 +727,9 @@ TranslationRequestText prepareTranslationRequestText(
             continue;
         }
 
-        const auto placeholder = QStringLiteral("MOLTOEMOTE%1").arg(
-            placeholderIndex++, 4, 10, QLatin1Char('0'));
+        const auto placeholder =
+            QStringLiteral("MOLTOEMOTE%1")
+                .arg(placeholderIndex++, 4, 10, QLatin1Char('0'));
         placeholderEmotes.insert(placeholder, *emoteIt);
         word = placeholder;
     }
@@ -803,19 +802,18 @@ void appendTranslatedContent(std::vector<std::unique_ptr<MessageElement>> &out,
         for (const auto &variant :
              getApp()->getEmotes()->getEmojis()->parse(word))
         {
-            std::visit(
-                variant::Overloaded{
-                    [&](const EmotePtr &emote) {
-                        builder.emplace<EmoteElement>(
-                            emote, MessageElementFlag::EmojiAll);
-                    },
-                    [&](QStringView text) {
-                        appendTranslatedTextPart(builder, text, channel,
-                                                 placeholderEmotes,
-                                                 originalEmotes);
-                    },
-                },
-                variant);
+            std::visit(variant::Overloaded{
+                           [&](const EmotePtr &emote) {
+                               builder.emplace<EmoteElement>(
+                                   emote, MessageElementFlag::EmojiAll);
+                           },
+                           [&](QStringView text) {
+                               appendTranslatedTextPart(builder, text, channel,
+                                                        placeholderEmotes,
+                                                        originalEmotes);
+                           },
+                       },
+                       variant);
         }
     }
 
@@ -835,13 +833,10 @@ void appendTranslatedContent(std::vector<std::unique_ptr<MessageElement>> &out,
     }
 }
 
-MessagePtrMut makeTranslatedMessage(const MessagePtr &message,
-                                    const TranslationResult &translation,
-                                    const QString &targetLanguage,
-                                    const QString &targetLanguageName,
-                                    Channel *channel,
-                                    const QHash<QString, EmotePtr>
-                                        &placeholderEmotes)
+MessagePtrMut makeTranslatedMessage(
+    const MessagePtr &message, const TranslationResult &translation,
+    const QString &targetLanguage, const QString &targetLanguageName,
+    Channel *channel, const QHash<QString, EmotePtr> &placeholderEmotes)
 {
     auto sourceMessage = originalMessageForTranslation(message);
     if (sourceMessage == nullptr)
@@ -854,11 +849,11 @@ MessagePtrMut makeTranslatedMessage(const MessagePtr &message,
         translation.translatedText, placeholderEmotes);
     translated->translatedFrom = sourceMessage;
     translated->messageText = translatedText;
-    translated->searchText = sourceMessage->searchText + QStringLiteral(" ") +
-                             translatedText;
+    translated->searchText =
+        sourceMessage->searchText + QStringLiteral(" ") + translatedText;
 
-    const auto contentStart = std::ranges::find_if(
-        sourceMessage->elements, [&](const auto &element) {
+    const auto contentStart =
+        std::ranges::find_if(sourceMessage->elements, [&](const auto &element) {
             return isTranslatableContentElement(*element, *sourceMessage);
         });
     if (contentStart == sourceMessage->elements.end())
@@ -1015,11 +1010,10 @@ QHash<QString, int> &autoTranslationInFlightByChannel()
     return requests;
 }
 
-bool shouldApplyAutomaticTranslation(const MessagePtr &message,
-                                     const TranslationResult &translation,
-                                     const QString &targetLanguage,
-                                     const QHash<QString, EmotePtr>
-                                         &placeholderEmotes)
+bool shouldApplyAutomaticTranslation(
+    const MessagePtr &message, const TranslationResult &translation,
+    const QString &targetLanguage,
+    const QHash<QString, EmotePtr> &placeholderEmotes)
 {
     const auto detectedLanguage =
         normalizedLanguageCode(translation.detectedLanguage);
@@ -1037,8 +1031,7 @@ bool shouldApplyAutomaticTranslation(const MessagePtr &message,
 
 void translateMessageForChannel(const ChannelPtr &channel,
                                 const MessagePtr &message, QObject *caller,
-                                bool showErrors,
-                                bool skipSameLanguage,
+                                bool showErrors, bool skipSameLanguage,
                                 std::function<void()> onFinished = {})
 {
     if (channel == nullptr)
@@ -1058,8 +1051,7 @@ void translateMessageForChannel(const ChannelPtr &channel,
     {
         if (showErrors)
         {
-            channel->addSystemMessage(
-                "There is no message text to translate.");
+            channel->addSystemMessage("There is no message text to translate.");
         }
         if (onFinished)
         {
@@ -1075,13 +1067,11 @@ void translateMessageForChannel(const ChannelPtr &channel,
     requestTextTranslation(
         requestText.text, targetLanguage, caller,
         [channel, message, targetLanguage, targetLanguageName, showErrors,
-         skipSameLanguage,
-         placeholderEmotes = requestText.placeholderEmotes](
+         skipSameLanguage, placeholderEmotes = requestText.placeholderEmotes](
             const TranslationResult &translation) {
             if (skipSameLanguage &&
-                !shouldApplyAutomaticTranslation(message, translation,
-                                                 targetLanguage,
-                                                 placeholderEmotes))
+                !shouldApplyAutomaticTranslation(
+                    message, translation, targetLanguage, placeholderEmotes))
             {
                 return;
             }
@@ -1443,7 +1433,8 @@ mutation SolrinoRemoveEmote($set: Id!, $emote: Id!, $alias: String) {
   emoteSets { emoteSet(id: $set) { removeEmote(id: { emoteId: $emote, alias: $alias }) { id } } }
 }
 )";
-    QJsonObject variables{{"set", setId}, {"emote", emoteId}, {"alias", emoteName}};
+    QJsonObject variables{
+        {"set", setId}, {"emote", emoteId}, {"alias", emoteName}};
     QJsonObject payload{{"query", QString::fromUtf8(add ? ADD : REMOVE)},
                         {"variables", variables}};
     const auto report = [channelName](const QString &text) {
@@ -1452,8 +1443,9 @@ mutation SolrinoRemoveEmote($set: Id!, $emote: Id!, $alias: String) {
     };
     NetworkRequest(QStringLiteral("https://api.7tv.app/v4/gql"),
                    NetworkRequestType::Post)
-        .header("Authorization", QStringLiteral("Bearer ") +
-                                     getSettings()->sevenTVVanityToken.getValue())
+        .header("Authorization",
+                QStringLiteral("Bearer ") +
+                    getSettings()->sevenTVVanityToken.getValue())
         .json(payload)
         .timeout(15000)
         .maximumResponseSize(1024 * 1024)
@@ -1462,20 +1454,26 @@ mutation SolrinoRemoveEmote($set: Id!, $emote: Id!, $alias: String) {
                 result.parseJson().value(QStringLiteral("errors")).toArray();
             if (!errors.isEmpty())
             {
-                report(QStringLiteral("7TV didn't %1 %2: %3")
-                           .arg(add ? QStringLiteral("add") : QStringLiteral("remove"),
-                                emoteName,
-                                errors.first().toObject().value("message").toString(
-                                    QStringLiteral("not allowed"))));
+                report(
+                    QStringLiteral("7TV didn't %1 %2: %3")
+                        .arg(
+                            add ? QStringLiteral("add")
+                                : QStringLiteral("remove"),
+                            emoteName,
+                            errors.first().toObject().value("message").toString(
+                                QStringLiteral("not allowed"))));
                 return;
             }
-            report(add ? QStringLiteral("Added %1 to this channel's 7TV emotes.")
-                             .arg(emoteName)
-                       : QStringLiteral("Removed %1 from this channel's 7TV emotes.")
-                             .arg(emoteName));
+            report(
+                add ? QStringLiteral("Added %1 to this channel's 7TV emotes.")
+                          .arg(emoteName)
+                    : QStringLiteral(
+                          "Removed %1 from this channel's 7TV emotes.")
+                          .arg(emoteName));
         })
         .onError([report](const NetworkResult &result) {
-            report(QStringLiteral("Couldn't reach 7TV: ") + result.formatError());
+            report(QStringLiteral("Couldn't reach 7TV: ") +
+                   result.formatError());
         })
         .execute();
 }
@@ -1506,8 +1504,8 @@ void addSevenTVEmoteActions(QMenu *menu, const Emote &emote,
     const auto owner = getSettings()->sevenTVVanityTwitchUserId.getValue();
     const auto me = getApp()->getAccounts()->twitch.getCurrent()->getUserId();
     const bool myAccount = owner.isEmpty() || owner == me;
-    const bool ownChannel = twitchChannel != nullptr &&
-                            twitchChannel->roomId() == me && myAccount;
+    const bool ownChannel =
+        twitchChannel != nullptr && twitchChannel->roomId() == me && myAccount;
 
     // This channel's set, for its mods (your own channel uses the entry below)
     if (twitchChannel != nullptr && !ownChannel &&
@@ -1538,8 +1536,8 @@ void addSevenTVEmoteActions(QMenu *menu, const Emote &emote,
                                  : QString());
         QObject::connect(action, &QAction::triggered,
                          [channelName, setId, emoteId, name, inSet] {
-                             editSevenTVEmote(channelName, setId, emoteId,
-                                              name, !inSet);
+                             editSevenTVEmote(channelName, setId, emoteId, name,
+                                              !inSet);
                          });
     }
 
@@ -1556,31 +1554,25 @@ void addSevenTVEmoteActions(QMenu *menu, const Emote &emote,
         action->setChecked(inMine);
         const auto channelName =
             twitchChannel != nullptr ? twitchChannel->getName() : QString();
-        QObject::connect(action, &QAction::triggered,
-                         [emoteId, name, inMine, channelName] {
-                             auto report = [channelName](bool,
-                                                         const QString &text) {
-                                 auto channel =
-                                     channelName.isEmpty()
-                                         ? getApp()
-                                               ->getTwitch()
-                                               ->getWhispersChannel()
-                                         : getApp()
-                                               ->getTwitch()
-                                               ->getChannelOrEmpty(channelName);
-                                 channel->addSystemMessage(text);
-                             };
-                             if (inMine)
-                             {
-                                 SeventvMyEmotes::instance().remove(emoteId,
-                                                                    report);
-                             }
-                             else
-                             {
-                                 SeventvMyEmotes::instance().add(emoteId, name,
-                                                                 report);
-                             }
-                         });
+        QObject::connect(
+            action, &QAction::triggered, [emoteId, name, inMine, channelName] {
+                auto report = [channelName](bool, const QString &text) {
+                    auto channel =
+                        channelName.isEmpty()
+                            ? getApp()->getTwitch()->getWhispersChannel()
+                            : getApp()->getTwitch()->getChannelOrEmpty(
+                                  channelName);
+                    channel->addSystemMessage(text);
+                };
+                if (inMine)
+                {
+                    SeventvMyEmotes::instance().remove(emoteId, report);
+                }
+                else
+                {
+                    SeventvMyEmotes::instance().add(emoteId, name, report);
+                }
+            });
     }
 }
 
@@ -5375,8 +5367,8 @@ void ChannelView::messageReplaced(size_t hint, const MessagePtr &prev,
         this->highlightedMessage_ == oldItem.get();
 
     this->scrollBar_->replaceHighlight(
-        index,
-        scrollbarHighlightForMessage(replacement, this->nukePreviewMessageIds_));
+        index, scrollbarHighlightForMessage(replacement,
+                                            this->nukePreviewMessageIds_));
 
     this->messages_.replaceItem(index, newItem);
     if (replacesLastRead || replacesPendingLastRead)
@@ -6814,8 +6806,8 @@ void ChannelView::mouseMoveEvent(QMouseEvent *event)
     }
 
     if (tooltip.isEmpty() ||
-        (!isFragmentTooltip && !isPaintTooltip && isLinkValid && !isEmoteOrTwitchGif &&
-         !getSettings()->linkInfoTooltip))
+        (!isFragmentTooltip && !isPaintTooltip && isLinkValid &&
+         !isEmoteOrTwitchGif && !getSettings()->linkInfoTooltip))
     {
         this->hideTooltip();
     }
@@ -7753,8 +7745,7 @@ void ChannelView::addMessageContextMenuItems(QMenu *menu,
     }
 
     // Pin / Unpin action (outside Moderate submenu)
-    if (auto *twitchChannel =
-            dynamic_cast<TwitchChannel *>(chan.get()))
+    if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(chan.get()))
     {
         const bool canUseModerateMenu = twitchChannel->hasModRights();
         if (!layout->getMessage()->id.isEmpty() &&
@@ -7889,23 +7880,23 @@ void ChannelView::addMessageContextMenuItems(QMenu *menu,
             }
         }
 
-        auto *deleteAction = moderateMenu->addAction(
-            "&Delete message", [chan, id] {
-                auto *twitchChannel = dynamic_cast<TwitchChannel *>(chan.get());
-                if (twitchChannel)
-                {
-                    twitchChannel->deleteMessagesAs(
-                        id, getApp()->getAccounts()->twitch.getCurrent().get());
-                }
-                else if (auto *kc = dynamic_cast<KickChannel *>(chan.get()))
-                {
-                    kc->deleteMessage(id);
-                }
-                else if (auto *youtube = dynamic_cast<YouTubeChannel *>(chan.get()))
-                {
-                    youtube->deleteMessage(id);
-                }
-            });
+        auto *deleteAction = moderateMenu->addAction("&Delete message", [chan,
+                                                                         id] {
+            auto *twitchChannel = dynamic_cast<TwitchChannel *>(chan.get());
+            if (twitchChannel)
+            {
+                twitchChannel->deleteMessagesAs(
+                    id, getApp()->getAccounts()->twitch.getCurrent().get());
+            }
+            else if (auto *kc = dynamic_cast<KickChannel *>(chan.get()))
+            {
+                kc->deleteMessage(id);
+            }
+            else if (auto *youtube = dynamic_cast<YouTubeChannel *>(chan.get()))
+            {
+                youtube->deleteMessage(id);
+            }
+        });
         deleteAction->setEnabled(!id.isEmpty());
 
         if (youtubeChannel != nullptr)
@@ -8634,9 +8625,8 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                 {
                     if (!link.value.startsWith(u"name:"))
                     {
-                        QDesktopServices::openUrl(
-                            QUrl(u"https://space.bilibili.com/"_s +
-                                 link.value));
+                        QDesktopServices::openUrl(QUrl(
+                            u"https://space.bilibili.com/"_s + link.value));
                     }
                 }
                 else
@@ -8645,8 +8635,8 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                         *message, InferChannel::SourceChannelIfAvailable);
                     if (!dynamic_cast<BilibiliChannel *>(channel.get()))
                     {
-                        channel = BilibiliChannel::getOrCreate(
-                            message->channelName);
+                        channel =
+                            BilibiliChannel::getOrCreate(message->channelName);
                     }
                     if (!this->split_)
                     {
@@ -8654,14 +8644,12 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                     }
                     auto *popup = new UserInfoPopup(
                         getSettings()->autoCloseUserPopup, this->split_);
-                    const auto openingChannel =
-                        this->hasSourceChannel() ? this->sourceChannel_
-                                                 : this->selectedChannel();
-                    popup->setBilibiliData(link.value, channel,
-                                           openingChannel);
-                    popup->moveTo(QCursor::pos() -
-                                      QPoint(popup->width() / 3,
-                                             popup->height() / 5),
+                    const auto openingChannel = this->hasSourceChannel()
+                                                    ? this->sourceChannel_
+                                                    : this->selectedChannel();
+                    popup->setBilibiliData(link.value, channel, openingChannel);
+                    popup->moveTo(QCursor::pos() - QPoint(popup->width() / 3,
+                                                          popup->height() / 5),
                                   widgets::BoundsChecking::CursorPosition);
                     popup->show();
                 }
@@ -8733,7 +8721,8 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                 }
             }
 
-            if (value.startsWith("/pin") && (value == "/pin" || value.startsWith("/pin ")))
+            if (value.startsWith("/pin") &&
+                (value == "/pin" || value.startsWith("/pin ")))
             {
                 auto *tc = dynamic_cast<TwitchChannel *>(channel.get());
                 if (tc)
@@ -8857,9 +8846,8 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
         break;
 
         case Link::AcknowledgeChatWarning: {
-            auto channel =
-                std::dynamic_pointer_cast<TwitchChannel>(
-                    getApp()->getTwitch()->getChannelOrEmptyByID(link.value));
+            auto channel = std::dynamic_pointer_cast<TwitchChannel>(
+                getApp()->getTwitch()->getChannelOrEmptyByID(link.value));
 
             if (channel == nullptr)
             {
@@ -8922,8 +8910,9 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
             }
 
             const auto caseSensitivity =
-                searchPlatform == MessagePlatform::YouTube ? Qt::CaseSensitive
-                                                          : Qt::CaseInsensitive;
+                searchPlatform == MessagePlatform::YouTube
+                    ? Qt::CaseSensitive
+                    : Qt::CaseInsensitive;
             for (auto *page : openPages)
             {
                 auto splits = page->getSplits();
