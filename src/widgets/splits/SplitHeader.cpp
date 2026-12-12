@@ -1033,6 +1033,19 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     menu->addAction("Set filters",
                     h->getDisplaySequence(HotkeyCategory::Split, "pickFilters"),
                     this->split_, &Split::setFiltersDialog);
+    // From Chatterino2: the Twitch channels you follow, live ones first. In
+    // every split, and from Mod View or popups it opens over the main window
+    menu->addAction(
+        "Followed channels",
+        h->getDisplaySequence(HotkeyCategory::Window, "openFollowedChannels"),
+        this, [this] {
+            auto *window = dynamic_cast<Window *>(this->window());
+            if (window == nullptr)
+            {
+                window = &getApp()->getWindows()->getMainWindow();
+            }
+            window->showFollowedChannels();
+        });
     if (auto events = std::dynamic_pointer_cast<ChannelEventsChannel>(
             this->split_->getChannel()))
     {
@@ -1106,18 +1119,6 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                     this->split_, &Split::openModViewInBrowser);
             }
         }
-
-        menu->addAction("Followed channels",
-                        h->getDisplaySequence(HotkeyCategory::Window,
-                                              "openFollowedChannels"),
-                        this, [this] {
-                            auto *window =
-                                dynamic_cast<Window *>(this->window());
-                            if (window != nullptr)
-                            {
-                                window->showFollowedChannels();
-                            }
-                        });
         menu->addSeparator();
 
         // Chillerino: the same windows for YouTube, Kick and TikTok
