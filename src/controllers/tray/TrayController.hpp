@@ -25,7 +25,6 @@ public:
     ~TrayController() override;
 
     bool canHideToTray() const;
-    bool isHiddenToTray() const;
     void hideToTray();
     void restoreFromTray();
     void markWindowShown();

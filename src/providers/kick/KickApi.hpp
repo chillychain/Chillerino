@@ -199,8 +199,6 @@ public:
     void searchCategories(const QString &name,
                           Callback<std::vector<KickCategoryResult>> cb);
 
-    /// Chillerino: channel rewards of the logged-in streamer
-    void getRewards(Callback<std::vector<KickReward>> cb);
     void getPendingRedemptions(Callback<std::vector<KickRedemption>> cb);
     void manageRedemptions(bool accept, const QStringList &ids,
                            Callback<void> cb);

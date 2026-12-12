@@ -50,7 +50,6 @@ using TranslationCredentialWriteCallback =
 
 const std::vector<TranslationProviderDescriptor> &translationProviders();
 TranslationProvider translationProviderFromId(const QString &id);
-QString translationProviderId(TranslationProvider provider);
 QString translationProviderName(TranslationProvider provider);
 QString translationProviderCredentialKey(TranslationProvider provider);
 void readTranslationProviderCredential(TranslationProvider provider,
@@ -69,7 +68,6 @@ QString normalizedTranslationTargetLanguage(QString language);
 QString providerTargetLanguage(TranslationProvider provider, QString target);
 const QStringList &googleBuiltInClientIds();
 QString translationLanguageName(const QString &language);
-bool isSupportedTranslationLanguage(const QString &language);
 QString trimTextForTranslation(QString text);
 const std::vector<TranslationLanguage> &supportedTranslationLanguages();
 

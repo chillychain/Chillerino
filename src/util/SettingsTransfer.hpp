@@ -65,8 +65,6 @@ ExpectedStr<QStringList> applyImportNow(const QString &settingsDirectory,
                                         bool mergeLists);
 
 QVector<RecoveryFile> inspectRecoveryFiles(const QString &settingsDirectory);
-ExpectedStr<void> stageRecoveryFile(const QString &settingsDirectory,
-                                    const RecoveryFile &file);
 ExpectedStr<void> stageRecoveryFiles(const QString &settingsDirectory,
                                      const QVector<RecoveryFile> &files);
 

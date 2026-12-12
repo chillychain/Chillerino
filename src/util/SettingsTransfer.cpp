@@ -1430,12 +1430,6 @@ QVector<RecoveryFile> inspectRecoveryFiles(const QString &settingsDirectory)
     return result;
 }
 
-ExpectedStr<void> stageRecoveryFile(const QString &settingsDirectory,
-                                    const RecoveryFile &file)
-{
-    return stageRecoveryFiles(settingsDirectory, {file});
-}
-
 ExpectedStr<void> stageRecoveryFiles(const QString &settingsDirectory,
                                      const QVector<RecoveryFile> &files)
 {

@@ -57,11 +57,6 @@ bool SeventvMyEmotes::has(const QString &emoteId) const
     return this->loaded() && this->emotes_.contains(emoteId);
 }
 
-const QString &SeventvMyEmotes::setName() const
-{
-    return this->setName_;
-}
-
 void SeventvMyEmotes::withSet(std::function<void(const QString &)> then,
                               std::function<void(const QString &)> failed)
 {

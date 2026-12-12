@@ -592,16 +592,6 @@ TranslationProvider translationProviderFromId(const QString &id)
                                  : it->provider;
 }
 
-QString translationProviderId(TranslationProvider provider)
-{
-    const auto &providers = translationProviders();
-    const auto it = std::ranges::find_if(
-        providers, [provider](const TranslationProviderDescriptor &item) {
-            return item.provider == provider;
-        });
-    return it == providers.end() ? QStringLiteral("google") : it->id;
-}
-
 QString translationProviderName(TranslationProvider provider)
 {
     const auto &providers = translationProviders();
@@ -779,11 +769,6 @@ QString translationLanguageCodeFromInput(QString language)
     };
 
     return aliases.value(normalized);
-}
-
-bool isSupportedTranslationLanguage(const QString &language)
-{
-    return !translationLanguageCodeFromInput(language).isEmpty();
 }
 
 QString normalizedTranslationTargetLanguage(QString language)

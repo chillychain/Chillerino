@@ -236,11 +236,6 @@ QWidget *DraggablePopup::contentWidget()
                : this->getLayoutContainer();
 }
 
-bool DraggablePopup::isEmbedded() const
-{
-    return this->embedded_;
-}
-
 void DraggablePopup::applyPopupSize(QSize suggestedSize)
 {
     if (this->embedded_)

@@ -33,8 +33,6 @@ public:
     /// The room number in a room number or live.bilibili.com link, or empty
     static QString normalizeRoom(const QString &source);
 
-    /// The saved login cookie, loaded from the system's credential store
-    static void loadLogin();
     /// Runs once the saved login has been read
     static void onLoginLoaded(std::function<void()> action);
     /// Asks Bilibili whether the saved cookie is logged in, and as whom

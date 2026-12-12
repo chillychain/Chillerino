@@ -72,7 +72,6 @@ struct ModerationActionLogScanSnapshot {
 };
 
 QString moderationActionKindText(GqlModerationActionKind kind);
-bool moderationActionKindCounts(GqlModerationActionKind kind);
 
 class ModerationActionLogScanner : public QObject
 {

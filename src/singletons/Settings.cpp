@@ -264,14 +264,6 @@ void Settings::unmute(const QString &channelName)
     }
 }
 
-void Settings::enableAutoTranslateChannel(const QString &channelName)
-{
-    if (!this->isAutoTranslateChannel(channelName))
-    {
-        this->autoTranslateChannels.append(channelName);
-    }
-}
-
 void Settings::disableAutoTranslateChannel(const QString &channelName)
 {
     for (std::vector<int>::size_type i = 0;

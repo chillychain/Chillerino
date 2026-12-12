@@ -597,11 +597,6 @@ void KickApi::searchCategories(const QString &name,
                   std::move(cb));
 }
 
-void KickApi::getRewards(Callback<std::vector<KickReward>> cb)
-{
-    this->getJson(u"channels/rewards"_s, std::move(cb));
-}
-
 void KickApi::getPendingRedemptions(Callback<std::vector<KickRedemption>> cb)
 {
     this->getJson(u"channels/rewards/redemptions?status=pending"_s,

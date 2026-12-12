@@ -1489,30 +1489,4 @@ void YouTubeEmotes::loadForVideo(const QString &videoID, Callback callback)
     });
 }
 
-std::shared_ptr<const EmoteMap> YouTubeEmotes::parseLiveChatPage(
-    const QByteArray &html)
-{
-    const auto parsed = parsePage(html);
-    return parsed.page && parsed.page->emotes ? parsed.page->emotes
-                                              : EMPTY_EMOTE_MAP;
-}
-
-ExpectedStr<YouTubeEmotes::PagePtr> YouTubeEmotes::parseLiveChatPageData(
-    const QByteArray &html)
-{
-    const auto parsed = parsePage(html);
-    if (!parsed.recognized || !parsed.page)
-    {
-        return makeUnexpected(
-            parsed.error.trimmed().isEmpty()
-                ? u"YouTube did not expose live chat page data."_s
-                : parsed.error);
-    }
-    if (!parsed.error.trimmed().isEmpty())
-    {
-        return makeUnexpected(parsed.error);
-    }
-    return parsed.page;
-}
-
 }  // namespace chatterino

@@ -49,11 +49,6 @@ public:
                                  bool fresh = false);
 
     static void loadForVideo(const QString &videoID, Callback callback);
-
-    static std::shared_ptr<const EmoteMap> parseLiveChatPage(
-        const QByteArray &html);
-
-    static ExpectedStr<PagePtr> parseLiveChatPageData(const QByteArray &html);
 };
 
 }  // namespace chatterino

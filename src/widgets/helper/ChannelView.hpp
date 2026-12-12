@@ -173,11 +173,6 @@ public:
     MessageElementFlags getFlags() const;
 
     void setTransparentBackground(bool transparent);
-    bool getTransparentBackground() const;
-
-    void setOverrideImageScale(std::optional<float> value);
-    std::optional<float> getOverrideImageScale() const;
-    void setVerticalOffset(int offset);
 
     void performLayout(bool causedByScrollbar = false,
                        bool disableAnimation = false);
@@ -429,7 +424,6 @@ private:
     void addCommandExecutionContextMenuItems(
         QMenu *menu, const MessageLayoutElement *hoveredElement,
         const MessageLayoutPtr &layout);
-    void translateMessage(const MessagePtr &message);
     void maybeAutoTranslateMessage(const MessagePtr &message);
 
     int getLayoutWidth() const;

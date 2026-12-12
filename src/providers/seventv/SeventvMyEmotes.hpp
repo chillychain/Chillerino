@@ -26,7 +26,6 @@ public:
     /// Whether the list has loaded for the connected account
     bool loaded() const;
     bool has(const QString &emoteId) const;
-    const QString &setName() const;
 
     /// Adds or removes an emote in your set. done gets whether it worked and
     /// a message to show.

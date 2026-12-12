@@ -1726,7 +1726,6 @@ public:
     std::optional<QString> matchNickname(const QString &username);
     void mute(const QString &channelName);
     void unmute(const QString &channelName);
-    void enableAutoTranslateChannel(const QString &channelName);
     void disableAutoTranslateChannel(const QString &channelName);
 
     BoolSetting allowPopupResize = {"/moltorino/appearance/allowPopupResize",

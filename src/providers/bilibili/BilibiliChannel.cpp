@@ -607,11 +607,6 @@ ChannelPtr BilibiliChannel::getOrCreate(const QString &source)
     return channel;
 }
 
-void BilibiliChannel::loadLogin()
-{
-    whenLoginLoaded([] {});
-}
-
 void BilibiliChannel::onLoginLoaded(std::function<void()> action)
 {
     whenLoginLoaded(std::move(action));

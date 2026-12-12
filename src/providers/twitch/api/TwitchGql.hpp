@@ -756,10 +756,6 @@ public:
         const QString &channelId, const QString &oauthToken,
         std::function<void()> successCallback,
         std::function<void(const QString &)> failureCallback);
-    static void validateCustomAuthToken(
-        const QString &oauthToken,
-        std::function<void(CustomAuthValidationResult)> successCallback,
-        std::function<void(const QString &)> failureCallback);
     static void getModeratedChannels(
         const QString &oauthToken,
         std::function<void(QVector<GqlModeratedChannel>)> successCallback,

@@ -168,18 +168,6 @@ void makeModerateMessage(
     const lib::payload::channel_moderate::v2::Event &event,
     const lib::payload::channel_moderate::v2::UnbanRequest &action);
 
-MessagePtr makeAutomodHoldMessageHeader(
-    TwitchChannel *channel, const QDateTime &time,
-    const lib::payload::automod_message_hold::v2::Event &event);
-
-MessagePtr makeAutomodHoldMessageBody(
-    TwitchChannel *channel, const QDateTime &time,
-    const lib::payload::automod_message_hold::v2::Event &event);
-
-MessagePtr makeAutomodMessageUpdateHeader(
-    TwitchChannel *channel, const QDateTime &time,
-    const lib::payload::automod_message_update::v2::Event &event);
-
 automod::HoldData makeAutoModReviewHoldData(
     QString notificationID, const QDateTime &time,
     const lib::payload::automod_message_hold::v2::Event &event);

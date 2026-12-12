@@ -2096,13 +2096,6 @@ void TextLayoutElement::setFragmentHighlights(
     }
 }
 
-const std::vector<FragmentHighlight> &TextLayoutElement::fragmentHighlights()
-    const
-{
-    static const std::vector<FragmentHighlight> empty;
-    return this->fragmentHighlights_ ? *this->fragmentHighlights_ : empty;
-}
-
 void TextLayoutElement::clearFragmentHighlightContinuity(bool before,
                                                          bool after)
 {

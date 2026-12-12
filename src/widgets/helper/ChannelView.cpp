@@ -2514,22 +2514,6 @@ void ChannelView::setTransparentBackground(bool transparent)
     this->update();
 }
 
-bool ChannelView::getTransparentBackground() const
-{
-    return this->transparentBackground_;
-}
-
-void ChannelView::setOverrideImageScale(std::optional<float> value)
-{
-    this->overrideImageScale_ = value;
-    this->queueLayout();
-}
-
-std::optional<float> ChannelView::getOverrideImageScale() const
-{
-    return this->overrideImageScale_;
-}
-
 void ChannelView::setOverrideEmoteScale(std::optional<float> value)
 {
     this->overrideEmoteScale_ = value;
@@ -2933,15 +2917,6 @@ void ChannelView::updateScrollbar(const std::vector<MessageLayoutPtr> &messages,
         this->scrollToFollowedEdge(
             !disableAnimation &&
             getSettings()->enableSmoothScrollingNewMessages.getValue());
-    }
-}
-
-void ChannelView::setVerticalOffset(int offset)
-{
-    if (this->verticalOffset_ != offset)
-    {
-        this->verticalOffset_ = offset;
-        this->queueLayout();
     }
 }
 
@@ -7952,12 +7927,6 @@ void ChannelView::addMessageContextMenuItems(QMenu *menu,
             }
         });
     }
-}
-
-void ChannelView::translateMessage(const MessagePtr &message)
-{
-    translateMessageForChannel(this->underlyingChannel_, message, this, true,
-                               false);
 }
 
 void ChannelView::maybeAutoTranslateMessage(const MessagePtr &message)

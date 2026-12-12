@@ -284,7 +284,6 @@ public:
     QString getPaintTooltip() const;
     QString getFragmentTooltip(QPointF point) const override;
     void setFragmentHighlights(std::vector<FragmentHighlight> highlights);
-    const std::vector<FragmentHighlight> &fragmentHighlights() const;
     void clearFragmentHighlightContinuity(bool before, bool after) override;
     void paintWithoutFragmentHighlights(QPainter &painter);
 

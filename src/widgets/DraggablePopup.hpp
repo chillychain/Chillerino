@@ -28,7 +28,6 @@ public:
     /// window (a Mod View panel). The popup itself stays hidden and keeps
     /// running the content; delete it together with the panel.
     QWidget *takeContentForEmbedding();
-    bool isEmbedded() const;
     /// Where the content is: the popup, or the panel it was moved to
     QWidget *contentWidget();
 

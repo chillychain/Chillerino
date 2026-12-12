@@ -89,11 +89,6 @@ bool TrayController::canHideToTray() const
            this->trayIcon_ != nullptr;
 }
 
-bool TrayController::isHiddenToTray() const
-{
-    return this->hiddenToTray_;
-}
-
 void TrayController::hideToTray()
 {
     if (!this->canHideToTray())

@@ -94,12 +94,6 @@ QString moderationActionKindText(GqlModerationActionKind kind)
     return "other";
 }
 
-bool moderationActionKindCounts(GqlModerationActionKind kind)
-{
-    return kind == GqlModerationActionKind::Ban ||
-           kind == GqlModerationActionKind::Timeout;
-}
-
 ModerationActionLogScanner::ModerationActionLogScanner(
     ModerationActionLogScanRequest request, QObject *parent)
     : QObject(parent)

@@ -34,7 +34,6 @@ private:
     void updateAuthStatus(const QString &text, bool isValid,
                           bool isError = false);
     void revealBotBadgeSettings(bool forceReveal = false);
-    void syncBotBadgeVisibility();
     void populateBotBadgeFieldsFromSettings();
     void updateBotBadgeStatus(const QString &text, bool isValid = false,
                               bool isError = false);

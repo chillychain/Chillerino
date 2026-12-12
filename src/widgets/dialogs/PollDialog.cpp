@@ -161,11 +161,6 @@ public:
         this->update();
     }
 
-    double fillProgress() const
-    {
-        return this->fillProgress_;
-    }
-
     void setFillColor(const QColor &color)
     {
         this->fillColor_ = color;
@@ -252,16 +247,6 @@ bool shouldRefreshForOpenMode(
     }
 
     return !poll || pollIsOpenForVoting(*poll);
-}
-
-QString formatPercent(int numerator, int denominator)
-{
-    if (denominator <= 0)
-    {
-        return "0%";
-    }
-    return QString("%1%").arg(
-        int(std::round((numerator * 100.0) / denominator)));
 }
 
 QString moltorinoAuthRequiredMessage(const QString &action)
