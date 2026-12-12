@@ -800,6 +800,8 @@ std::pair<bool, HighlightResult> HighlightController::check(
             self = BilibiliChannel::loggedInUid() != 0 &&
                    senderID == QString::number(BilibiliChannel::loggedInUid());
             break;
+        case MessagePlatform::X:
+            break;
     }
 
     const auto normalizedChannelName =

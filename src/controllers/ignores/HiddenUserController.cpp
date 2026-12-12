@@ -86,6 +86,7 @@ HiddenUserPlatform hiddenUserPlatform(MessagePlatform platform)
             return HiddenUserPlatform::TikTok;
         case MessagePlatform::AnyOrTwitch:
         case MessagePlatform::Bilibili:
+        case MessagePlatform::X:
             return HiddenUserPlatform::Twitch;
     }
     return HiddenUserPlatform::Twitch;

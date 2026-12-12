@@ -107,6 +107,8 @@ private:
         QLabel *tiktokError;
         QLineEdit *bilibiliSource;
         QLabel *bilibiliError;
+        QLineEdit *xSource;
+        QLabel *xError;
 
         QListWidget *multiView;
         QComboBox *multiIndicatorMode;
@@ -117,6 +119,7 @@ private:
         QWidget *youtubePage;
         QWidget *tiktokPage;
         QWidget *bilibiliPage;
+        QWidget *xPage;
         QWidget *multiPage;
     } ui_{};
 

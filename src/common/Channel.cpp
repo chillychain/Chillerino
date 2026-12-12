@@ -817,6 +817,10 @@ Channel::Channel(const QString &name, Type type, size_t messagesLimit)
     {
         this->platform_ = "bilibili";
     }
+    else if (this->type_ == Type::X)
+    {
+        this->platform_ = "x";
+    }
 
     if (this->isKickChannel())
     {
@@ -833,6 +837,10 @@ Channel::Channel(const QString &name, Type type, size_t messagesLimit)
     else if (this->type_ == Type::Bilibili)
     {
         this->messagePlatform_ = MessagePlatform::Bilibili;
+    }
+    else if (this->type_ == Type::X)
+    {
+        this->messagePlatform_ = MessagePlatform::X;
     }
     else
     {

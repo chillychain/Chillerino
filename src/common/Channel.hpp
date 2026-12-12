@@ -71,6 +71,8 @@ public:
         Firehose,
         /// Chillerino: activity feed or mod actions shown in a split
         ChannelEvents,
+        /// Chillerino: an X (Twitter) live broadcast's chat
+        X,
     };
 
     explicit Channel(const QString &name, Type type);
@@ -265,6 +267,8 @@ constexpr magic_enum::customize::customize_t
             return "tiktok";
         case Type::Bilibili:
             return "bilibili";
+        case Type::X:
+            return "x";
         case Type::Firehose:
             return "firehose";
         case Type::ChannelEvents:

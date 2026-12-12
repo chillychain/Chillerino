@@ -960,6 +960,8 @@ bool isAutoTranslatableMessage(const MessagePtr &message)
                 return false;
             }
             break;
+        case MessagePlatform::X:
+            break;
     }
 
     if (!currentUser.isEmpty() &&
@@ -8876,6 +8878,11 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
             {
                 searchName = searchName.sliced(sizeof(":bilibili:") - 1);
                 searchPlatform = MessagePlatform::Bilibili;
+            }
+            else if (link.value.startsWith(u":x:"))
+            {
+                searchName = searchName.sliced(sizeof(":x:") - 1);
+                searchPlatform = MessagePlatform::X;
             }
 
             const auto caseSensitivity =

@@ -1337,7 +1337,8 @@ void WindowManager::encodeChannel(IndirectChannel channel, QJsonObject &obj)
         break;
         case Channel::Type::YouTube:
         case Channel::Type::TikTok:
-        case Channel::Type::Bilibili: {
+        case Channel::Type::Bilibili:
+        case Channel::Type::X: {
             obj.insert("name", channel.get()->getName());
         }
         break;

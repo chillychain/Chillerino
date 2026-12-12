@@ -13,6 +13,7 @@
 #include "providers/tiktok/TikTokTypes.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "providers/x/XChannel.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
@@ -481,6 +482,32 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.notebook->addPage(ui.bilibiliPage, "Bilibili");
     }
 
+    // X
+    {
+        ui.xPage = new QWidget;
+        auto *xLayout = new QVBoxLayout(ui.xPage);
+        auto *description = new QLabel(
+            "Read the chat of an X (Twitter) live broadcast. Paste the "
+            "broadcast's link, the one with /i/broadcasts/ in it. Chat is "
+            "read only, and works the way X's web page does, so X may change "
+            "or block it at any time.");
+        description->setWordWrap(true);
+        xLayout->addWidget(description);
+        auto *label = new QLabel("Broadcast:");
+        ui.xSource = new QLineEdit;
+        ui.xSource->setObjectName("xSource");
+        ui.xSource->setPlaceholderText("x.com/i/broadcasts/... link");
+        label->setBuddy(ui.xSource);
+        xLayout->addWidget(label);
+        xLayout->addWidget(ui.xSource);
+        ui.xError = new QLabel;
+        ui.xError->setWordWrap(true);
+        ui.xError->hide();
+        xLayout->addWidget(ui.xError);
+        xLayout->addStretch(1);
+        ui.notebook->addPage(ui.xPage, "X");
+    }
+
     // Multi
     {
         ui.multiPage = new QWidget;
@@ -640,6 +667,17 @@ void SelectChannelDialog::ok()
         this->ui_.bilibiliSource->setFocus();
         return;
     }
+    if (this->ui_.notebook->isSelected(this->ui_.xPage) &&
+        XChannel::normalizeBroadcast(this->ui_.xSource->text()).isEmpty())
+    {
+        this->ui_.xError->setText(
+            "Paste an X broadcast link, like "
+            "https://x.com/i/broadcasts/1ABCdefGHIjkl. Profile and post links "
+            "don't work yet: open the post and copy the broadcast's link.");
+        this->ui_.xError->show();
+        this->ui_.xSource->setFocus();
+        return;
+    }
     if (this->ui_.notebook->isSelected(this->ui_.activityPage) &&
         !this->ui_.activityPage->validate())
     {
@@ -756,6 +794,15 @@ void SelectChannelDialog::setSelectedChannel(
             this->ui_.notebook->select(this->ui_.bilibiliPage);
         }
         break;
+        case Channel::Type::X: {
+            this->ui_.channelAnonymous->setChecked(false);
+            this->ui_.xSource->setText(
+                QStringLiteral("https://x.com/i/broadcasts/") +
+                channel->getName());
+            this->ui_.xSource->selectAll();
+            this->ui_.notebook->select(this->ui_.xPage);
+        }
+        break;
         case Channel::Type::Multi: {
             this->ui_.channelAnonymous->setChecked(false);
             const auto *mc = dynamic_cast<const MultiChannel *>(channel.get());
@@ -828,6 +875,11 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
     if (this->ui_.notebook->isSelected(this->ui_.bilibiliPage))
     {
         return BilibiliChannel::getOrCreate(this->ui_.bilibiliSource->text());
+    }
+
+    if (this->ui_.notebook->isSelected(this->ui_.xPage))
+    {
+        return XChannel::getOrCreate(this->ui_.xSource->text());
     }
 
     if (this->ui_.notebook->isSelected(this->ui_.multiPage))
@@ -1068,6 +1120,7 @@ void SelectChannelDialog::scaleChangedEvent(float newScale)
     ui.youtubeSource->setFont(uiFont);
     ui.tiktokSource->setFont(uiFont);
     ui.bilibiliSource->setFont(uiFont);
+    ui.xSource->setFont(uiFont);
     ui.multiView->setMinimumHeight(qRound(120 * newScale));
 }
 

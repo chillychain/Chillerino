@@ -442,6 +442,8 @@ Split::Split(QWidget *parent)
                         message->userID ==
                             QString::number(BilibiliChannel::loggedInUid());
                     break;
+                case MessagePlatform::X:
+                    break;
             }
 
             if (isSelf)

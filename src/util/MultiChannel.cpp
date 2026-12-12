@@ -416,6 +416,8 @@ bool platformMatches(MessagePlatform lhs, MultiChannel::Platform rhs) noexcept
             return rhs == MultiChannel::Platform::TikTok;
         case MessagePlatform::Bilibili:
             return rhs == MultiChannel::Platform::Bilibili;
+        case MessagePlatform::X:
+            return false;
     }
     return false;
 }
