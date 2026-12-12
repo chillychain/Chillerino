@@ -2704,12 +2704,24 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                          });
 
         QObject::connect(mod.getElement(), &Button::leftClicked, [this] {
+            if (auto *youtube = dynamic_cast<YouTubeChannel *>(
+                    this->underlyingChannel_.get()))
+            {
+                youtube->setModerator(this->userId_, true);
+                return;
+            }
             QString value = "/mod " + this->userName_;
             value = getApp()->getCommands()->execCommand(
                 value, this->underlyingChannel_, false);
             this->underlyingChannel_->sendMessage(value);
         });
         QObject::connect(unmod.getElement(), &Button::leftClicked, [this] {
+            if (auto *youtube = dynamic_cast<YouTubeChannel *>(
+                    this->underlyingChannel_.get()))
+            {
+                youtube->setModerator(this->userId_, false);
+                return;
+            }
             QString value = "/unmod " + this->userName_;
             value = getApp()->getCommands()->execCommand(
                 value, this->underlyingChannel_, false);
@@ -2783,8 +2795,22 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                                          this->userName_,
                                          Qt::CaseInsensitive) != 0);
                 }
-                mod->setVisible(visibilityModButtons);
-                unmod->setVisible(visibilityModButtons);
+                // Chillerino: YouTube channel owners can add and remove
+                // moderators (YouTube has no VIPs)
+                bool youtubeModButtons = false;
+                if (auto *youtube = dynamic_cast<YouTubeChannel *>(
+                        this->underlyingChannel_.get());
+                    youtube != nullptr && this->isYouTube_)
+                {
+                    const auto self =
+                        getApp()->getAccounts()->youtube.current();
+                    youtubeModButtons = youtube->isBroadcaster() &&
+                                        !this->userId_.isEmpty() &&
+                                        this->userId_ != self->channelID() &&
+                                        !this->isBroadcaster_;
+                }
+                mod->setVisible(visibilityModButtons || youtubeModButtons);
+                unmod->setVisible(visibilityModButtons || youtubeModButtons);
                 vip->setVisible(visibilityModButtons);
                 unvip->setVisible(visibilityModButtons);
                 this->updateUserRolesContext();

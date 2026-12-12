@@ -6,6 +6,8 @@
 #include "util/BoostJsonWrap.hpp"
 
 #include <boost/json/parse.hpp>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QUrlQuery>
 
 namespace {
@@ -338,6 +340,69 @@ KickChannelInfo::KickChannelInfo(BoostJsonObject obj)
 {
 }
 
+KickCategoryResult::KickCategoryResult(BoostJsonObject obj)
+    : id(obj["id"].toUint64())
+    , name(obj["name"].toQString())
+{
+}
+
+KickReward::KickReward(BoostJsonObject obj)
+    : id(obj["id"].toQString())
+    , title(obj["title"].toQString())
+    , cost(obj["cost"].toUint64())
+    , userInputRequired(obj["is_user_input_required"].toBool())
+{
+}
+
+KickRedemption::KickRedemption(BoostJsonObject obj)
+    : id(obj["id"].toQString())
+    , rewardID(obj["reward_id"].toQString())
+    , userInput(obj["user_input"].toQString())
+    , redeemedAt(QDateTime::fromString(obj["redeemed_at"].toQString(),
+                                       Qt::ISODateWithMs))
+{
+    auto reward = obj["reward"].toObject();
+    if (this->rewardID.isEmpty())
+    {
+        this->rewardID = reward["id"].toQString();
+    }
+    this->rewardTitle = reward["title"].toQString();
+
+    // The redeemer may be named "redeemer" or "user"
+    auto user = obj["redeemer"].toObject();
+    if (user["user_id"].toUint64() == 0 && user["id"].toUint64() == 0)
+    {
+        user = obj["user"].toObject();
+    }
+    this->userID = user["user_id"].toUint64();
+    if (this->userID == 0)
+    {
+        this->userID = user["id"].toUint64();
+    }
+    this->userName = user["username"].toQString();
+    if (this->userName.isEmpty())
+    {
+        this->userName = user["slug"].toQString();
+    }
+
+    for (auto value : obj["redemptions"].toArray())
+    {
+        if (value.isObject())
+        {
+            KickRedemption inner(value.toObject());
+            if (inner.rewardID.isEmpty())
+            {
+                inner.rewardID = this->rewardID;
+            }
+            if (inner.rewardTitle.isEmpty())
+            {
+                inner.rewardTitle = this->rewardTitle;
+            }
+            this->grouped.push_back(std::move(inner));
+        }
+    }
+}
+
 KickPrivateEmoteInfo::KickPrivateEmoteInfo(BoostJsonObject obj)
     : emoteID(obj["id"].toUint64())
     , name(obj["name"].toQString())
@@ -504,6 +569,57 @@ void KickApi::deleteChatMessage(const QString &messageID, Callback<void> cb)
 void KickApi::setAuth(const QString &authToken)
 {
     this->authToken = authToken.toUtf8();
+}
+
+void KickApi::updateChannel(std::optional<uint64_t> categoryID,
+                            std::optional<QString> title, Callback<void> cb)
+{
+    QJsonObject json;
+    if (categoryID)
+    {
+        json.insert("category_id"_L1, static_cast<qint64>(*categoryID));
+    }
+    if (title)
+    {
+        json.insert("stream_title"_L1, *title);
+    }
+    this->doRequest(
+        NetworkRequest(makePublicV1Url(u"channels"), NetworkRequestType::Patch)
+            .json(json),
+        std::move(cb));
+}
+
+void KickApi::searchCategories(const QString &name,
+                               Callback<std::vector<KickCategoryResult>> cb)
+{
+    QUrlQuery query;
+    query.addQueryItem(u"q"_s, name);
+    this->getJson(u"categories?"_s + query.toString(QUrl::FullyEncoded),
+                  std::move(cb));
+}
+
+void KickApi::getRewards(Callback<std::vector<KickReward>> cb)
+{
+    this->getJson(u"channels/rewards"_s, std::move(cb));
+}
+
+void KickApi::getPendingRedemptions(Callback<std::vector<KickRedemption>> cb)
+{
+    this->getJson(u"channels/rewards/redemptions?status=pending"_s,
+                  std::move(cb));
+}
+
+void KickApi::manageRedemptions(bool accept, const QStringList &ids,
+                                Callback<void> cb)
+{
+    QJsonArray list;
+    for (const auto &id : ids)
+    {
+        list.append(id);
+    }
+    this->postJson(accept ? u"channels/rewards/redemptions/accept"_s
+                          : u"channels/rewards/redemptions/reject"_s,
+                   QJsonObject{{"ids"_L1, list}}, std::move(cb));
 }
 
 template <typename T>

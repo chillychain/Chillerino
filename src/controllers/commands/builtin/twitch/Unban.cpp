@@ -8,6 +8,7 @@
 #include "common/Channel.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/commands/builtin/bilibili/ModerationActions.hpp"
 #include "controllers/commands/builtin/kick/ModerationActions.hpp"
 #include "controllers/commands/builtin/youtube/ModerationActions.hpp"
 #include "controllers/commands/CommandContext.hpp"
@@ -91,6 +92,10 @@ namespace chatterino::commands {
 
 QString unbanUser(const CommandContext &ctx)
 {
+    if (doBilibiliUnban(ctx))
+    {
+        return "";
+    }
     if (ctx.youtubeChannel)
     {
         return doYouTubeUnban(ctx);

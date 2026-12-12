@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/commands/builtin/bilibili/ModerationActions.hpp"
 #include "controllers/commands/builtin/kick/ModerationActions.hpp"
 #include "controllers/commands/builtin/youtube/ModerationActions.hpp"
 #include "controllers/commands/CommandContext.hpp"
@@ -121,6 +122,10 @@ namespace chatterino::commands {
 
 QString sendBan(const CommandContext &ctx)
 {
+    if (doBilibiliBan(ctx))
+    {
+        return "";
+    }
     if (ctx.youtubeChannel)
     {
         return doYouTubeBan(ctx);
@@ -280,6 +285,10 @@ QString sendBanById(const CommandContext &ctx)
 
 QString sendTimeout(const CommandContext &ctx)
 {
+    if (doBilibiliTimeout(ctx))
+    {
+        return "";
+    }
     if (ctx.youtubeChannel)
     {
         return doYouTubeTimeout(ctx);

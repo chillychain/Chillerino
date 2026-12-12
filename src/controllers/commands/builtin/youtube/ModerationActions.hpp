@@ -18,4 +18,8 @@ QString doYouTubeUnban(const CommandContext &ctx);
 
 QString doYouTubeDelete(const CommandContext &ctx);
 
+/// Chillerino: /mod and /unmod, /poll and /endpoll on YouTube
+QString doYouTubeMod(const CommandContext &ctx, bool moderator);
+QString doYouTubePoll(const CommandContext &ctx);
+QString doYouTubeEndPoll(const CommandContext &ctx);
 }

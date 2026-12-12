@@ -47,6 +47,7 @@ private:
     QDockWidget *addPanel(const QString &id, const QString &title,
                           QWidget *content, bool floatable = true);
     void buildPanels();
+    void buildOtherPlatformPanels();
     void applyDefaultLayout();
     bool restoreLayout();
     void saveLayout();

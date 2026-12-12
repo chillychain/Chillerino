@@ -17,6 +17,8 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <utility>
 
 namespace {
@@ -1184,6 +1186,211 @@ void YouTubeApi::unbanUser(const QString &banID, const QString &accessToken,
                            AuthenticatedCallback<void> callback)
 {
     deleteLiveChatBan(banID, accessToken, std::move(callback), true);
+}
+
+void YouTubeApi::startPoll(const QString &liveChatID, const QString &question,
+                           const QStringList &options,
+                           const QString &accessToken,
+                           AuthenticatedCallback<QString> callback)
+{
+    QJsonArray optionList;
+    for (const auto &option : options)
+    {
+        optionList.append(QJsonObject{{"optionText", option}});
+    }
+    const QJsonObject body{{"snippet", QJsonObject{
+                                           {"liveChatId", liveChatID},
+                                           {"type", "pollEvent"},
+                                           {"pollDetails",
+                                            QJsonObject{
+                                                {"metadata",
+                                                 QJsonObject{
+                                                     {"questionText", question},
+                                                     {"options", optionList},
+                                                 }},
+                                            }},
+                                       }}};
+    QUrlQuery query{{u"part"_s, u"snippet"_s}};
+    jsonRequest(apiUrl(u"liveChat/messages"_s, query), NetworkRequestType::Post,
+                accessToken, &body, false,
+                [callback = std::move(callback)](
+                    Expected<QJsonObject, YouTubeApiError> result) mutable {
+                    if (!result)
+                    {
+                        callback(makeUnexpected(result.error()));
+                        return;
+                    }
+                    callback(result->value("id").toString());
+                });
+}
+
+void YouTubeApi::findActivePoll(const QString &liveChatID,
+                                const QString &accessToken,
+                                AuthenticatedCallback<QString> callback)
+{
+    QUrlQuery query{
+        {u"liveChatId"_s, liveChatID},
+        {u"part"_s, u"id,snippet"_s},
+        {u"maxResults"_s, u"2000"_s},
+    };
+    jsonRequest(
+        apiUrl(u"liveChat/messages"_s, query), NetworkRequestType::Get,
+        accessToken, nullptr, false,
+        [callback = std::move(callback)](
+            Expected<QJsonObject, YouTubeApiError> result) mutable {
+            if (!result)
+            {
+                callback(makeUnexpected(result.error()));
+                return;
+            }
+            // The newest active poll wins
+            QString found;
+            for (const auto &item : result->value(u"items"_s).toArray())
+            {
+                const auto object = item.toObject();
+                const auto snippet = object.value(u"snippet"_s).toObject();
+                if (snippet.value(u"type"_s).toString() != u"pollEvent")
+                {
+                    continue;
+                }
+                const auto status = snippet.value(u"pollDetails"_s)
+                                        .toObject()
+                                        .value(u"status"_s)
+                                        .toString();
+                if (status.compare(u"active"_s, Qt::CaseInsensitive) == 0)
+                {
+                    found = object.value(u"id"_s).toString();
+                }
+            }
+            callback(found);
+        });
+}
+
+void YouTubeApi::endPoll(const QString &pollMessageID,
+                         const QString &accessToken,
+                         AuthenticatedCallback<void> callback)
+{
+    QUrlQuery query{
+        {u"id"_s, pollMessageID},
+        {u"status"_s, u"closed"_s},
+        {u"part"_s, u"snippet"_s},
+    };
+    const QJsonObject body;
+    jsonRequest(apiUrl(u"liveChat/messages/transition"_s, query),
+                NetworkRequestType::Post, accessToken, &body, false,
+                [callback = std::move(callback)](
+                    Expected<QJsonObject, YouTubeApiError> result) mutable {
+                    if (result)
+                    {
+                        callback({});
+                    }
+                    else
+                    {
+                        callback(makeUnexpected(result.error()));
+                    }
+                });
+}
+
+void YouTubeApi::addModerator(const QString &liveChatID,
+                              const QString &channelID,
+                              const QString &accessToken,
+                              AuthenticatedCallback<QString> callback)
+{
+    const QJsonObject body{
+        {"snippet",
+         QJsonObject{
+             {"liveChatId", liveChatID},
+             {"moderatorDetails", QJsonObject{{"channelId", channelID}}},
+         }}};
+    QUrlQuery query{{u"part"_s, u"snippet"_s}};
+    jsonRequest(apiUrl(u"liveChat/moderators"_s, query),
+                NetworkRequestType::Post, accessToken, &body, false,
+                [callback = std::move(callback)](
+                    Expected<QJsonObject, YouTubeApiError> result) mutable {
+                    if (!result)
+                    {
+                        callback(makeUnexpected(result.error()));
+                        return;
+                    }
+                    callback(result->value("id").toString());
+                });
+}
+
+void YouTubeApi::removeModerator(const QString &liveChatID,
+                                 const QString &channelID,
+                                 const QString &accessToken,
+                                 AuthenticatedCallback<void> callback)
+{
+    // Up to a few pages, for channels with many moderators
+    auto lookUp = std::make_shared<std::function<void(QString, int)>>();
+    *lookUp = [lookUp, liveChatID, channelID, accessToken,
+               callback = std::move(callback)](const QString &pageToken,
+                                               int page) mutable {
+        QUrlQuery pageQuery{
+            {u"liveChatId"_s, liveChatID},
+            {u"part"_s, u"id,snippet"_s},
+            {u"maxResults"_s, u"50"_s},
+        };
+        if (!pageToken.isEmpty())
+        {
+            pageQuery.addQueryItem(u"pageToken"_s, pageToken);
+        }
+        jsonRequest(
+            apiUrl(u"liveChat/moderators"_s, pageQuery),
+            NetworkRequestType::Get, accessToken, nullptr, false,
+            [lookUp, channelID, accessToken, callback,
+             page](Expected<QJsonObject, YouTubeApiError> result) mutable {
+                if (!result)
+                {
+                    callback(makeUnexpected(result.error()));
+                    *lookUp = {};
+                    return;
+                }
+                for (const auto &item : result->value(u"items"_s).toArray())
+                {
+                    const auto object = item.toObject();
+                    const auto details = object.value(u"snippet"_s)
+                                             .toObject()
+                                             .value(u"moderatorDetails"_s)
+                                             .toObject();
+                    if (details.value(u"channelId"_s).toString() != channelID)
+                    {
+                        continue;
+                    }
+                    QUrlQuery deleteQuery{
+                        {u"id"_s, object.value(u"id"_s).toString()}};
+                    jsonRequest(
+                        apiUrl(u"liveChat/moderators"_s, deleteQuery),
+                        NetworkRequestType::Delete, accessToken, nullptr, false,
+                        [callback](Expected<QJsonObject, YouTubeApiError>
+                                       deleted) mutable {
+                            if (deleted)
+                            {
+                                callback({});
+                            }
+                            else
+                            {
+                                callback(makeUnexpected(deleted.error()));
+                            }
+                        });
+                    *lookUp = {};
+                    return;
+                }
+                const auto next = result->value(u"nextPageToken"_s).toString();
+                if (!next.isEmpty() && page < 10)
+                {
+                    auto again = *lookUp;
+                    again(next, page + 1);
+                    return;
+                }
+                callback(makeUnexpected(YouTubeApiError{
+                    .message = u"That user isn't a moderator here."_s,
+                }));
+                *lookUp = {};
+            });
+    };
+    auto start = *lookUp;
+    start({}, 0);
 }
 
 bool youtube::detail::shouldRetryLiveChatBanDelete(

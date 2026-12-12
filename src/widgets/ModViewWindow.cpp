@@ -5,19 +5,23 @@
 #include "common/enums/MessageContext.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "messages/Message.hpp"
+#include "providers/kick/KickChannel.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "providers/youtube/YouTubeChannel.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "util/CombinePath.hpp"
 #include "util/Helpers.hpp"
 #include "widgets/dialogs/ChannelEventsPopup.hpp"
+#include "widgets/dialogs/KickRewardQueuePanel.hpp"
 #include "widgets/dialogs/PollDialog.hpp"
 #include "widgets/dialogs/PredictionDialog.hpp"
 #include "widgets/dialogs/RewardRequestQueueDialog.hpp"
 #include "widgets/dialogs/UnbanRequestsDialog.hpp"
 #include "widgets/dialogs/UserInfoPopup.hpp"
+#include "widgets/dialogs/YouTubePollDialog.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/StreamPlayer.hpp"
@@ -130,6 +134,8 @@ QString platformName(Channel::Type type)
             return u"youtube"_s;
         case Channel::Type::TikTok:
             return u"tiktok"_s;
+        case Channel::Type::Bilibili:
+            return u"bilibili"_s;
         default:
             return u"other"_s;
     }
@@ -441,6 +447,7 @@ void ModViewWindow::buildPanels()
 
     if (!twitch)
     {
+        this->buildOtherPlatformPanels();
         return;
     }
 
@@ -503,6 +510,23 @@ void ModViewWindow::buildPanels()
                    embedPopup(new PollDialog(twitch.get(), nullptr)));
     this->addPanel(u"prediction"_s, u"Prediction"_s,
                    embedPopup(new PredictionDialog(twitch.get(), nullptr)));
+}
+
+void ModViewWindow::buildOtherPlatformPanels()
+{
+    // Chillerino: what YouTube lets apps do
+    if (std::dynamic_pointer_cast<YouTubeChannel>(this->channel_))
+    {
+        this->addPanel(u"poll"_s, u"Poll"_s,
+                       new YouTubePollPanel(this->channel_, this));
+    }
+    // Kick only shows reward requests to the streamer
+    if (auto kick = std::dynamic_pointer_cast<KickChannel>(this->channel_);
+        kick && kick->isBroadcaster())
+    {
+        this->addPanel(u"rewardRequests"_s, u"Reward Requests"_s,
+                       new KickRewardQueuePanel(this->channel_, this));
+    }
 }
 
 void ModViewWindow::applyDefaultLayout()

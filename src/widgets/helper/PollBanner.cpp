@@ -1,11 +1,13 @@
 #include "widgets/helper/PollBanner.hpp"
 
 #include "Application.hpp"
+#include "providers/youtube/YouTubeChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/ThemeCustomization.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/PollDialog.hpp"
+#include "widgets/dialogs/YouTubePollDialog.hpp"
 #include "widgets/splits/Split.hpp"
 
 #include <QDateTime>
@@ -870,6 +872,12 @@ void PollBanner::updateLabelStyles()
 
 void PollBanner::openPollDialog()
 {
+    if (auto *youtube = dynamic_cast<YouTubeChannel *>(this->bannerChannel_);
+        youtube != nullptr && youtube->isBroadcaster())
+    {
+        YouTubePollDialog::showDialog(youtube, this->split_);
+        return;
+    }
     auto *twitch = dynamic_cast<TwitchChannel *>(this->bannerChannel_);
     if (twitch == nullptr)
     {

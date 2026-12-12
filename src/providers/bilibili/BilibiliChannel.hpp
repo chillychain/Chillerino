@@ -5,12 +5,13 @@
 #include "messages/Emote.hpp"
 #include "messages/MessageElement.hpp"
 
+#include <QColor>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
-#include <QColor>
-#include <QDateTime>
 #include <QTimer>
+#include <QUrlQuery>
 
 #include <functional>
 #include <memory>
@@ -93,6 +94,16 @@ public:
     /// Refreshes the title, viewers and thumbnail (at most every 30 seconds)
     void refreshStreamInfo();
 
+    /// Chillerino: whether the logged-in user is this room's streamer or one
+    /// of its moderators (房管), so they can mute chatters
+    bool canModerate() const;
+    /// The user ID of a chatter seen in chat, by name or "id:<uid>". 0 if
+    /// unknown
+    qint64 findUser(const QString &nameOrID) const;
+    /// Mutes a chatter. hours: -1 for good, 0 for the rest of this stream
+    void muteUser(qint64 uid, int hours);
+    void unmuteUser(qint64 uid);
+
 private:
     void start();
     void requestDanmuInfo(quint64 generation, bool withLogin);
@@ -102,11 +113,16 @@ private:
     void handlePackets(const QByteArray &data, int depth);
     void handleCommand(const QJsonObject &command);
     void addDanmaku(const QJsonObject &command);
-    void addUserMessage(qint64 uid, const QString &name, const QString &label,
-                        const QString &text,
-                        const QHash<QString, EmotePtr> &emotes,
-                        const std::shared_ptr<QColor> &highlight, bool event);
+    MessagePtr addUserMessage(qint64 uid, const QString &name,
+                              const QString &label, const QString &text,
+                              const QHash<QString, EmotePtr> &emotes,
+                              const std::shared_ptr<QColor> &highlight,
+                              bool event);
     void notice(const QString &text);
+    void addFeedEvent(qint64 uid, const QString &name, const QString &text,
+                      int type);
+    void postModeration(const QString &url, QUrlQuery form,
+                        std::function<void(const QJsonObject &)> done);
     void loadEmoteList();
     void rememberEmote(const QString &code, const EmotePtr &emote);
 
@@ -118,6 +134,7 @@ private:
     qint64 roomID_ = 0;
     qint64 anchorUid_ = 0;
     bool live_ = false;
+    bool selfIsMod_ = false;
     bool connected_ = false;
     bool everConnected_ = false;
     quint64 generation_ = 0;

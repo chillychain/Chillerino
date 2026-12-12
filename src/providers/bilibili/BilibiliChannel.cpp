@@ -1,9 +1,9 @@
 #include "providers/bilibili/BilibiliChannel.hpp"
 
 #include "Application.hpp"
-#include "common/SecureCredentials.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
+#include "common/SecureCredentials.hpp"
 #include "controllers/highlights/HighlightController.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
 #include "messages/Emote.hpp"
@@ -11,6 +11,7 @@
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
+#include "providers/twitch/ActivityFeed.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
@@ -25,8 +26,8 @@
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QRegularExpression>
-#include <QUrlQuery>
 #include <QtEndian>
+#include <QUrlQuery>
 
 #ifdef CHILLERINO_WITH_BROTLI
 #    include <brotli/decode.h>
@@ -726,6 +727,197 @@ std::optional<BilibiliChannel::UserInfo> BilibiliChannel::userInfo(
     return std::nullopt;
 }
 
+bool BilibiliChannel::canModerate() const
+{
+    const auto self = BilibiliChannel::loggedInUid();
+    return BilibiliChannel::isLoggedIn() && self != 0 &&
+           (self == this->anchorUid_ || this->selfIsMod_);
+}
+
+qint64 BilibiliChannel::findUser(const QString &nameOrID) const
+{
+    auto spec = nameOrID.trimmed();
+    if (spec.startsWith(u'@'))
+    {
+        spec.remove(0, 1);
+    }
+    if (spec.startsWith(u"id:"_s, Qt::CaseInsensitive))
+    {
+        return spec.mid(3).toLongLong();
+    }
+    for (const auto &user : this->users_)
+    {
+        if (user.uid != 0 && user.name.compare(spec, Qt::CaseInsensitive) == 0)
+        {
+            return user.uid;
+        }
+    }
+    // A bare number is taken as an ID
+    bool ok = false;
+    const auto uid = spec.toLongLong(&ok);
+    return ok ? uid : 0;
+}
+
+void BilibiliChannel::addFeedEvent(qint64 uid, const QString &name,
+                                   const QString &text, int type)
+{
+    const auto shown = name.isEmpty() ? u"Bilibili user"_s : name;
+    MessageBuilder builder(systemMessage, shown + u' ' + text + u'.');
+    builder->platform = MessagePlatform::Bilibili;
+    builder->channelName = this->getName();
+    builder->loginName = shown;
+    builder->displayName = shown;
+    if (uid != 0)
+    {
+        builder->userID = QString::number(uid);
+    }
+    activityfeed::addPlatformEvent(*this, builder.release(),
+                                   type == 0 ? activityfeed::EventType::Follow
+                                             : activityfeed::EventType::Share);
+}
+
+void BilibiliChannel::postModeration(
+    const QString &url, QUrlQuery form,
+    std::function<void(const QJsonObject &)> done)
+{
+    form.addQueryItem(u"csrf"_s, login().csrf);
+    form.addQueryItem(u"csrf_token"_s, login().csrf);
+    form.addQueryItem(u"visit_id"_s, QString{});
+    auto body = form.query(QUrl::FullyEncoded).toUtf8();
+    body.replace("+", "%2B");
+    auto weak = this->weakSelf();
+    bilibiliRequest(QUrl(url), NetworkRequestType::Post)
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .payload(body)
+        .onSuccess([weak, done](const NetworkResult &result) {
+            auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+            const auto json = result.parseJson();
+            const auto code = json["code"_L1].toInt();
+            if (code != 0)
+            {
+                auto reason = json["message"_L1].toString();
+                if (reason.isEmpty())
+                {
+                    reason = json["msg"_L1].toString();
+                }
+                if (code == -101)
+                {
+                    reason = u"your login expired. Paste a new cookie under "
+                             "Settings > Chillerino > Bilibili"_s;
+                }
+                self->addSystemMessage(
+                    u"Bilibili refused that: %1 (%2)"_s
+                        .arg(reason.isEmpty() ? u"unknown error"_s : reason)
+                        .arg(code));
+                return;
+            }
+            done(json["data"_L1].toObject());
+        })
+        .onError([weak](const NetworkResult &result) {
+            if (auto self = weak.lock())
+            {
+                self->addSystemMessage(
+                    u"Couldn't reach Bilibili: %1"_s.arg(result.formatError()));
+            }
+        })
+        .execute();
+}
+
+void BilibiliChannel::muteUser(qint64 uid, int hours)
+{
+    if (!this->canModerate())
+    {
+        this->addSystemMessage(
+            u"Only this room's streamer and moderators can mute chatters, "
+            "and you need to be logged in (Settings > Chillerino > Bilibili)."_s);
+        return;
+    }
+    if (uid == 0 || this->roomID_ == 0)
+    {
+        this->addSystemMessage(u"That chatter isn't known in this room yet."_s);
+        return;
+    }
+    QUrlQuery form;
+    form.addQueryItem(u"room_id"_s, QString::number(this->roomID_));
+    form.addQueryItem(u"tuid"_s, QString::number(uid));
+    form.addQueryItem(u"mobile_app"_s, u"web"_s);
+    form.addQueryItem(u"hour"_s, QString::number(hours));
+    this->postModeration(
+        u"https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/"
+        "AddSilentUser"_s,
+        form, [](const QJsonObject &) {
+            // The chat server sends ROOM_BLOCK_MSG, which shows it
+        });
+}
+
+void BilibiliChannel::unmuteUser(qint64 uid)
+{
+    if (!this->canModerate())
+    {
+        this->addSystemMessage(
+            u"Only this room's streamer and moderators can unmute chatters."_s);
+        return;
+    }
+    // Unmuting takes the mute's record ID, found in the room's mute list
+    QUrlQuery form;
+    form.addQueryItem(u"room_id"_s, QString::number(this->roomID_));
+    form.addQueryItem(u"ps"_s, u"1"_s);
+    auto weak = this->weakSelf();
+    const auto roomID = this->roomID_;
+    this->postModeration(
+        u"https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/"
+        "GetSilentUserList"_s,
+        form, [weak, uid, roomID](const QJsonObject &data) {
+            auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+            QString recordID;
+            QString name;
+            for (const auto &value : data["data"_L1].toArray())
+            {
+                const auto entry = value.toObject();
+                if (entry["tuid"_L1].toVariant().toLongLong() == uid)
+                {
+                    recordID = entry["id"_L1].toVariant().toString();
+                    name = entry["tname"_L1].toString();
+                    break;
+                }
+            }
+            if (recordID.isEmpty())
+            {
+                self->addSystemMessage(
+                    u"That chatter isn't on the first page of this room's "
+                    "mute list."_s);
+                return;
+            }
+            QUrlQuery remove;
+            remove.addQueryItem(u"roomid"_s, QString::number(roomID));
+            remove.addQueryItem(u"id"_s, recordID);
+            self->postModeration(
+                u"https://api.live.bilibili.com/banned_service/v1/Silent/"
+                "del_room_block_user"_s,
+                remove, [weak, name](const QJsonObject &) {
+                    if (auto self = weak.lock())
+                    {
+                        MessageBuilder builder(
+                            systemMessage,
+                            u"%1 was unmuted."_s.arg(
+                                name.isEmpty() ? u"The chatter"_s : name));
+                        builder->flags.set(MessageFlag::ModerationAction);
+                        builder->platform = MessagePlatform::Bilibili;
+                        self->addMessage(builder.release(),
+                                         MessageContext::Original);
+                    }
+                });
+        });
+}
+
 const BilibiliChannel::StreamInfo &BilibiliChannel::streamInfo() const
 {
     return this->streamInfo_;
@@ -1336,11 +1528,14 @@ void BilibiliChannel::handleCommand(const QJsonObject &command)
     else if (cmd == u"SUPER_CHAT_MESSAGE")
     {
         const auto user = data["user_info"_L1].toObject();
-        this->addUserMessage(
+        auto message = this->addUserMessage(
             data["uid"_L1].toVariant().toLongLong(),
             user["uname"_L1].toString(),
             u"Super Chat ¥%1"_s.arg(data["price"_L1].toVariant().toString()),
             data["message"_L1].toString(), {}, SUPER_CHAT_COLOR, true);
+        activityfeed::addPlatformEvent(*this, message,
+                                       activityfeed::EventType::Paid,
+                                       data["price"_L1].toVariant().toDouble());
     }
     else if (cmd == u"SEND_GIFT")
     {
@@ -1351,11 +1546,16 @@ void BilibiliChannel::handleCommand(const QJsonObject &command)
         }
         const auto count = data["num"_L1].toInt(1);
         const auto gift = data["giftName"_L1].toString();
-        this->addUserMessage(
-            data["uid"_L1].toVariant().toLongLong(), data["uname"_L1].toString(),
+        auto message = this->addUserMessage(
+            data["uid"_L1].toVariant().toLongLong(),
+            data["uname"_L1].toString(),
             count > 1 ? u"sent %1 × %2"_s.arg(gift).arg(count)
                       : u"sent %1"_s.arg(gift),
             {}, {}, GIFT_COLOR, true);
+        // total_coin is in thousandths of a yuan
+        activityfeed::addPlatformEvent(
+            *this, message, activityfeed::EventType::Paid,
+            data["total_coin"_L1].toVariant().toDouble() / 1000.0);
     }
     else if (cmd == u"GUARD_BUY")
     {
@@ -1365,10 +1565,123 @@ void BilibiliChannel::handleCommand(const QJsonObject &command)
         {
             name = data["gift_name"_L1].toString();
         }
-        this->addUserMessage(data["uid"_L1].toVariant().toLongLong(),
-                             data["username"_L1].toString(),
-                             u"became a %1"_s.arg(name), {}, {}, GIFT_COLOR,
-                             true);
+        auto message = this->addUserMessage(
+            data["uid"_L1].toVariant().toLongLong(),
+            data["username"_L1].toString(), u"became a %1"_s.arg(name), {}, {},
+            GIFT_COLOR, true);
+        activityfeed::addPlatformEvent(*this, message,
+                                       activityfeed::EventType::Sub);
+    }
+    // Chillerino: follows and shares go to the activity feed, like TikTok's
+    else if (cmd == u"INTERACT_WORD")
+    {
+        const auto type = data["msg_type"_L1].toInt();
+        const auto uid = data["uid"_L1].toVariant().toLongLong();
+        const auto name = data["uname"_L1].toString();
+        if (type == 2 || type == 4 || type == 5)
+        {
+            this->addFeedEvent(uid, name, u"followed"_s, 0);
+        }
+        else if (type == 3)
+        {
+            this->addFeedEvent(uid, name, u"shared the stream"_s, 1);
+        }
+    }
+    else if (cmd == u"WATCHED_CHANGE" || cmd == u"ONLINE_RANK_COUNT")
+    {
+        const auto viewers =
+            cmd == u"WATCHED_CHANGE"
+                ? data["num"_L1].toVariant().toLongLong()
+                : data["online_count"_L1].toVariant().toLongLong();
+        // WATCHED_CHANGE counts everyone who watched; prefer who's online
+        if (viewers > 0 &&
+            (cmd == u"ONLINE_RANK_COUNT" || this->streamInfo_.viewers < 0))
+        {
+            if (this->streamInfo_.viewers != viewers)
+            {
+                this->streamInfo_.viewers = viewers;
+                this->streamDataChanged.invoke();
+            }
+        }
+    }
+    else if (cmd == u"ROOM_BLOCK_MSG")
+    {
+        auto uid = command["uid"_L1].toVariant().toLongLong();
+        auto name = command["uname"_L1].toString();
+        if (uid == 0)
+        {
+            uid = data["uid"_L1].toVariant().toLongLong();
+            name = data["uname"_L1].toString();
+        }
+        const auto by = data["operator"_L1].toInt() == 1 ? u"the streamer"_s
+                                                         : u"a moderator"_s;
+        MessageBuilder builder(systemMessage,
+                               u"%1 was muted in this room by %2."_s.arg(
+                                   name.isEmpty() ? u"A chatter"_s : name, by));
+        builder->flags.set(MessageFlag::ModerationAction);
+        builder->platform = MessagePlatform::Bilibili;
+        builder->timeoutUser = name;
+        this->addMessage(builder.release(), MessageContext::Original);
+
+        // Grey out what they said
+        const auto uidText = QString::number(uid);
+        const auto messages = this->getMessageSnapshot();
+        for (size_t i = 0; i < messages.size(); ++i)
+        {
+            const auto &message = messages[i];
+            if (uid != 0 && message->userID == uidText &&
+                !message->flags.has(MessageFlag::Disabled))
+            {
+                message->flags.set(MessageFlag::Disabled);
+                this->replaceMessage(i, message, message);
+            }
+        }
+    }
+    else if (cmd == u"ROOM_SILENT_ON")
+    {
+        const auto type = data["type"_L1].toString();
+        const auto level = data["level"_L1].toInt();
+        QString who = u"everyone except moderators"_s;
+        if (type == u"level")
+        {
+            who = u"users below level %1"_s.arg(level);
+        }
+        else if (type == u"medal")
+        {
+            who = u"users without a level %1 fan medal"_s.arg(level);
+        }
+        MessageBuilder builder(systemMessage,
+                               u"Silent mode is on: %1 can't chat."_s.arg(who));
+        builder->flags.set(MessageFlag::ModerationAction);
+        builder->platform = MessagePlatform::Bilibili;
+        this->addMessage(builder.release(), MessageContext::Original);
+    }
+    else if (cmd == u"ROOM_SILENT_OFF")
+    {
+        MessageBuilder builder(systemMessage, u"Silent mode is off."_s);
+        builder->flags.set(MessageFlag::ModerationAction);
+        builder->platform = MessagePlatform::Bilibili;
+        this->addMessage(builder.release(), MessageContext::Original);
+    }
+    else if (cmd == u"ROOM_ADMIN_ENTRANCE" || cmd == u"room_admin_entrance" ||
+             cmd == u"ROOM_ADMIN_REVOKE")
+    {
+        const auto uid = command["uid"_L1].toVariant().toLongLong();
+        if (uid != 0 && uid == BilibiliChannel::loggedInUid())
+        {
+            this->selfIsMod_ = cmd != u"ROOM_ADMIN_REVOKE";
+        }
+        auto text = command["msg"_L1].toString();
+        if (text.isEmpty())
+        {
+            text = cmd == u"ROOM_ADMIN_REVOKE"
+                       ? u"A moderator was removed."_s
+                       : u"A new moderator was added."_s;
+        }
+        MessageBuilder builder(systemMessage, text);
+        builder->flags.set(MessageFlag::ModerationAction);
+        builder->platform = MessagePlatform::Bilibili;
+        this->addMessage(builder.release(), MessageContext::Original);
     }
     else if (cmd == u"LIVE")
     {
@@ -1418,6 +1731,10 @@ void BilibiliChannel::addDanmaku(const QJsonObject &command)
     qint64 uid = user.at(0).toVariant().toLongLong();
     QString name = user.at(1).toString();
     const bool isMod = user.at(2).toInt() == 1;
+    if (uid != 0 && uid == BilibiliChannel::loggedInUid())
+    {
+        this->selfIsMod_ = isMod;
+    }
 
     // Newer servers put the full user here
     const auto extraUser = meta.at(15).toObject()["user"_L1].toObject();
@@ -1544,11 +1861,10 @@ void BilibiliChannel::addDanmaku(const QJsonObject &command)
                          false);
 }
 
-void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
-                                     const QString &label, const QString &text,
-                                     const QHash<QString, EmotePtr> &emotes,
-                                     const std::shared_ptr<QColor> &highlight,
-                                     bool event)
+MessagePtr BilibiliChannel::addUserMessage(
+    qint64 uid, const QString &rawName, const QString &label,
+    const QString &text, const QHash<QString, EmotePtr> &emotes,
+    const std::shared_ptr<QColor> &highlight, bool event)
 {
     const auto name = rawName.isEmpty() ? u"Bilibili user"_s : rawName;
     const auto uidText = QString::number(uid);
@@ -1719,6 +2035,7 @@ void BilibiliChannel::addUserMessage(qint64 uid, const QString &rawName,
             message, MessageContext::Repost);
     }
     MessageBuilder::triggerHighlights(this, message, alert);
+    return message;
 }
 
 void BilibiliChannel::sendMessage(const QString &rawMessage)

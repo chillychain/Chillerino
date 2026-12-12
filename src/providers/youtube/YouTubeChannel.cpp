@@ -2099,6 +2099,196 @@ void YouTubeChannel::moderateUser(const QString &channelID,
         });
 }
 
+void YouTubeChannel::runOwnerAction(
+    const QString &what,
+    std::function<void(const QString &accessToken,
+                       std::function<void(const YouTubeApiError &)> fail,
+                       std::function<void()> done)>
+        action,
+    std::function<void()> onDone)
+{
+    if (this->liveChatID_.isEmpty())
+    {
+        this->addSystemMessage(
+            u"This YouTube channel has no live chat right now."_s);
+        return;
+    }
+    this->withAccessToken(
+        [weak = this->weakFromThis(), what, action = std::move(action),
+         onDone = std::move(onDone)](const QString &accessToken,
+                                     UnauthorizedRetry retryUnauthorized) {
+            auto fail = [weak, what,
+                         retryUnauthorized](const YouTubeApiError &error) {
+                if (retryUnauthorized && retryUnauthorized(error))
+                {
+                    return;
+                }
+                if (auto self = weak.lock())
+                {
+                    auto message = error.message;
+                    if (error.httpStatus == 403)
+                    {
+                        message = u"only the channel owner can do that on "
+                                  "YouTube."_s;
+                    }
+                    self->addSystemMessage(u"Couldn't "_s + what + u": "_s +
+                                           message);
+                }
+            };
+            auto done = [weak, onDone] {
+                if (weak.lock() && onDone)
+                {
+                    onDone();
+                }
+            };
+            action(accessToken, fail, done);
+        },
+        [weak = this->weakFromThis(), what](const QString &error) {
+            if (auto self = weak.lock())
+            {
+                self->addSystemMessage(u"Couldn't "_s + what + u": "_s + error);
+            }
+        });
+}
+
+void YouTubeChannel::startPoll(const QString &question,
+                               const QStringList &options)
+{
+    if (question.trimmed().isEmpty() || options.size() < 2 ||
+        options.size() > 4)
+    {
+        this->addSystemMessage(
+            u"A YouTube poll needs a question and 2 to 4 options."_s);
+        return;
+    }
+    const auto liveChatID = this->liveChatID_;
+    auto weak = this->weakFromThis();
+    this->runOwnerAction(
+        u"start the poll"_s,
+        [weak, liveChatID, question, options](const QString &accessToken,
+                                              auto fail, auto done) {
+            YouTubeApi::startPoll(
+                liveChatID, question.left(100), options, accessToken,
+                [weak, fail, done](Expected<QString, YouTubeApiError> result) {
+                    if (!result)
+                    {
+                        fail(result.error());
+                        return;
+                    }
+                    if (auto self = weak.lock())
+                    {
+                        self->ownPollMessageID_ = *result;
+                        self->addSystemMessage(u"Poll started."_s);
+                    }
+                    done();
+                });
+        });
+}
+
+void YouTubeChannel::endPoll()
+{
+    const auto liveChatID = this->liveChatID_;
+    const auto known = this->ownPollMessageID_;
+    auto weak = this->weakFromThis();
+    this->runOwnerAction(u"end the poll"_s, [weak, liveChatID, known](
+                                                const QString &accessToken,
+                                                auto fail, auto done) {
+        auto end = [weak, accessToken, fail, done](const QString &id) {
+            YouTubeApi::endPoll(
+                id, accessToken,
+                [weak, fail, done](Expected<void, YouTubeApiError> result) {
+                    if (!result)
+                    {
+                        fail(result.error());
+                        return;
+                    }
+                    if (auto self = weak.lock())
+                    {
+                        self->ownPollMessageID_.clear();
+                        self->addSystemMessage(u"Poll ended."_s);
+                    }
+                    done();
+                });
+        };
+        // Polls started elsewhere are looked up first
+        YouTubeApi::findActivePoll(
+            liveChatID, accessToken,
+            [weak, known, end,
+             fail](Expected<QString, YouTubeApiError> result) {
+                QString id = result ? *result : QString{};
+                if (id.isEmpty())
+                {
+                    id = known;
+                }
+                if (id.isEmpty())
+                {
+                    if (!result)
+                    {
+                        fail(result.error());
+                    }
+                    else if (auto self = weak.lock())
+                    {
+                        self->addSystemMessage(u"There's no poll running."_s);
+                    }
+                    return;
+                }
+                end(id);
+            });
+    });
+}
+
+void YouTubeChannel::setModerator(const QString &channelID, bool moderator)
+{
+    if (channelID.isEmpty())
+    {
+        return;
+    }
+    const auto liveChatID = this->liveChatID_;
+    const auto name = this->displayNameForUser(channelID);
+    auto weak = this->weakFromThis();
+    this->runOwnerAction(
+        moderator ? u"add the moderator"_s : u"remove the moderator"_s,
+        [weak, liveChatID, channelID, moderator, name](
+            const QString &accessToken, auto fail, auto done) {
+            auto report = [weak, moderator, name, done] {
+                if (auto self = weak.lock())
+                {
+                    const auto who = name.isEmpty() ? u"The user"_s : name;
+                    self->addSystemMessage(
+                        moderator ? who + u" is now a moderator."_s
+                                  : who + u" is no longer a moderator."_s);
+                }
+                done();
+            };
+            if (moderator)
+            {
+                YouTubeApi::addModerator(
+                    liveChatID, channelID, accessToken,
+                    [report, fail](Expected<QString, YouTubeApiError> result) {
+                        if (!result)
+                        {
+                            fail(result.error());
+                            return;
+                        }
+                        report();
+                    });
+            }
+            else
+            {
+                YouTubeApi::removeModerator(
+                    liveChatID, channelID, accessToken,
+                    [report, fail](Expected<void, YouTubeApiError> result) {
+                        if (!result)
+                        {
+                            fail(result.error());
+                            return;
+                        }
+                        report();
+                    });
+            }
+        });
+}
+
 bool YouTubeChannel::canUnbanUser(const QString &channelID) const
 {
     if (channelID.isEmpty())

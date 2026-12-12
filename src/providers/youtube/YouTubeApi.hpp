@@ -151,6 +151,31 @@ public:
                         AuthenticatedCallback<QString> callback);
     static void unbanUser(const QString &banID, const QString &accessToken,
                           AuthenticatedCallback<void> callback);
+
+    /// Chillerino: polls, for the channel owner. Gives the poll's message ID
+    static void startPoll(const QString &liveChatID, const QString &question,
+                          const QStringList &options,
+                          const QString &accessToken,
+                          AuthenticatedCallback<QString> callback);
+    /// The message ID of the poll that's running, empty if none
+    static void findActivePoll(const QString &liveChatID,
+                               const QString &accessToken,
+                               AuthenticatedCallback<QString> callback);
+    static void endPoll(const QString &pollMessageID,
+                        const QString &accessToken,
+                        AuthenticatedCallback<void> callback);
+
+    /// Chillerino: moderators, for the channel owner. Adding gives the
+    /// moderator entry's ID
+    static void addModerator(const QString &liveChatID,
+                             const QString &channelID,
+                             const QString &accessToken,
+                             AuthenticatedCallback<QString> callback);
+    /// Looks the moderator entry up, then removes it
+    static void removeModerator(const QString &liveChatID,
+                                const QString &channelID,
+                                const QString &accessToken,
+                                AuthenticatedCallback<void> callback);
 };
 
 }

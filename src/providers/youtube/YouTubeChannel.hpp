@@ -77,6 +77,12 @@ public:
 
     bool canUseModerationTools() const;
 
+    /// Chillerino: polls and moderators. YouTube only lets the channel owner
+    /// do these
+    void startPoll(const QString &question, const QStringList &options);
+    void endPoll();
+    void setModerator(const QString &channelID, bool moderator);
+
     bool canModerateTarget(const YouTubeAuthor &author) const;
 
     pajlada::Signals::NoArgSignal liveStatusChanged;
@@ -106,6 +112,15 @@ private:
     using AuthenticationFailure = std::function<void(const QString &error)>;
 
     void addLoginMessage();
+    /// Runs an owner-only action with a fresh token, reporting errors in chat
+    void runOwnerAction(
+        const QString &what,
+        std::function<void(const QString &accessToken,
+                           std::function<void(const YouTubeApiError &)> fail,
+                           std::function<void()> done)>
+            action,
+        std::function<void()> onDone = {});
+    QString ownPollMessageID_;
     void withAccessToken(AuthenticatedAction action,
                          AuthenticationFailure failure = {});
     void loadCustomEmotes();

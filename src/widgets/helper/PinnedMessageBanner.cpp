@@ -600,7 +600,6 @@ void PinnedMessageBanner::setPinnedMessage(
     }
     else if (twitch != nullptr)
     {
-        auto *channel = twitch;
         QString author = pin->authorLogin.isEmpty() ? "Unknown" : pin->authorLogin;
 
         QStringList tags;
@@ -610,13 +609,15 @@ void PinnedMessageBanner::setPinnedMessage(
         if (!pin->authorBadges.isEmpty()) tags << "badges=" + pin->authorBadges;
         if (!pin->emotes.isEmpty())
             tags << "emotes=" + pin->emotes;
-        if (!channel->roomId().isEmpty()) tags << "room-id=" + channel->roomId();
+        if (!twitch->roomId().isEmpty())
+            tags << "room-id=" + twitch->roomId();
         if (!pin->authorLogin.isEmpty()) tags << "login=" + pin->authorLogin;
         if (!pin->authorName.isEmpty()) tags << "display-name=" + pin->authorName;
 
         QString tagsStr = tags.isEmpty() ? "" : "@" + tags.join(";") + " ";
-        QString fakeIrcData = QString("%1:%2!%2@%2.tmi.twitch.tv PRIVMSG #%3 :%4")
-                                  .arg(tagsStr, author, channel->getName(), pin->text);
+        QString fakeIrcData =
+            QString("%1:%2!%2@%2.tmi.twitch.tv PRIVMSG #%3 :%4")
+                .arg(tagsStr, author, twitch->getName(), pin->text);
 
         auto *fakeMessage = Communi::IrcMessage::fromData(
             fakeIrcData.toUtf8(), nullptr);
@@ -625,7 +626,7 @@ void PinnedMessageBanner::setPinnedMessage(
         {
             MessageParseArgs args;
             std::tie(message, std::ignore) = MessageBuilder::makeIrcMessage(
-                channel, fakeMessage, args, pin->text, 0);
+                twitch, fakeMessage, args, pin->text, 0);
         }
 
         if (fakeMessage)

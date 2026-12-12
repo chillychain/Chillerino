@@ -3,18 +3,20 @@
 #include "Application.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/commands/builtin/youtube/ModerationActions.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/common/ChannelAction.hpp"
+#include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/api/TwitchGql.hpp"
-#include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/PostToThread.hpp"
-#include "widgets/Notebook.hpp"
 #include "widgets/dialogs/PollDialog.hpp"
+#include "widgets/dialogs/YouTubePollDialog.hpp"
+#include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/Window.hpp"
@@ -297,6 +299,16 @@ QString createPollHelix(const CommandContext &ctx)
 
 QString createPoll(const CommandContext &ctx)
 {
+    if (ctx.youtubeChannel != nullptr)
+    {
+        if (ctx.words.size() < 2)
+        {
+            YouTubePollDialog::showDialog(ctx.youtubeChannel,
+                                          findOpenSplitForChannel(ctx.channel));
+            return "";
+        }
+        return doYouTubePoll(ctx);
+    }
     if (!getSettings()->enablePolls)
     {
         return createPollHelix(ctx);
@@ -489,6 +501,10 @@ QString cancelPollHelix(const CommandContext &ctx)
 
 QString endPoll(const CommandContext &ctx)
 {
+    if (ctx.youtubeChannel != nullptr)
+    {
+        return doYouTubeEndPoll(ctx);
+    }
     if (!getSettings()->enablePolls)
     {
         return endPollHelix(ctx);

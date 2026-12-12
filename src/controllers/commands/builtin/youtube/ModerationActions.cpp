@@ -6,6 +6,7 @@
 #include "providers/youtube/YouTubeTypes.hpp"
 #include "util/Helpers.hpp"
 
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringBuilder>
 
@@ -280,6 +281,97 @@ QString doYouTubeUnban(const CommandContext &ctx)
         return {};
     }
     channel->unbanUser(target.channelID);
+    return {};
+}
+
+QString doYouTubeMod(const CommandContext &ctx, bool moderator)
+{
+    auto *channel = ctx.youtubeChannel;
+    if (channel == nullptr)
+    {
+        return {};
+    }
+    const auto command = moderator ? u"/mod"_s : u"/unmod"_s;
+    if (ctx.words.size() < 2)
+    {
+        channel->addSystemMessage(u"Usage: "_s + command +
+                                  u" <name|id:channel-id>"_s);
+        return {};
+    }
+    const auto target = resolveTarget(channel, ctx.words.sliced(1).join(' '));
+    if (target.resolution != TargetResolution::Unique)
+    {
+        reportTargetError(channel, target);
+        return {};
+    }
+    channel->setModerator(target.channelID, moderator);
+    return {};
+}
+
+QString doYouTubePoll(const CommandContext &ctx)
+{
+    auto *channel = ctx.youtubeChannel;
+    if (channel == nullptr)
+    {
+        return {};
+    }
+    // Either /poll --title "Question" --choice "A" --choice "B", like on
+    // Twitch, or /poll Question | A | B
+    const auto text = ctx.words.sliced(1).join(' ').trimmed();
+    QString question;
+    QStringList options;
+    if (text.contains(u"--title"_s) || text.contains(u"--choice"_s))
+    {
+        static const QRegularExpression flag(
+            uR"(--(title|choice)\s+(?:"([^"]*)"|(\S+)))"_s);
+        auto it = flag.globalMatch(text);
+        while (it.hasNext())
+        {
+            const auto match = it.next();
+            const auto value = match.captured(2).isEmpty() ? match.captured(3)
+                                                           : match.captured(2);
+            if (match.captured(1) == u"title")
+            {
+                question = value.trimmed();
+            }
+            else if (!value.trimmed().isEmpty())
+            {
+                options.append(value.trimmed());
+            }
+        }
+    }
+    else
+    {
+        auto parts = text.split(u'|');
+        if (!parts.isEmpty())
+        {
+            question = parts.takeFirst().trimmed();
+        }
+        for (const auto &part : parts)
+        {
+            if (!part.trimmed().isEmpty())
+            {
+                options.append(part.trimmed());
+            }
+        }
+    }
+    if (question.isEmpty() || options.size() < 2 || options.size() > 4)
+    {
+        channel->addSystemMessage(
+            u"Usage: /poll Question | Option 1 | Option 2 - up to 4 options. "
+            "Only the channel owner can start YouTube polls."_s);
+        return {};
+    }
+    channel->startPoll(question, options);
+    return {};
+}
+
+QString doYouTubeEndPoll(const CommandContext &ctx)
+{
+    if (ctx.youtubeChannel != nullptr)
+    {
+        ctx.youtubeChannel->endPoll();
+    }
     return {};
 }
 

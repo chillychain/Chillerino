@@ -2,8 +2,9 @@
 
 #include "Application.hpp"
 #include "controllers/accounts/AccountController.hpp"
-#include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/builtin/twitch/ModVipActions.hpp"
+#include "controllers/commands/builtin/youtube/ModerationActions.hpp"
+#include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -15,6 +16,10 @@ namespace chatterino::commands {
 
 QString addModerator(const CommandContext &ctx)
 {
+    if (ctx.youtubeChannel != nullptr)
+    {
+        return doYouTubeMod(ctx, true);
+    }
     if (ctx.channel == nullptr)
     {
         return "";

@@ -92,6 +92,8 @@ set(SOURCE_FILES
         controllers/chat/ChatAutomationController.hpp
         controllers/commands/builtin/chatterino/Debugging.cpp
         controllers/commands/builtin/chatterino/Debugging.hpp
+        controllers/commands/builtin/bilibili/ModerationActions.cpp
+        controllers/commands/builtin/bilibili/ModerationActions.hpp
         controllers/commands/builtin/Misc.cpp
         controllers/commands/builtin/Misc.hpp
         controllers/commands/builtin/kick/KickRawEvent.cpp
@@ -1072,6 +1074,10 @@ set(SOURCE_FILES
         widgets/dialogs/UpdateDialog.cpp
         widgets/dialogs/UpdateDialog.hpp
         widgets/dialogs/UserInfoPopup.cpp
+        widgets/dialogs/KickRewardQueuePanel.cpp
+        widgets/dialogs/KickRewardQueuePanel.hpp
+        widgets/dialogs/YouTubePollDialog.cpp
+        widgets/dialogs/YouTubePollDialog.hpp
         widgets/dialogs/UserInfoPopup.hpp
         widgets/dialogs/UserBadgesView.cpp
         widgets/dialogs/UserBadgesView.hpp

@@ -108,7 +108,8 @@ public:
             {"client_id", this->credentials.clientID},
             {"redirect_uri", REDIRECT_URL},
             {"scope", "user:read channel:read channel:write chat:write "
-                      "moderation:ban moderation:chat_message:manage"},
+                      "moderation:ban moderation:chat_message:manage "
+                      "channel:rewards:read channel:rewards:write"},
             {"code_challenge", this->authParams.codeChallenge},
             {"code_challenge_method", "S256"},
             {"state", this->authParams.state},
