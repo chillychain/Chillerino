@@ -1454,10 +1454,10 @@ YouTubeLiveMetadata parseYouTubeUpdatedMetadata(const QJsonObject &response)
                     }
                 }
                 bool ok = false;
-                const auto count = digits.toLongLong(&ok);
-                if (ok && count >= 0)
+                const auto parsedCount = digits.toLongLong(&ok);
+                if (ok && parsedCount >= 0)
                 {
-                    result.viewerCount = count;
+                    result.viewerCount = parsedCount;
                 }
             }
             continue;

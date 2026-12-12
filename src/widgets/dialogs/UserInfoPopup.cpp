@@ -4400,7 +4400,7 @@ void UserInfoPopup::refreshBadgeCountStyle()
     // colour, with a faint highlight on hover.
     const auto text = getTheme()->window.text;
     auto hover = text;
-    hover.setAlphaF(0.12);
+    hover.setAlphaF(0.12F);
     const int iconSize =
         std::max(10, static_cast<int>(QFontMetrics(font).height() * 0.8));
     this->ui_.badgeProfileButton->setIcon(

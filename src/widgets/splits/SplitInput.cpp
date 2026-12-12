@@ -1734,7 +1734,7 @@ void SplitInput::handleUrlPaste(const QString &url, QTextCursor cursor)
                 "Are you okay with this?")
                 .arg(url.left(80) + (url.length() > 80 ? "..." : "")));
 
-        auto *cancel = msgBox.addButton(QMessageBox::Cancel);
+        msgBox.addButton(QMessageBox::Cancel);
         auto *yes = msgBox.addButton(QMessageBox::Yes);
         auto *yesDontAskAgain =
             msgBox.addButton("Yes, don't ask again", QMessageBox::YesRole);

@@ -1485,7 +1485,7 @@ void addSevenTVEmoteActions(QMenu *menu, const Emote &emote,
                             const TwitchChannel *twitchChannel)
 {
     static const QRegularExpression sevenTVPage(
-        QStringLiteral("7tv\.app/emotes/([A-Za-z0-9]+)"));
+        QStringLiteral("7tv\\.app/emotes/([A-Za-z0-9]+)"));
     const auto match = sevenTVPage.match(emote.homePage.string);
     if (!match.hasMatch())
     {
@@ -4438,9 +4438,9 @@ void ChannelView::refilterMessages(std::vector<MessagePtr> snapshot)
     }
     if (!selectedKey.isEmpty())
     {
-        const auto snapshot = this->channel_->getMessageSnapshot();
-        const bool selectedStillVisible =
-            std::ranges::any_of(snapshot, [&selectedKey](const auto &message) {
+        const auto currentMessages = this->channel_->getMessageSnapshot();
+        const bool selectedStillVisible = std::ranges::any_of(
+            currentMessages, [&selectedKey](const auto &message) {
                 return message && message->autoModReview &&
                        message->autoModReview->key == selectedKey;
             });

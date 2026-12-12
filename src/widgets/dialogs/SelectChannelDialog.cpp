@@ -392,7 +392,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     // Kick
     {
         ui.kickPage = new QWidget;
-        auto *layout = new QVBoxLayout(ui.kickPage);
+        auto *kickLayout = new QVBoxLayout(ui.kickPage);
 
         auto *kickLabel = new QLabel(
             "Join a Kick channel by its name.<br>This is <b>very "
@@ -401,13 +401,13 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
             "href=\"https://github.com/SevenTV/chatterino7/issues\">here</a>.");
         kickLabel->setOpenExternalLinks(true);
         kickLabel->setWordWrap(true);
-        layout->addWidget(kickLabel);
+        kickLayout->addWidget(kickLabel);
 
         ui.kickName = new QLineEdit();
         ui.kickName->setPlaceholderText("Username");
-        layout->addWidget(ui.kickName);
+        kickLayout->addWidget(ui.kickName);
 
-        layout->addStretch(1);
+        kickLayout->addStretch(1);
 
         ui.notebook->addPage(ui.kickPage, "Kick");
     }
@@ -486,7 +486,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.multiPage = new QWidget;
         ui.multiView = new QListWidget;
         ui.multiIndicatorMode = new QComboBox;
-        auto *layout = new QVBoxLayout(ui.multiPage);
+        auto *multiLayout = new QVBoxLayout(ui.multiPage);
         {
             auto *descriptionLabel = new QLabel(
                 "Combine channels in one split. Choose where to send from "
@@ -494,7 +494,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
             descriptionLabel->setWordWrap(true);
             descriptionLabel->setSizePolicy(QSizePolicy::Preferred,
                                             QSizePolicy::Minimum);
-            layout->addWidget(descriptionLabel);
+            multiLayout->addWidget(descriptionLabel);
 
             auto *header = new QWidget;
             auto *add = new QPushButton("Add");
@@ -502,7 +502,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
             auto *headerLayout = new QHBoxLayout(header);
             headerLayout->addWidget(add, 1);
             headerLayout->addWidget(remove, 1);
-            layout->addWidget(header);
+            multiLayout->addWidget(header);
 
             QObject::connect(add, &QPushButton::clicked, this, [this] {
                 auto *diag = new AddToMultiChannel(this);
@@ -544,9 +544,9 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.multiView->setFrameStyle(QFrame::NoFrame);
         ui.multiView->setSizeAdjustPolicy(QListView::AdjustToContents);
         ui.multiView->setMinimumHeight(qRound(120 * this->scale()));
-        layout->addWidget(ui.multiView, 1);
+        multiLayout->addWidget(ui.multiView, 1);
 
-        layout->addWidget(new QLabel("Channel indicator:"));
+        multiLayout->addWidget(new QLabel("Channel indicator:"));
         {
             using Mode = MultiChannelIndicatorMode;
 
@@ -586,7 +586,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                              updateTooltip);
             updateTooltip();
         }
-        layout->addWidget(ui.multiIndicatorMode);
+        multiLayout->addWidget(ui.multiIndicatorMode);
 
         ui.notebook->addPage(ui.multiPage, "Multi");
     }

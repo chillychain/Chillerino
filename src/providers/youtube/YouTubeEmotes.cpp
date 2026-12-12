@@ -1062,7 +1062,8 @@ void collectEmojiObject(const QJsonObject &object, EmoteMap &emotes,
     QSet<QString> seenShortcuts;
     for (const auto &value : object.value(u"shortcuts"_s).toArray())
     {
-        if (shortcuts.size() >= MAX_SHORTCUTS - emotes.size())
+        if (static_cast<std::size_t>(shortcuts.size()) >=
+            MAX_SHORTCUTS - static_cast<std::size_t>(emotes.size()))
         {
             break;
         }

@@ -312,9 +312,9 @@ StreamPlayerWindow *StreamPlayerWindow::createEmbedded(const Channel &channel,
 StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login,
                                        QWidget *embedParent)
     : QWidget(embedParent, embedParent != nullptr ? Qt::Widget : Qt::Window)
+    , embedded_(embedParent != nullptr)
     , platform_(platform)
     , login_(std::move(login))
-    , embedded_(embedParent != nullptr)
 {
     if (!this->embedded_)
     {

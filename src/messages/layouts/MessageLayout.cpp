@@ -1320,8 +1320,8 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
                 bounds.height());
             QColor headerFrom = from;
             QColor headerTo = to;
-            headerFrom.setAlphaF(0.38);
-            headerTo.setAlphaF(0.30);
+            headerFrom.setAlphaF(0.38F);
+            headerTo.setAlphaF(0.30F);
             QLinearGradient headerGradient(bounds.topLeft(), bounds.topRight());
             headerGradient.setColorAt(0, headerFrom);
             headerGradient.setColorAt(1, headerTo);
