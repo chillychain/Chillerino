@@ -10,9 +10,10 @@
 
 namespace chatterino {
 
-/// Chillerino: a sample of every Twitch chat message, live, from Lurkology's
-/// public firehose. All of Twitch is thousands of messages a second, so it
-/// shows a steady sample (Settings > Chillerino > Firehose sets the speed).
+/// Chillerino: a sample of every Twitch chat message, live, from catquery's
+/// public firehose (firehose.catquery.com, listed on Lurkology). All of
+/// Twitch is thousands of messages a second, so it shows a steady sample
+/// (Settings > Chillerino > Firehose sets the speed).
 class FirehoseChannel : public Channel
 {
 public:

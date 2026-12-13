@@ -297,7 +297,9 @@ void FirehoseChannel::connectSocket()
         this->queue_->items.clear();
     }
     WebSocketOptions options;
-    options.url = QUrl(u"wss://api.lurkology.com/firehose?jsonBasic=true"_s);
+    // catquery's firehose, the "firehose.catquery.com" instance on Lurkology
+    options.url =
+        QUrl(u"wss://firehose.catquery.com/firehose?jsonBasic=true"_s);
     options.headers = {{"Origin", "https://lurkology.com"}};
     options.maxMessageBytes = 256 * 1024;
     this->socket_ = sockets().createSocket(
@@ -317,7 +319,7 @@ void FirehoseChannel::socketOpened(quint64 generation)
     this->failures_ = 0;
     this->drainTimer_.start();
     this->addSystemMessage(
-        u"Connected to the Twitch firehose (via Lurkology). Showing about %1 messages a second; change it in Settings > Chillerino > Firehose."_s
+        u"Connected to the Twitch firehose (firehose.catquery.com). Showing about %1 messages a second; change it in Settings > Chillerino > Firehose."_s
             .arg(getSettings()->firehoseMessagesPerSecond.getValue()));
 }
 

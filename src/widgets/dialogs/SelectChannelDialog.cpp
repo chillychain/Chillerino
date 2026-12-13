@@ -373,8 +373,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     ui.firehose = new AutoCheckedRadioButton("Firehose");
     layout->addWidget(ui.firehose);
 
-    ui.firehoseLabel =
-        new QLabel("A live sample of chat from all over Twitch, via Lurkology");
+    ui.firehoseLabel = new QLabel("A live sample of chat from all over Twitch, "
+                                  "via firehose.catquery.com");
     ui.firehoseLabel->setVisible(false);
     ui.firehoseLabel->setWordWrap(true);
     layout->addWidget(ui.firehoseLabel);
