@@ -22,13 +22,17 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -42,6 +46,7 @@
 #include <QSlider>
 #include <QSplitter>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -391,6 +396,14 @@ StreamPlayerWindow::StreamPlayerWindow(StreamPlatform platform, QString login,
     this->chat_ = new QPushButton(u"Chat"_s, this);
     this->chat_->setCheckable(true);
     this->chat_->setToolTip(u"Show the stream's chat beside the video"_s);
+    this->screenshot_ = new QPushButton(u"Screenshot"_s, this);
+    this->screenshot_->setToolTip(
+        u"Save the current frame to Pictures\\Chillerino and copy it to the "
+        u"clipboard (S)"_s);
+    QObject::connect(this->screenshot_, &QPushButton::clicked, this, [this] {
+        this->takeScreenshot();
+    });
+    bar->addWidget(this->screenshot_);
     bar->addWidget(this->captions_);
     bar->addWidget(this->chat_);
     bar->addWidget(this->onTop_);
@@ -511,6 +524,11 @@ void StreamPlayerWindow::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_M)
     {
         this->mute_->toggle();
+        return;
+    }
+    if (event->key() == Qt::Key_S)
+    {
+        this->takeScreenshot();
         return;
     }
     QWidget::keyPressEvent(event);
@@ -1781,6 +1799,76 @@ void StreamPlayerWindow::applySpeed(double target)
         this->currentSpeed_ = next;
         this->setDouble("speed", next);
     }
+}
+
+void StreamPlayerWindow::takeScreenshot()
+{
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+    auto folder =
+        QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (folder.isEmpty())
+    {
+        folder = QDir::homePath();
+    }
+    QDir dir(folder);
+    if (!dir.mkpath(u"Chillerino"_s) || !dir.cd(u"Chillerino"_s))
+    {
+        this->setStatus(u"Couldn't make the screenshots folder."_s);
+        return;
+    }
+
+    // "channel 2026-12-13 12-30-05.png", with anything a file name can't
+    // hold taken out
+    auto name = this->login_;
+    static const QRegularExpression unsafe(u"[^\\w.-]+"_s);
+    name.replace(unsafe, u"_"_s);
+    if (name.isEmpty())
+    {
+        name = u"stream"_s;
+    }
+    auto path = dir.filePath(
+        name + u' ' +
+        QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH-mm-ss"_s) +
+        u".png"_s);
+    for (int i = 2; QFileInfo::exists(path); ++i)
+    {
+        path = dir.filePath(
+            name + u' ' +
+            QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH-mm-ss"_s) +
+            u" ("_s + QString::number(i) + u").png"_s);
+    }
+
+    // The video frame alone, without subtitles or anything else on top
+    this->command(
+        {u"screenshot-to-file"_s, QDir::toNativeSeparators(path), u"video"_s});
+
+    QImage image(path);
+    if (image.isNull())
+    {
+        this->setStatus(
+            u"Couldn't take a screenshot. Is the stream playing?"_s);
+        QTimer::singleShot(4000, this, [this] {
+            if (this->status_->text().startsWith(u"Couldn't take"_s))
+            {
+                this->setStatus({});
+            }
+        });
+        return;
+    }
+    QGuiApplication::clipboard()->setImage(image);
+    const auto message = u"Screenshot saved to "_s +
+                         QDir::toNativeSeparators(path) +
+                         u" and copied to the clipboard."_s;
+    this->setStatus(message);
+    QTimer::singleShot(4000, this, [this, message] {
+        if (this->status_->text() == message)
+        {
+            this->setStatus({});
+        }
+    });
 }
 
 void StreamPlayerWindow::setStatus(const QString &text)

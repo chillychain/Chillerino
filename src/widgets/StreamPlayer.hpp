@@ -97,6 +97,9 @@ private:
     std::shared_ptr<Channel> chatChannel();
     void applyAlwaysOnTop();
     void command(const QStringList &args);
+    /// Chillerino: saves the current frame to Pictures/Chillerino and
+    /// copies it to the clipboard
+    void takeScreenshot();
     void setFlag(const char *name, bool value);
     void setDouble(const char *name, double value);
     double getDouble(const char *name, double fallback) const;
@@ -148,6 +151,7 @@ private:
     QPushButton *fullscreen_{};
     QPushButton *captions_{};
     QPushButton *chat_{};
+    QPushButton *screenshot_{};
     QSplitter *splitter_{};
     /// A full split (header, input, usercards), like one in a tab
     QPointer<QWidget> chatView_;

@@ -1269,7 +1269,7 @@ ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
     this->enableResize(kind == Kind::Activity
                            ? getSettings()->activityPopupSize
                            : getSettings()->modActionsPopupSize,
-                       DEFAULT_POPUP_SIZE);
+                       DEFAULT_POPUP_SIZE, true, ResizeMode::Always);
 
     auto *container = this->getLayoutContainer();
     auto *layout = new QVBoxLayout(container);
