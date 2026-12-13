@@ -26,7 +26,8 @@ struct FirehoseChannel::Queue {
 namespace {
 
 constexpr int DRAIN_INTERVAL_MS = 200;
-constexpr size_t QUEUE_LIMIT = 400;
+// Enough for the fastest setting, 1000 a second, between drains
+constexpr size_t QUEUE_LIMIT = 2000;
 
 WebSocketPool &sockets()
 {
@@ -340,8 +341,8 @@ void FirehoseChannel::socketClosed(quint64 generation)
 
 void FirehoseChannel::drain()
 {
-    const auto perSecond =
-        std::clamp(getSettings()->firehoseMessagesPerSecond.getValue(), 1, 200);
+    const auto perSecond = std::clamp(
+        getSettings()->firehoseMessagesPerSecond.getValue(), 1, 1000);
     // Spread whole messages evenly over time
     static double owed = 0;
     owed += perSecond * DRAIN_INTERVAL_MS / 1000.0;

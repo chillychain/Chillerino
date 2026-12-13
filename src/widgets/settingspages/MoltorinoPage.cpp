@@ -1826,7 +1826,7 @@ MoltorinoPage::MoltorinoPage()
         "chat from all over Twitch, from Lurkology. All of Twitch is "
         "thousands of messages a second, so only some are shown.");
     SettingWidget::intInput("Messages per second", s.firehoseMessagesPerSecond,
-                            {.min = 1, .max = 200, .suffix = " / s"})
+                            {.min = 1, .max = 1000, .suffix = " / s"})
         ->setTooltip("How many firehose messages to show each second.")
         ->addTo(*view);
 
