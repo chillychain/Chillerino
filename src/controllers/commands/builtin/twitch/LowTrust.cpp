@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/commands/builtin/youtube/ModerationActions.hpp"
 #include "controllers/commands/Command.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/CommandController.hpp"
@@ -176,6 +177,10 @@ QString monitorUser(const CommandContext &ctx)
     const auto usage = QStringLiteral(
         R"(Usage: "/monitor <username>" - Mark a user as monitored.)");
 
+    if (ctx.youtubeChannel != nullptr)
+    {
+        return doYouTubeMonitor(ctx, true);
+    }
     runCommand(ctx, command, usage, LowTrustAction::Monitor);
 
     return "";
@@ -198,6 +203,10 @@ QString unmonitorUser(const CommandContext &ctx)
     const auto usage = QStringLiteral(
         R"(Usage: "/unmonitor <username>" - Remove a user from suspicious treatment.)");
 
+    if (ctx.youtubeChannel != nullptr)
+    {
+        return doYouTubeMonitor(ctx, false);
+    }
     runCommand(ctx, command, usage, LowTrustAction::Remove);
 
     return "";

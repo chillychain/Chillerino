@@ -4020,6 +4020,20 @@ bool UserInfoPopup::crossActionAvailable() const
 
 void UserInfoPopup::showLowTrustMenu()
 {
+    // Chillerino: YouTube has no low trust, so Chillerino keeps its own
+    // monitored list on this computer. One click turns it on or off
+    if (auto *youtube =
+            dynamic_cast<YouTubeChannel *>(this->underlyingChannel_.get()))
+    {
+        if (this->isYouTube_ && !this->userId_.isEmpty())
+        {
+            youtube->setMonitoredUser(this->userId_,
+                                      !youtube->isMonitoredUser(this->userId_));
+            this->refreshUsercardActionPlacements();
+        }
+        return;
+    }
+
     if (!this->underlyingChannel_ || this->userName_.isEmpty())
     {
         return;
@@ -4211,12 +4225,38 @@ void UserInfoPopup::refreshUsercardActionPlacements()
     this->ui_.crossUnbanActionLabel->setVisible(
         crossAvailable &&
         inBar(getSettings()->usercardCrossUnbanActionPlacement));
-    this->ui_.lowTrustActionLabel->setVisible(
-        !this->isKick_ && !this->isYouTube_ && !this->isTikTokLike() &&
-        !isSelf &&
-        dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()) !=
-            nullptr &&
-        this->shouldShowModerationActions());
+    auto *youtubeChannel =
+        dynamic_cast<YouTubeChannel *>(this->underlyingChannel_.get());
+    if (this->isYouTube_ && youtubeChannel != nullptr)
+    {
+        // Chillerino: local "Monitor" for YouTube. Shown to anyone, since
+        // only you see it, but not for yourself or the streamer
+        const bool monitored = youtubeChannel->isMonitoredUser(this->userId_);
+        this->ui_.lowTrustActionLabel->setText(monitored ? "Stop monitoring"
+                                                         : "Monitor");
+        this->ui_.lowTrustActionLabel->setToolTip(
+            monitored ? QStringLiteral("Remove the \"Monitored user\" label "
+                                       "from this user's messages")
+                      : QStringLiteral(
+                            "Label this user's messages \"Monitored user\" "
+                            "and highlight them. Only you see this; it's "
+                            "saved on this computer"));
+        this->ui_.lowTrustActionLabel->setVisible(
+            !isSelf && !this->youtubeTargetIsOwner_ &&
+            !youtubeChannel->channelID().isEmpty());
+    }
+    else
+    {
+        this->ui_.lowTrustActionLabel->setText("Low trust");
+        this->ui_.lowTrustActionLabel->setToolTip(
+            "Monitor or restrict this user (Twitch \"Low Trust\")");
+        this->ui_.lowTrustActionLabel->setVisible(
+            !this->isKick_ && !this->isYouTube_ && !this->isTikTokLike() &&
+            !isSelf &&
+            dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()) !=
+                nullptr &&
+            this->shouldShowModerationActions());
+    }
     this->ui_.crossBanActionLabel->setToolTip(
         "Ban this user across your configured channels");
     this->ui_.crossUnbanActionLabel->setToolTip(

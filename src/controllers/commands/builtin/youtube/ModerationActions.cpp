@@ -307,6 +307,30 @@ QString doYouTubeMod(const CommandContext &ctx, bool moderator)
     return {};
 }
 
+QString doYouTubeMonitor(const CommandContext &ctx, bool monitored)
+{
+    auto *channel = ctx.youtubeChannel;
+    if (channel == nullptr)
+    {
+        return {};
+    }
+    const auto command = monitored ? u"/monitor"_s : u"/unmonitor"_s;
+    if (ctx.words.size() < 2)
+    {
+        channel->addSystemMessage(u"Usage: "_s + command +
+                                  u" <name|id:channel-id>"_s);
+        return {};
+    }
+    const auto target = resolveTarget(channel, ctx.words.sliced(1).join(' '));
+    if (target.resolution != TargetResolution::Unique)
+    {
+        reportTargetError(channel, target);
+        return {};
+    }
+    channel->setMonitoredUser(target.channelID, monitored);
+    return {};
+}
+
 QString doYouTubePoll(const CommandContext &ctx)
 {
     auto *channel = ctx.youtubeChannel;

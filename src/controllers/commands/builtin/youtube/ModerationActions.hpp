@@ -22,4 +22,7 @@ QString doYouTubeDelete(const CommandContext &ctx);
 QString doYouTubeMod(const CommandContext &ctx, bool moderator);
 QString doYouTubePoll(const CommandContext &ctx);
 QString doYouTubeEndPoll(const CommandContext &ctx);
+
+/// Chillerino: /monitor and /unmonitor on YouTube, kept on this computer
+QString doYouTubeMonitor(const CommandContext &ctx, bool monitored);
 }  // namespace chatterino::commands

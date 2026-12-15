@@ -1580,6 +1580,94 @@ QString YouTubeChannel::displayNameForUser(const QString &channelID) const
     return {};
 }
 
+namespace {
+
+QString monitoredUserKey(const QString &streamerChannelID,
+                         const QString &userChannelID)
+{
+    if (streamerChannelID.isEmpty() || userChannelID.isEmpty())
+    {
+        return {};
+    }
+    return streamerChannelID + u' ' + userChannelID;
+}
+
+}  // namespace
+
+bool YouTubeChannel::isMonitoredUser(const QString &userChannelID) const
+{
+    const auto key = monitoredUserKey(this->channelID_, userChannelID);
+    if (key.isEmpty())
+    {
+        return false;
+    }
+    const auto &users = getSettings()->youtubeMonitoredUsersSetting.getValue();
+    return std::ranges::find(users, key) != users.end();
+}
+
+void YouTubeChannel::setMonitoredUser(const QString &userChannelID,
+                                      bool monitored)
+{
+    const auto key = monitoredUserKey(this->channelID_, userChannelID);
+    if (key.isEmpty())
+    {
+        this->addSystemMessage(
+            u"Can't monitor users until the chat has connected."_s);
+        return;
+    }
+
+    auto users = getSettings()->youtubeMonitoredUsersSetting.getValue();
+    const auto found = std::ranges::find(users, key);
+    const bool wasMonitored = found != users.end();
+    auto name = this->displayNameForUser(userChannelID);
+    if (name.isEmpty())
+    {
+        name = userChannelID;
+    }
+    if (wasMonitored == monitored)
+    {
+        this->addSystemMessage(monitored ? name + u" is already monitored."_s
+                                         : name + u" isn't monitored."_s);
+        return;
+    }
+    if (monitored)
+    {
+        users.push_back(key);
+    }
+    else
+    {
+        users.erase(found);
+    }
+    getSettings()->youtubeMonitoredUsersSetting.setValue(users);
+
+    // Label (or unlabel) what they've already said
+    for (const auto &message : this->getMessageSnapshot())
+    {
+        if (message->userID != userChannelID ||
+            message->flags.has(MessageFlag::System) ||
+            message->flags.has(MessageFlag::MonitoredMessage) == monitored)
+        {
+            continue;
+        }
+        auto replacement = message->clone();
+        if (monitored)
+        {
+            replacement->flags.set(MessageFlag::MonitoredMessage);
+        }
+        else
+        {
+            replacement->flags.unset(MessageFlag::MonitoredMessage);
+        }
+        this->replaceMessage(message, replacement);
+    }
+
+    this->addSystemMessage(monitored ? u"You are now monitoring "_s + name +
+                                           u". Only you can see this."_s
+                                     : u"You are no longer monitoring "_s +
+                                           name + u'.');
+    this->userStateChanged.invoke();
+}
+
 void YouTubeChannel::markChatEnded()
 {
     // The stream ended: "reconnecting" would be misleading

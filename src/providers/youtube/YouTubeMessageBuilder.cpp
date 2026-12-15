@@ -315,7 +315,13 @@ std::pair<MessagePtrMut, HighlightAlert> YouTubeMessageBuilder::makeMessage(
         (message.kind == YouTubeMessageKind::MembershipMilestone &&
          !message.text.trimmed().isEmpty()))
     {
-        return makeChatMessage(channel, message);
+        auto built = makeChatMessage(channel, message);
+        // Chillerino: users you monitor get the low trust label and colour
+        if (built.first && channel->isMonitoredUser(built.first->userID))
+        {
+            built.first->flags.set(MessageFlag::MonitoredMessage);
+        }
+        return built;
     }
 
     return {makeSystemEvent(channel, message), {}};

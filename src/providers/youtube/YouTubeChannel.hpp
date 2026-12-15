@@ -85,6 +85,12 @@ public:
 
     bool canModerateTarget(const YouTubeAuthor &author) const;
 
+    /// Chillerino: like Twitch's "Monitor" (low trust), but kept on this
+    /// computer only: the user's messages get a "Monitored user" label and
+    /// the low trust highlight. Nobody else sees it
+    bool isMonitoredUser(const QString &userChannelID) const;
+    void setMonitoredUser(const QString &userChannelID, bool monitored);
+
     pajlada::Signals::NoArgSignal liveStatusChanged;
     pajlada::Signals::NoArgSignal streamDataChanged;
     pajlada::Signals::NoArgSignal userStateChanged;

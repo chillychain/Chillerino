@@ -339,6 +339,13 @@ void MessageLayout::actuallyLayout(const MessageLayoutContext &ctx)
             labels.emplace_back(u"\u26A0 Restricted suspicious user"_s,
                                 *colors.color(ColorType::LowTrustHighlight));
         }
+        else if (this->message_->flags.has(MessageFlag::MonitoredMessage) &&
+                 this->message_->platform == MessagePlatform::YouTube)
+        {
+            // Chillerino: monitored on this computer, not by YouTube
+            labels.emplace_back(u"\u26A0 Monitored user"_s,
+                                *colors.color(ColorType::LowTrustHighlight));
+        }
         else if (this->message_->flags.has(MessageFlag::MonitoredMessage))
         {
             labels.emplace_back(u"\u26A0 Monitored suspicious user"_s,
