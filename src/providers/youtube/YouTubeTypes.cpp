@@ -635,6 +635,8 @@ YouTubeMessage parseYouTubeMessage(const QJsonObject &object)
                              .toObject()
                              .value(QStringLiteral("deletedMessageId"))
                              .toString();
+            // Chillerino: YouTube's own words for it in chat
+            message.text = QStringLiteral("[message deleted]");
         }
         else if (sourceType == QStringLiteral("messageRetractedEvent"))
         {
@@ -643,6 +645,7 @@ YouTubeMessage parseYouTubeMessage(const QJsonObject &object)
                     .toObject()
                     .value(QStringLiteral("retractedMessageId"))
                     .toString();
+            message.text = QStringLiteral("[message retracted]");
         }
 
         if (message.id.isEmpty())
@@ -688,6 +691,13 @@ YouTubeMessage parseYouTubeMessage(const QJsonObject &object)
     }
 
     return message;
+}
+
+bool YouTubeMessage::isRetraction() const
+{
+    return this->kind == YouTubeMessageKind::Tombstone &&
+           this->text.contains(QStringLiteral("retracted"),
+                               Qt::CaseInsensitive);
 }
 
 bool YouTubeMessage::isUserChatMessage() const noexcept

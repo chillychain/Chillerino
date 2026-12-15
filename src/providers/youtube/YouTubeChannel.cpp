@@ -1171,7 +1171,7 @@ void YouTubeChannel::receiveMessages(
             this->pendingEmojiUpgrades_.erase(lookupID);
             // Chillerino: which moderator deleted it, for mods and owners
             if (!historical && !source.localEcho && existing &&
-                !lookupID.isEmpty())
+                !lookupID.isEmpty() && !source.isRetraction())
             {
                 this->requestDeletionDetails(lookupID);
             }
@@ -1198,6 +1198,39 @@ void YouTubeChannel::receiveMessages(
             source.author.displayName = existing->displayName;
             source.author.handle = existing->loginName;
 
+            // Chillerino: the author took it back. Show it like YouTube
+            // does, "Username: [message retracted]", rather than as a
+            // moderator's deletion
+            if (source.isRetraction() &&
+                !existing->flags.has(MessageFlag::System) &&
+                !existing->flags.has(MessageFlag::Disabled))
+            {
+                auto retracted = existing->clone();
+                retracted->flags.set(MessageFlag::Disabled);
+                retracted->flags.set(MessageFlag::InvalidReplyTarget);
+                const auto label = source.text.trimmed().isEmpty()
+                                       ? u"[message retracted]"_s
+                                       : source.text.trimmed();
+                if (!getSettings()->youtubeShowDeletedMessages)
+                {
+                    // Only the name and the label, like on YouTube
+                    std::erase_if(retracted->elements, [](const auto &element) {
+                        return element->getFlags().hasAny(
+                            {MessageElementFlag::Text,
+                             MessageElementFlag::EmojiAll,
+                             MessageElementFlag::Emote,
+                             MessageElementFlag::BitsAmount});
+                    });
+                }
+                // Otherwise the original stays readable, greyed out, with
+                // the label after it
+                retracted->elements.push_back(std::make_unique<TextElement>(
+                    label, MessageElementFlag::Text, MessageColor::System,
+                    FontStyle::ChatMediumItalic));
+                retracted->searchText += u' ' + label;
+                this->replaceMessage(existing, retracted);
+                continue;
+            }
             if (getSettings()->youtubeShowDeletedMessages &&
                 !existing->flags.has(MessageFlag::System))
             {

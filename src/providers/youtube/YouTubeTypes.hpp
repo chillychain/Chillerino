@@ -169,6 +169,9 @@ struct YouTubeMessage {
     }
 
     [[nodiscard]] bool isUserChatMessage() const noexcept;
+    /// Chillerino: a deletion by the message's own author ("[message
+    /// retracted]" on YouTube), not by a moderator
+    [[nodiscard]] bool isRetraction() const;
 };
 
 class YouTubeMessageDeduper
