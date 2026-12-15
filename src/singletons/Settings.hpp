@@ -244,6 +244,10 @@ public:
         "/appearance/messages/twitchStyleAnnouncements",
         true,
     };
+    /// Chillerino: YouTube users you monitor, as "<streamer channel ID>
+    /// <user channel ID>". Kept only on this computer
+    ChatterinoSetting<std::vector<QString>> youtubeMonitoredUsersSetting = {
+        "/chillerino/youtube/monitoredUsers"};
     BoolSetting showMessageLabels = {
         "/appearance/messages/showMessageLabels",
         true,
@@ -1686,10 +1690,6 @@ private:
     ChatterinoSetting<std::vector<QString>>
         outgoingTranslationChannelSettingsSetting = {
             "/moltorino/translation/outgoingChannelSettings"};
-    /// Chillerino: YouTube users you monitor, as "<streamer channel ID>
-    /// <user channel ID>". Kept only on this computer
-    ChatterinoSetting<std::vector<QString>> youtubeMonitoredUsersSetting = {
-        "/chillerino/youtube/monitoredUsers"};
     ChatterinoSetting<std::vector<FilterRecordPtr>> filterRecordsSetting = {
         "/filtering/filters"};
     ChatterinoSetting<std::vector<Nickname>> nicknamesSetting = {"/nicknames"};
