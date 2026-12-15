@@ -157,6 +157,13 @@ public:
                           const QStringList &options,
                           const QString &accessToken,
                           AuthenticatedCallback<QString> callback);
+    /// Chillerino: the newest live chat messages from YouTube's API,
+    /// including the moderation events that YouTube's web chat leaves out
+    /// (who timed someone out, and for how long). YouTube only includes
+    /// those for the channel's owner and moderators
+    static void getRecentLiveChatMessages(
+        const QString &liveChatID, const QString &accessToken,
+        AuthenticatedCallback<std::vector<YouTubeMessage>> callback);
     /// The message ID of the poll that's running, empty if none
     static void findActivePoll(const QString &liveChatID,
                                const QString &accessToken,

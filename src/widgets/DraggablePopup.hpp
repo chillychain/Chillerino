@@ -42,6 +42,9 @@ protected:
     void enableResize(QSizeSetting &setting, QSize defaultSize = {},
                       bool rememberSize = true,
                       ResizeMode resizeMode = ResizeMode::Setting);
+    /// Chillerino: how small the popup may be resized, unscaled. By default
+    /// it can't go below its default size
+    void setMinimumPopupSize(QSize size);
     bool hasCustomSize() const;
     QSize preferredSize(QSize fallback) const;
     void applyPopupSize(QSize suggestedSize);
@@ -97,6 +100,7 @@ private:
     };
     bool isPinned_ = false;
     QSize defaultSize_;
+    QSize minimumPopupSize_;
     QSize suggestedSize_;
     bool rememberSize_ = true;
     ResizeMode resizeMode_ = ResizeMode::Setting;

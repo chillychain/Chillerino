@@ -1270,6 +1270,8 @@ ChannelEventsPopup::ChannelEventsPopup(Kind kind, ChannelPtr channel,
                            ? getSettings()->activityPopupSize
                            : getSettings()->modActionsPopupSize,
                        DEFAULT_POPUP_SIZE, true, ResizeMode::Always);
+    // As small as a title bar and a few lines of chat
+    this->setMinimumPopupSize({160, 100});
 
     auto *container = this->getLayoutContainer();
     auto *layout = new QVBoxLayout(container);

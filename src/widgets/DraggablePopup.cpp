@@ -236,6 +236,15 @@ QWidget *DraggablePopup::contentWidget()
                : this->getLayoutContainer();
 }
 
+void DraggablePopup::setMinimumPopupSize(QSize size)
+{
+    this->minimumPopupSize_ = size;
+    if (this->resizeEnabled() && !this->embedded_)
+    {
+        this->setMinimumSize((size * this->scale()).expandedTo(QSize(1, 1)));
+    }
+}
+
 void DraggablePopup::applyPopupSize(QSize suggestedSize)
 {
     if (this->embedded_)
@@ -252,6 +261,10 @@ void DraggablePopup::applyPopupSize(QSize suggestedSize)
                        ? this->defaultSize_ * this->scale()
                        : suggestedSize;
     minimum.setHeight(std::min(minimum.height(), suggestedSize.height()));
+    if (this->minimumPopupSize_.isValid())
+    {
+        minimum = this->minimumPopupSize_ * this->scale();
+    }
     auto wanted = this->preferredSize(suggestedSize).expandedTo(minimum);
     if (auto *screen = this->screen())
     {

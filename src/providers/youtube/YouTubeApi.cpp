@@ -1219,6 +1219,34 @@ void YouTubeApi::startPoll(const QString &liveChatID, const QString &question,
                 });
 }
 
+void YouTubeApi::getRecentLiveChatMessages(
+    const QString &liveChatID, const QString &accessToken,
+    AuthenticatedCallback<std::vector<YouTubeMessage>> callback)
+{
+    QUrlQuery query{
+        {u"liveChatId"_s, liveChatID},
+        {u"part"_s, u"id,snippet,authorDetails"_s},
+        {u"maxResults"_s, u"500"_s},
+    };
+    jsonRequest(
+        apiUrl(u"liveChat/messages"_s, query), NetworkRequestType::Get,
+        accessToken, nullptr, false,
+        [callback = std::move(callback)](
+            Expected<QJsonObject, YouTubeApiError> result) mutable {
+            if (!result)
+            {
+                callback(makeUnexpected(result.error()));
+                return;
+            }
+            std::vector<YouTubeMessage> messages;
+            for (const auto &item : result->value(u"items"_s).toArray())
+            {
+                messages.push_back(parseYouTubeMessage(item.toObject()));
+            }
+            callback(std::move(messages));
+        });
+}
+
 void YouTubeApi::findActivePoll(const QString &liveChatID,
                                 const QString &accessToken,
                                 AuthenticatedCallback<QString> callback)

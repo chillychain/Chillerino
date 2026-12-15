@@ -119,6 +119,19 @@ private:
             action,
         std::function<void()> onDone = {});
     QString ownPollMessageID_;
+
+    /// Chillerino: YouTube's web chat only says "a moderator removed
+    /// messages". For moderators and owners, YouTube's API says who did it
+    /// and whether it was a timeout or a ban, so look it up and replace the
+    /// notice
+    void requestModerationDetails(const QString &targetChannelID);
+    void requestDeletionDetails(const QString &messageID);
+    void lookUpModerationDetails();
+    /// "<mod> deleted a message from <user>: <text>", from the API's event
+    void addDeletionNotice(const YouTubeMessage &deletion);
+    std::unordered_set<QString> moderationLookupTargets_;
+    std::unordered_set<QString> moderationLookupDeletions_;
+    bool moderationLookupScheduled_ = false;
     void withAccessToken(AuthenticatedAction action,
                          AuthenticationFailure failure = {});
     void loadCustomEmotes();
