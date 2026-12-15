@@ -25,6 +25,10 @@ public:
     static std::optional<YouTubeAuthor> cachedAuthorForMessage(
         const QString &messageID);
 
+    /// Chillerino: a chatter seen in this chat, by @handle or display name
+    /// (as in an @mention). The most recently seen one wins
+    static std::optional<YouTubeAuthor> cachedAuthorForName(
+        const QString &sourceChannel, const QString &name);
     static std::optional<YouTubeAuthor> cachedAuthorForChannel(
         const QString &sourceChannel, const QString &channelID);
 

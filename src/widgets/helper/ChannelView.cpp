@@ -493,7 +493,39 @@ YouTubeAuthor youtubeAuthorForUserLink(const MessagePtr &message,
     }
     else
     {
-        linkedChannelID = message->userID;
+        // Chillerino: an @mention names someone else. Find who, by the
+        // handles and names seen in this chat
+        auto name = link.value.trimmed();
+        while (name.startsWith(u'@'))
+        {
+            name.remove(0, 1);
+        }
+        const auto isSender = [&name](const QString &value) {
+            auto candidate = visibleYouTubeName(value).trimmed();
+            while (candidate.startsWith(u'@'))
+            {
+                candidate.remove(0, 1);
+            }
+            return !candidate.isEmpty() &&
+                   candidate.compare(name, Qt::CaseInsensitive) == 0;
+        };
+        if (name.isEmpty() || isSender(message->loginName) ||
+            isSender(message->displayName))
+        {
+            linkedChannelID = message->userID;
+        }
+        else if (const auto mentioned =
+                     YouTubeMessageBuilder::cachedAuthorForName(
+                         message->channelName, name))
+        {
+            linkedChannelID = mentioned->channelId;
+        }
+        else
+        {
+            // Someone not seen in this chat yet: no channel ID to open
+            author.handle = name;
+            return author;
+        }
     }
 
     if (linkedChannelID == message->userID)
@@ -8316,9 +8348,20 @@ void ChannelView::hideEvent(QHideEvent * /*event*/)
 void ChannelView::showYouTubeUserPopup(const MessagePtr &message,
                                        const YouTubeAuthor &author)
 {
-    if (message == nullptr || message->platform != MessagePlatform::YouTube ||
-        author.channelId.isEmpty())
+    if (message == nullptr || message->platform != MessagePlatform::YouTube)
     {
+        return;
+    }
+    if (author.channelId.isEmpty())
+    {
+        // Chillerino: a mention of someone not seen in this chat. Their
+        // YouTube page is the only place to look them up
+        if (!author.handle.isEmpty())
+        {
+            openYouTubeExternalUrl(
+                u"https://www.youtube.com/@"_s +
+                QString::fromUtf8(QUrl::toPercentEncoding(author.handle)));
+        }
         return;
     }
     if (!this->split_)
@@ -8635,7 +8678,18 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                 const auto author = youtubeAuthorForUserLink(message, link);
                 if (event->button() == Qt::MiddleButton)
                 {
-                    openYouTubeExternalUrl(youtubeChannelUrl(author.channelId));
+                    if (author.channelId.isEmpty() && !author.handle.isEmpty())
+                    {
+                        openYouTubeExternalUrl(
+                            u"https://www.youtube.com/@"_s +
+                            QString::fromUtf8(
+                                QUrl::toPercentEncoding(author.handle)));
+                    }
+                    else
+                    {
+                        openYouTubeExternalUrl(
+                            youtubeChannelUrl(author.channelId));
+                    }
                 }
                 else
                 {

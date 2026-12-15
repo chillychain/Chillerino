@@ -383,6 +383,58 @@ std::optional<YouTubeAuthor> YouTubeMessageBuilder::cachedAuthorForMessage(
     return **it;
 }
 
+std::optional<YouTubeAuthor> YouTubeMessageBuilder::cachedAuthorForName(
+    const QString &sourceChannel, const QString &name)
+{
+    auto wanted = name.trimmed();
+    while (wanted.startsWith(u'@'))
+    {
+        wanted.remove(0, 1);
+    }
+    if (sourceChannel.isEmpty() || wanted.isEmpty())
+    {
+        return std::nullopt;
+    }
+    const auto prefix = sourceChannel + u'\n';
+    const auto matches = [&wanted](const QString &value) {
+        auto candidate = visibleYouTubeName(value).trimmed();
+        while (candidate.startsWith(u'@'))
+        {
+            candidate.remove(0, 1);
+        }
+        return !candidate.isEmpty() &&
+               candidate.compare(wanted, Qt::CaseInsensitive) == 0;
+    };
+
+    auto &cache = authorCache();
+    const QMutexLocker locker(&cache.mutex);
+    // Newest first, so a name reused by someone else finds who's chatting now
+    std::optional<YouTubeAuthor> byDisplayName;
+    for (auto it = cache.channelInsertionOrder.crbegin();
+         it != cache.channelInsertionOrder.crend(); ++it)
+    {
+        if (!it->startsWith(prefix))
+        {
+            continue;
+        }
+        const auto found = cache.authorsByChannelID.constFind(*it);
+        if (found == cache.authorsByChannelID.cend() || !*found)
+        {
+            continue;
+        }
+        const auto &author = **found;
+        if (matches(author.handle))
+        {
+            return author;
+        }
+        if (!byDisplayName && matches(author.displayName))
+        {
+            byDisplayName = author;
+        }
+    }
+    return byDisplayName;
+}
+
 std::optional<YouTubeAuthor> YouTubeMessageBuilder::cachedAuthorForChannel(
     const QString &sourceChannel, const QString &channelID)
 {
